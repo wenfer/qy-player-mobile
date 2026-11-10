@@ -1,0 +1,276 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { IKeyValueStorage, ServerConfig } from './types';
+
+// In-memory fallback adapter that also writes asynchronously to AsyncStorage
+class FallbackStorageAdapter implements IKeyValueStorage {
+  private cache = new Map<string, string>();
+  private partitionId: string;
+  private isLoaded = false;
+
+  constructor(partitionId: string) {
+    this.partitionId = partitionId;
+    this.loadFromAsyncStorage();
+  }
+
+  private async loadFromAsyncStorage(): Promise<void> {
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const prefix = `@${this.partitionId}:`;
+      const partitionKeys = keys.filter((k) => k.startsWith(prefix));
+      if (partitionKeys.length > 0) {
+        const pairs = await AsyncStorage.multiGet(partitionKeys);
+        for (const [key, value] of pairs) {
+          if (value !== null) {
+            const rawKey = key.slice(prefix.length);
+            this.cache.set(rawKey, value);
+          }
+        }
+      }
+      this.isLoaded = true;
+    } catch {
+      // Storage initialization error fallback silently
+      this.isLoaded = true;
+    }
+  }
+
+  private persistKey(key: string, value: string | null): void {
+    const fullKey = `@${this.partitionId}:${key}`;
+    if (value === null) {
+      AsyncStorage.removeItem(fullKey).catch(() => {});
+    } else {
+      AsyncStorage.setItem(fullKey, value).catch(() => {});
+    }
+  }
+
+  getString(key: string): string | null | undefined {
+    return this.cache.get(key) ?? null;
+  }
+
+  setString(key: string, value: string): void {
+    this.cache.set(key, value);
+    this.persistKey(key, value);
+  }
+
+  getNumber(key: string): number | null | undefined {
+    const val = this.cache.get(key);
+    if (val === undefined || val === null) return null;
+    const num = Number(val);
+    return isNaN(num) ? null : num;
+  }
+
+  setNumber(key: string, value: number): void {
+    this.setString(key, String(value));
+  }
+
+  getBoolean(key: string): boolean | null | undefined {
+    const val = this.cache.get(key);
+    if (val === undefined || val === null) return null;
+    return val === 'true';
+  }
+
+  setBoolean(key: string, value: boolean): void {
+    this.setString(key, String(value));
+  }
+
+  delete(key: string): void {
+    this.cache.delete(key);
+    this.persistKey(key, null);
+  }
+
+  clearAll(): void {
+    for (const key of this.cache.keys()) {
+      this.persistKey(key, null);
+    }
+    this.cache.clear();
+  }
+
+  getAllKeys(): string[] {
+    return Array.from(this.cache.keys());
+  }
+}
+
+// MMKV wrapper with graceful fallback
+class MMKVAdapter implements IKeyValueStorage {
+  private instance: IKeyValueStorage;
+
+  constructor(partitionId: string) {
+    try {
+      // Try initializing react-native-mmkv
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { MMKV } = require('react-native-mmkv');
+      const mmkvInstance = new MMKV({ id: partitionId });
+      this.instance = {
+        getString: (k: string) => mmkvInstance.getString(k),
+        setString: (k: string, v: string) => mmkvInstance.set(k, v),
+        getNumber: (k: string) => mmkvInstance.getNumber(k),
+        setNumber: (k: string, v: number) => mmkvInstance.set(k, v),
+        getBoolean: (k: string) => mmkvInstance.getBoolean(k),
+        setBoolean: (k: string, v: boolean) => mmkvInstance.set(k, v),
+        delete: (k: string) => mmkvInstance.delete(k),
+        clearAll: () => mmkvInstance.clearAll(),
+        getAllKeys: () => mmkvInstance.getAllKeys(),
+      };
+    } catch {
+      // MMKV native module not linked or running in mock/Expo Go
+      this.instance = new FallbackStorageAdapter(partitionId);
+    }
+  }
+
+  getString(key: string): string | null | undefined {
+    return this.instance.getString(key);
+  }
+
+  setString(key: string, value: string): void {
+    this.instance.setString(key, value);
+  }
+
+  getNumber(key: string): number | null | undefined {
+    return this.instance.getNumber(key);
+  }
+
+  setNumber(key: string, value: number): void {
+    this.instance.setNumber(key, value);
+  }
+
+  getBoolean(key: string): boolean | null | undefined {
+    return this.instance.getBoolean(key);
+  }
+
+  setBoolean(key: string, value: boolean): void {
+    this.instance.setBoolean(key, value);
+  }
+
+  delete(key: string): void {
+    this.instance.delete(key);
+  }
+
+  clearAll(): void {
+    this.instance.clearAll();
+  }
+
+  getAllKeys(): string[] {
+    return this.instance.getAllKeys();
+  }
+}
+
+// Storage partitions as documented in ARCHITECTURE.md
+export const authStorage = new MMKVAdapter('auth_storage');
+export const preferencesStorage = new MMKVAdapter('player_preferences');
+export const nowPlayingStorage = new MMKVAdapter('now_playing');
+export const pan115Storage = new MMKVAdapter('pan115_storage');
+
+// Typed Auth Storage Keys
+const KEYS = {
+  SERVERS: 'saved_servers',
+  ACTIVE_SERVER_ID: 'active_server_id',
+  AUTO_RECONNECT: 'auto_reconnect',
+};
+
+export class AuthStorageService {
+  /**
+   * Retrieves all saved server profiles
+   */
+  static getServers(): ServerConfig[] {
+    try {
+      const raw = authStorage.getString(KEYS.SERVERS);
+      if (!raw) return [];
+      return JSON.parse(raw) as ServerConfig[];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Persists the list of server profiles
+   */
+  static saveServers(servers: ServerConfig[]): void {
+    authStorage.setString(KEYS.SERVERS, JSON.stringify(servers));
+  }
+
+  /**
+   * Adds or updates a server profile
+   */
+  static upsertServer(server: ServerConfig): void {
+    const servers = this.getServers();
+    const index = servers.findIndex((s) => s.id === server.id || s.url === server.url);
+    if (index >= 0) {
+      servers[index] = { ...servers[index], ...server };
+    } else {
+      servers.push(server);
+    }
+    this.saveServers(servers);
+  }
+
+  /**
+   * Removes a server profile by its ID
+   */
+  static removeServer(serverId: string): void {
+    const servers = this.getServers().filter((s) => s.id !== serverId);
+    this.saveServers(servers);
+    const activeId = this.getActiveServerId();
+    if (activeId === serverId) {
+      this.setActiveServerId(servers.length > 0 ? servers[0].id : null);
+    }
+  }
+
+  /**
+   * Gets the currently active server ID
+   */
+  static getActiveServerId(): string | null {
+    return authStorage.getString(KEYS.ACTIVE_SERVER_ID) || null;
+  }
+
+  /**
+   * Sets the active server ID
+   */
+  static setActiveServerId(serverId: string | null): void {
+    if (serverId) {
+      authStorage.setString(KEYS.ACTIVE_SERVER_ID, serverId);
+    } else {
+      authStorage.delete(KEYS.ACTIVE_SERVER_ID);
+    }
+  }
+
+  /**
+   * Gets the active server profile
+   */
+  static getActiveServer(): ServerConfig | null {
+    const activeId = this.getActiveServerId();
+    const servers = this.getServers();
+    if (activeId) {
+      const found = servers.find((s) => s.id === activeId);
+      if (found) return found;
+    }
+    return servers.length > 0 ? servers[0] : null;
+  }
+
+  /**
+   * Whether automatic reconnection on cold start is enabled (default: true)
+   */
+  static getAutoReconnect(): boolean {
+    const val = authStorage.getBoolean(KEYS.AUTO_RECONNECT);
+    return val === null || val === undefined ? true : val;
+  }
+
+  /**
+   * Sets the auto reconnect preference
+   */
+  static setAutoReconnect(enabled: boolean): void {
+    authStorage.setBoolean(KEYS.AUTO_RECONNECT, enabled);
+  }
+
+  /**
+   * Clears all auth information
+   */
+  static clearAuth(): void {
+    authStorage.clearAll();
+  }
+}
+
+export const storageService = {
+  auth: authStorage,
+  preferences: preferencesStorage,
+  settings: preferencesStorage,
+  nowPlaying: nowPlayingStorage,
+  pan115: pan115Storage,
+};

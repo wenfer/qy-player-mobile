@@ -1,9 +1,13 @@
-import axios, { AxiosInstance } from 'axios';
+import { create, AxiosInstance } from 'axios';
+import { ApiError } from './errors';
+import { maskSensitiveData } from './url-helper';
 
 export interface JellyfinServerInfo {
   Id: string;
   ServerName: string;
   Version: string;
+  ProductName?: string;
+  OperatingSystem?: string;
 }
 
 export interface JellyfinUser {
@@ -17,12 +21,35 @@ export interface JellyfinLibrary {
   CollectionType: string;
 }
 
+export interface JellyfinMediaStream {
+  Type?: string;
+  Codec?: string;
+}
+
+export interface JellyfinMediaSource {
+  Id: string;
+  Protocol?: string;
+  Path?: string;
+  Type?: string;
+  MediaStreams?: JellyfinMediaStream[];
+}
+
+export interface JellyfinPerson {
+  Id?: string;
+  Name: string;
+  Role?: string;
+  Type?: string;
+  PrimaryImageTag?: string;
+}
+
 export interface JellyfinItem {
   Id: string;
   Name: string;
   Type: string;
   SeriesName?: string;
+  SeriesId?: string;
   SeasonName?: string;
+  SeasonId?: string;
   IndexNumber?: number;
   ParentIndexNumber?: number;
   Overview?: string;
@@ -30,18 +57,20 @@ export interface JellyfinItem {
   OfficialRating?: string;
   CommunityRating?: number;
   PrimaryImageAspectRatio?: number;
-  ImageTags?: { Primary?: string; Backdrop?: string };
+  ImageTags?: { Primary?: string; Backdrop?: string; Thumb?: string };
   BackdropImageTags?: string[];
-  MediaSources?: Array<{
-    Id: string;
-    Protocol?: string;
-    Path?: string;
-    Type?: string;
-    MediaStreams?: Array<{ Type?: string; Codec?: string }>;
-  }>;
+  MediaSources?: JellyfinMediaSource[];
   RunTimeTicks?: number;
   UserData?: { PlaybackPositionTicks?: number; Played?: boolean; LastPlayedDate?: string };
   DateCreated?: string;
+  Genres?: string[];
+  People?: JellyfinPerson[];
+  Artists?: string[];
+  ArtistItems?: { Id: string; Name: string }[];
+  Album?: string;
+  AlbumArtist?: string;
+  AlbumId?: string;
+  AlbumPrimaryImageTag?: string;
 }
 
 export interface JellyfinLyricsLine {
@@ -54,28 +83,42 @@ export interface JellyfinLyrics {
   Metadata?: unknown;
 }
 
+export interface JellyfinClientOptions {
+  timeout?: number;
+  onUnauthorized?: () => void;
+}
+
 export class JellyfinClient {
   protected client: AxiosInstance;
-  protected baseUrl: string;
-  protected accessToken?: string;
-  protected userId?: string;
+  public baseUrl: string;
+  public accessToken?: string;
+  public userId?: string;
+  protected onUnauthorized?: () => void;
 
-  constructor(baseUrl: string, accessToken?: string, userId?: string) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+  constructor(
+    baseUrl: string,
+    accessToken?: string,
+    userId?: string,
+    options?: JellyfinClientOptions
+  ) {
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.accessToken = accessToken;
     this.userId = userId;
+    this.onUnauthorized = options?.onUnauthorized;
 
-    this.client = axios.create({
+    this.client = create({
       baseURL: this.baseUrl,
-      timeout: 10000,
+      timeout: options?.timeout ?? 10000,
       headers: this.getHeaders(),
     });
+
+    this.setupInterceptors();
   }
 
   protected getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
+      Accept: 'application/json',
       'X-Emby-Authorization':
         'MediaBrowser Client="QY-Player-Mobile", Device="Mobile", DeviceId="qy-player-mobile", Version="1.0.0"',
     };
@@ -92,12 +135,50 @@ export class JellyfinClient {
     }
   }
 
+  private setupInterceptors(): void {
+    // Request interceptor: mask sensitive data in debug mode
+    this.client.interceptors.request.use(
+      (config) => {
+        if (__DEV__ && config.data) {
+          // Sensitive data masked in dev diagnostics
+          maskSensitiveData(config.data);
+        }
+        return config;
+      },
+      (error) => Promise.reject(ApiError.fromAxiosError(error))
+    );
+
+    // Response interceptor: error transformation & 401 handling
+    this.client.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error.response?.status === 401) {
+          this.onUnauthorized?.();
+        }
+        return Promise.reject(ApiError.fromAxiosError(error));
+      }
+    );
+  }
+
+  public updateAuth(accessToken: string, userId: string): void {
+    this.accessToken = accessToken;
+    this.userId = userId;
+    this.updateClientHeaders();
+  }
+
+  public setOnUnauthorized(handler?: () => void): void {
+    this.onUnauthorized = handler;
+  }
+
   async discover(): Promise<JellyfinServerInfo> {
     const response = await this.client.get('/system/info/public');
     return response.data;
   }
 
-  async authenticate(username: string, password: string): Promise<{ accessToken: string; userId: string }> {
+  async authenticate(
+    username: string,
+    password: string
+  ): Promise<{ accessToken: string; userId: string; user: JellyfinUser }> {
     const response = await this.client.post('/Users/AuthenticateByName', {
       Username: username,
       Pw: password,
@@ -105,10 +186,17 @@ export class JellyfinClient {
     this.accessToken = response.data.AccessToken;
     this.userId = response.data.User.Id;
     this.updateClientHeaders();
-    return { accessToken: this.accessToken!, userId: this.userId! };
+    return {
+      accessToken: this.accessToken!,
+      userId: this.userId!,
+      user: { Id: response.data.User.Id, Name: response.data.User.Name },
+    };
   }
 
   async getViews(): Promise<JellyfinLibrary[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/Users/${this.userId}/Views`);
     return response.data.Items || [];
   }
@@ -125,9 +213,13 @@ export class JellyfinClient {
       searchTerm?: string;
     }
   ): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const params: Record<string, unknown> = {
       UserId: this.userId,
-      Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
+      Fields:
+        'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
       ImageTypeLimit: 1,
       EnableImageTypes: 'Primary,Backdrop,Thumb',
       ...options,
@@ -140,21 +232,86 @@ export class JellyfinClient {
   }
 
   async getItemDetails(itemId: string): Promise<JellyfinItem> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/Users/${this.userId}/Items/${itemId}`, {
       params: {
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
       },
     });
     return response.data;
   }
 
   async getContinueWatching(): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/Users/${this.userId}/Items/Resume`, {
       params: {
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo',
+        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
         ImageTypeLimit: 1,
         EnableImageTypes: 'Primary,Backdrop,Thumb',
         MediaTypes: 'Video',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async getLatestMedia(parentId?: string, limit = 16): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const endpoint = parentId
+      ? `/Users/${this.userId}/Items/Latest`
+      : `/Users/${this.userId}/Items`;
+    const params: Record<string, unknown> = parentId
+      ? {
+          ParentId: parentId,
+          Limit: limit,
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+        }
+      : {
+          UserId: this.userId,
+          Recursive: true,
+          IncludeItemTypes: 'Movie,Series',
+          SortBy: 'DateCreated',
+          SortOrder: 'Descending',
+          Limit: limit,
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+        };
+    const response = await this.client.get(endpoint, { params });
+    return Array.isArray(response.data) ? response.data : response.data.Items || [];
+  }
+
+  async getSeasons(seriesId: string): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const response = await this.client.get(`/Shows/${seriesId}/Seasons`, {
+      params: {
+        UserId: this.userId,
+        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,UserData',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async getEpisodes(seriesId: string, seasonId: string): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const response = await this.client.get(`/Shows/${seriesId}/Episodes`, {
+      params: {
+        SeasonId: seasonId,
+        UserId: this.userId,
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,RunTimeTicks,UserData',
       },
     });
     return response.data.Items || [];
@@ -199,6 +356,45 @@ export class JellyfinClient {
       Static: 'true',
     });
     return `${this.baseUrl}/Videos/${itemId}/stream?${params.toString()}`;
+  }
+
+  getAudioStreamUrl(itemId: string, container = 'mp3'): string {
+    const params = new URLSearchParams({
+      Static: 'true',
+      api_key: this.accessToken || '',
+      Container: container,
+    });
+    return `${this.baseUrl}/Audio/${itemId}/stream?${params.toString()}`;
+  }
+
+  async getMusicSongs(parentId?: string, limit = 100): Promise<JellyfinItem[]> {
+    return this.getItems(parentId, {
+      includeItemTypes: 'Audio',
+      recursive: true,
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+      limit,
+    });
+  }
+
+  async getMusicAlbums(parentId?: string, limit = 50): Promise<JellyfinItem[]> {
+    return this.getItems(parentId, {
+      includeItemTypes: 'MusicAlbum',
+      recursive: true,
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+      limit,
+    });
+  }
+
+  async getMusicArtists(parentId?: string, limit = 50): Promise<JellyfinItem[]> {
+    return this.getItems(parentId, {
+      includeItemTypes: 'MusicArtist',
+      recursive: true,
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+      limit,
+    });
   }
 
   async reportPlayingStart(

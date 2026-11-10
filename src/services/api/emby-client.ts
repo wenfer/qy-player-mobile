@@ -3,7 +3,9 @@ import {
   JellyfinServerInfo,
   JellyfinLibrary,
   JellyfinItem,
+  JellyfinUser,
 } from './jellyfin-client';
+import { ApiError } from './errors';
 
 export class EmbyClient extends JellyfinClient {
   async discover(): Promise<JellyfinServerInfo> {
@@ -11,7 +13,10 @@ export class EmbyClient extends JellyfinClient {
     return response.data;
   }
 
-  async authenticate(username: string, password: string): Promise<{ accessToken: string; userId: string }> {
+  async authenticate(
+    username: string,
+    password: string
+  ): Promise<{ accessToken: string; userId: string; user: JellyfinUser }> {
     const response = await this.client.post('/emby/Users/AuthenticateByName', {
       Username: username,
       Pw: password,
@@ -19,10 +24,17 @@ export class EmbyClient extends JellyfinClient {
     this.accessToken = response.data.AccessToken;
     this.userId = response.data.User.Id;
     this.updateClientHeaders();
-    return { accessToken: this.accessToken!, userId: this.userId! };
+    return {
+      accessToken: this.accessToken!,
+      userId: this.userId!,
+      user: { Id: response.data.User.Id, Name: response.data.User.Name },
+    };
   }
 
   async getViews(): Promise<JellyfinLibrary[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/emby/Users/${this.userId}/Views`);
     return response.data.Items || [];
   }
@@ -39,9 +51,13 @@ export class EmbyClient extends JellyfinClient {
       searchTerm?: string;
     }
   ): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const params: Record<string, unknown> = {
       UserId: this.userId,
-      Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
+      Fields:
+        'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
       ImageTypeLimit: 1,
       EnableImageTypes: 'Primary,Backdrop,Thumb',
       ...options,
@@ -54,21 +70,86 @@ export class EmbyClient extends JellyfinClient {
   }
 
   async getItemDetails(itemId: string): Promise<JellyfinItem> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/emby/Users/${this.userId}/Items/${itemId}`, {
       params: {
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
       },
     });
     return response.data;
   }
 
   async getContinueWatching(): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
     const response = await this.client.get(`/emby/Users/${this.userId}/Items/Resume`, {
       params: {
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo',
+        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
         ImageTypeLimit: 1,
         EnableImageTypes: 'Primary,Backdrop,Thumb',
         MediaTypes: 'Video',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async getLatestMedia(parentId?: string, limit = 16): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const endpoint = parentId
+      ? `/emby/Users/${this.userId}/Items/Latest`
+      : `/emby/Users/${this.userId}/Items`;
+    const params: Record<string, unknown> = parentId
+      ? {
+          ParentId: parentId,
+          Limit: limit,
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+        }
+      : {
+          UserId: this.userId,
+          Recursive: true,
+          IncludeItemTypes: 'Movie,Series',
+          SortBy: 'DateCreated',
+          SortOrder: 'Descending',
+          Limit: limit,
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+        };
+    const response = await this.client.get(endpoint, { params });
+    return Array.isArray(response.data) ? response.data : response.data.Items || [];
+  }
+
+  async getSeasons(seriesId: string): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const response = await this.client.get(`/emby/Shows/${seriesId}/Seasons`, {
+      params: {
+        UserId: this.userId,
+        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,UserData',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async getEpisodes(seriesId: string, seasonId: string): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const response = await this.client.get(`/emby/Shows/${seriesId}/Episodes`, {
+      params: {
+        SeasonId: seasonId,
+        UserId: this.userId,
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,RunTimeTicks,UserData',
       },
     });
     return response.data.Items || [];
@@ -102,6 +183,26 @@ export class EmbyClient extends JellyfinClient {
       Static: 'true',
     });
     return `${this.baseUrl}/emby/Videos/${itemId}/stream?${params.toString()}`;
+  }
+
+  override getAudioStreamUrl(itemId: string, container = 'mp3'): string {
+    const params = new URLSearchParams({
+      Static: 'true',
+      api_key: this.accessToken || '',
+      Container: container,
+    });
+    return `${this.baseUrl}/emby/Audio/${itemId}/stream?${params.toString()}`;
+  }
+
+  override async getLyrics(itemId: string) {
+    try {
+      const response = await this.client.get(`/emby/Audio/${itemId}/Lyrics`);
+      const lines = response.data?.Lyrics;
+      if (!Array.isArray(lines) || lines.length === 0) return null;
+      return response.data;
+    } catch {
+      return null;
+    }
   }
 
   async reportPlayingStart(

@@ -5,19 +5,47 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.qyplayer.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "用于扫描服务器连接二维码",
+        "UIBackgroundModes": ["audio"]
+      }
     },
     "android": {
+      "package": "com.qyplayer.mobile",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "permissions": [
+        "CAMERA",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "WAKE_LOCK"
+      ],
       "predictiveBackGestureEnabled": false
     },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用于扫描服务器连接二维码"
+        }
+      ],
+      "expo-font",
+      [
+        "react-native-video",
+        {
+          "enableAndroidPictureInPicture": true
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }

@@ -6,7 +6,7 @@
 export interface LrcLine {
   time: number; // in seconds
   text: string;
-  words?: Array<{ time: number; text: string }>;
+  words?: { time: number; text: string }[];
 }
 
 export interface LrcMetadata {
@@ -33,7 +33,7 @@ function timeParts(min: string, sec: string, frac: string | undefined): number {
 export function parseLrc(content: string): ParsedLrc {
   const meta: LrcMetadata = { offset: 0 };
   const warnings: string[] = [];
-  const rawLines: Array<{ times: number[]; text: string; words?: Array<{ time: number; text: string }> }> = [];
+  const rawLines: { times: number[]; text: string; words?: { time: number; text: string }[] }[] = [];
 
   for (const raw of content.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim();
@@ -67,10 +67,10 @@ export function parseLrc(content: string): ParsedLrc {
     }
 
     let text = rest;
-    let words: Array<{ time: number; text: string }> | undefined;
+    let words: { time: number; text: string }[] | undefined;
     if (WORD_TAG.test(rest)) {
       WORD_TAG.lastIndex = 0;
-      const tokens: Array<{ time: number; text: string }> = [];
+      const tokens: { time: number; text: string }[] = [];
       let cursor = 0;
       for (;;) {
         WORD_TAG.lastIndex = cursor;

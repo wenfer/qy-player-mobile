@@ -1,0 +1,227 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, ActivityIndicator, StyleSheet, StatusBar } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useAuthStore } from '../stores/auth-store';
+import { LoginScreen } from '../screens/auth/LoginScreen';
+import { MainTabNavigator } from './MainTabNavigator';
+import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
+import { VideoPlayerScreen } from '../screens/player/VideoPlayerScreen';
+import { JellyfinItem } from '../services/api/jellyfin-client';
+import { networkService } from '../services/network/network-service';
+import { CellularWarningModal } from '../components/common/CellularWarningModal';
+import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
+
+const Stack = createNativeStackNavigator();
+
+export const RootNavigator: React.FC = () => {
+  const { isAuthenticated, isInitialized, initAuth } = useAuthStore();
+
+  const [selectedMedia, setSelectedMedia] = useState<JellyfinItem | null>(null);
+  const [playingMedia, setPlayingMedia] = useState<{
+    item: JellyfinItem;
+    episode?: JellyfinItem;
+    nextEpisode?: JellyfinItem;
+    seriesEpisodes?: JellyfinItem[];
+    customStreamUrl?: string;
+    customHeaders?: Record<string, string>;
+  } | null>(null);
+  const [pendingPlayMedia, setPendingPlayMedia] = useState<{
+    item: JellyfinItem;
+    episode?: JellyfinItem;
+    nextEpisode?: JellyfinItem;
+    seriesEpisodes?: JellyfinItem[];
+    customStreamUrl?: string;
+    customHeaders?: Record<string, string>;
+  } | null>(null);
+  const [showCellularWarning, setShowCellularWarning] = useState(false);
+
+  useEffect(() => {
+    initAuth();
+  }, [initAuth]);
+
+  const handleSelectMedia = (item: JellyfinItem) => {
+    setSelectedMedia(item);
+  };
+
+  const handleBackFromDetail = () => {
+    setSelectedMedia(null);
+  };
+
+  const handlePlayMedia = async (
+    item: JellyfinItem,
+    episode?: JellyfinItem,
+    nextEpisode?: JellyfinItem,
+    seriesEpisodes?: JellyfinItem[]
+  ) => {
+    const playData = { item, episode, nextEpisode, seriesEpisodes };
+    const shouldWarn = await networkService.shouldWarnForCellular();
+    if (shouldWarn) {
+      setPendingPlayMedia(playData);
+      setShowCellularWarning(true);
+    } else {
+      setPlayingMedia(playData);
+    }
+  };
+
+  const handlePlay115Video = async (payload: Pan115PlayPayload) => {
+    const syntheticItem: JellyfinItem = {
+      Id: `115_${payload.pickcode}`,
+      Name: payload.name,
+      Type: 'Movie',
+      Overview: payload.overview,
+      ProductionYear: payload.year,
+      ImageTags: payload.posterUrl ? { Primary: payload.posterUrl } : undefined,
+    };
+
+    const playData = {
+      item: syntheticItem,
+      customStreamUrl: payload.streamUrl,
+      customHeaders: payload.headers,
+    };
+
+    const shouldWarn = await networkService.shouldWarnForCellular();
+    if (shouldWarn) {
+      setPendingPlayMedia(playData);
+      setShowCellularWarning(true);
+    } else {
+      setPlayingMedia(playData);
+    }
+  };
+
+  // Cold start splash screen (< 500ms transition)
+  if (!isInitialized) {
+    return (
+      <View style={styles.splashContainer}>
+        <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+        <View style={styles.splashBadge}>
+          <MaterialCommunityIcons name="play-circle" size={48} color="#3B82F6" />
+        </View>
+        <Text style={styles.splashTitle}>QY Player</Text>
+        <Text style={styles.splashSubtitle}>正在恢复服务器连接...</Text>
+        <ActivityIndicator size="small" color="#3B82F6" style={styles.spinner} />
+      </View>
+    );
+  }
+
+  // 1. Full-screen Video Player (AC-VIDEO-01 ~ AC-VIDEO-05)
+  if (isAuthenticated && playingMedia) {
+    const activeItem = playingMedia.episode || playingMedia.item;
+    return (
+      <VideoPlayerScreen
+        key={activeItem.Id}
+        item={activeItem}
+        customStreamUrl={playingMedia.customStreamUrl}
+        customHeaders={playingMedia.customHeaders}
+        nextEpisode={playingMedia.nextEpisode}
+        onClose={() => setPlayingMedia(null)}
+        onPlayNextEpisode={(nextEp) => {
+          let upcomingEp: JellyfinItem | undefined;
+          if (playingMedia.seriesEpisodes) {
+            const idx = playingMedia.seriesEpisodes.findIndex(
+              (e) => e.Id === nextEp.Id
+            );
+            if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
+              upcomingEp = playingMedia.seriesEpisodes[idx + 1];
+            }
+          }
+          setPlayingMedia({
+            item: playingMedia.item,
+            episode: nextEp,
+            nextEpisode: upcomingEp,
+            seriesEpisodes: playingMedia.seriesEpisodes,
+            customStreamUrl: playingMedia.customStreamUrl,
+            customHeaders: playingMedia.customHeaders,
+          });
+        }}
+      />
+    );
+  }
+
+  return (
+    <>
+      {isAuthenticated && selectedMedia ? (
+        <MediaDetailScreen
+          itemId={selectedMedia.Id}
+          initialItem={selectedMedia}
+          onBack={handleBackFromDetail}
+          onPlay={handlePlayMedia}
+        />
+      ) : (
+        <NavigationContainer>
+          <Stack.Navigator
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: '#0B0E14' },
+              animation: 'fade',
+            }}
+          >
+            {isAuthenticated ? (
+              <Stack.Screen name="MainTabs">
+                {() => (
+                  <MainTabNavigator
+                    onSelectMedia={handleSelectMedia}
+                    onPlay115Video={handlePlay115Video}
+                  />
+                )}
+              </Stack.Screen>
+            ) : (
+              <Stack.Screen name="Login" component={LoginScreen} />
+            )}
+          </Stack.Navigator>
+        </NavigationContainer>
+      )}
+
+      {/* Cellular Data Traffic Warning Modal */}
+      <CellularWarningModal
+        visible={showCellularWarning}
+        onConfirm={() => {
+          setShowCellularWarning(false);
+          if (pendingPlayMedia) {
+            setPlayingMedia(pendingPlayMedia);
+            setPendingPlayMedia(null);
+          }
+        }}
+        onCancel={() => {
+          setShowCellularWarning(false);
+          setPendingPlayMedia(null);
+        }}
+      />
+    </>
+  );
+};
+
+const styles = StyleSheet.create({
+  splashContainer: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  splashBadge: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
+    backgroundColor: '#151A22',
+    borderWidth: 1,
+    borderColor: '#263449',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  splashTitle: {
+    color: '#F9FAFB',
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  splashSubtitle: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    marginTop: 6,
+  },
+  spinner: {
+    marginTop: 24,
+  },
+});

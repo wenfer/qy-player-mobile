@@ -1,0 +1,657 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  StatusBar,
+  Dimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { usePan115Store } from '../../stores/pan115-store';
+import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115/pan115-client';
+import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
+import { useToast } from '../../components/common/Toast';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+export interface Pan115PlayPayload {
+  name: string;
+  streamUrl: string;
+  headers: Record<string, string>;
+  overview?: string;
+  year?: number;
+  posterUrl?: string;
+  pickcode: string;
+}
+
+interface Pan115ScreenProps {
+  onPlayVideo: (payload: Pan115PlayPayload) => void;
+}
+
+export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
+  const { showError } = useToast();
+  const {
+    isLoggedIn,
+    user,
+    directoryStack,
+    folders,
+    mediaItems,
+    isLoadingFiles,
+    errorMessage,
+    init,
+    openFolder,
+    navigateBack,
+    navigateToBreadcrumb,
+    refreshCurrentFolder,
+    logout,
+  } = usePan115Store();
+
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [resolvingPickcode, setResolvingPickcode] = useState<string | null>(null);
+
+  useEffect(() => {
+    init();
+  }, [init]);
+
+  const handlePlayMedia = async (item: Pan115MediaItem) => {
+    const pickcode = item.videoFile.pickcode;
+    if (!pickcode) {
+      showError('无法获取该视频的提取码 (pickcode)');
+      return;
+    }
+
+    setResolvingPickcode(pickcode);
+    try {
+      const { downloadUrl, headers } = await pan115Client.getFileDownloadUrl(pickcode);
+      setResolvingPickcode(null);
+
+      const title = item.nfoMetadata?.title || item.videoFile.name;
+      onPlayVideo({
+        name: title,
+        streamUrl: downloadUrl,
+        headers,
+        overview: item.nfoMetadata?.plot,
+        year: item.nfoMetadata?.year,
+        posterUrl: item.posterUrl,
+        pickcode,
+      });
+    } catch (err: unknown) {
+      setResolvingPickcode(null);
+      const msg = err instanceof Error ? err.message : '获取 115 播放直链失败';
+      showError(msg);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <View style={styles.container}>
+        {/* Top Header */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <MaterialCommunityIcons name="cloud" size={26} color="#3B82F6" />
+            <Text style={styles.headerTitle}>115 网盘影视</Text>
+          </View>
+
+          {isLoggedIn ? (
+            <View style={styles.headerRight}>
+              <TouchableOpacity
+                style={styles.iconAction}
+                onPress={refreshCurrentFolder}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialCommunityIcons name="refresh" size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.userBadge}
+                onPress={logout}
+                activeOpacity={0.7}
+              >
+                <MaterialCommunityIcons name="account-circle" size={16} color="#3B82F6" />
+                <Text style={styles.userNameText} numberOfLines={1}>
+                  {user?.userName || '已登录'}
+                </Text>
+                <MaterialCommunityIcons name="logout" size={14} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.loginBtn}
+              onPress={() => setShowLoginModal(true)}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="login" size={16} color="#FFFFFF" />
+              <Text style={styles.loginBtnText}>登录网盘</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {!isLoggedIn ? (
+          /* Not Logged In Promo State */
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconCircle}>
+              <MaterialCommunityIcons name="folder-sync-outline" size={54} color="#3B82F6" />
+            </View>
+            <Text style={styles.emptyHeading}>自动登录 115 并同步 NFO 刮削</Text>
+            <Text style={styles.emptySub}>
+              支持 115 App 扫码一键授权与 Cookie 导入，自动读取目录内 movie.nfo 与海报，无需搭建服务器即可享受原画流媒体播放。
+            </Text>
+            <TouchableOpacity
+              style={styles.bigLoginBtn}
+              onPress={() => setShowLoginModal(true)}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="qrcode-scan" size={20} color="#FFFFFF" />
+              <Text style={styles.bigLoginBtnText}>扫码或导入 Cookie 登录</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          /* Logged In Content */
+          <View style={styles.body}>
+            {/* Breadcrumb Navigation Bar */}
+            <View style={styles.breadcrumbBar}>
+              {directoryStack.length > 1 && (
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={navigateBack}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons name="arrow-left" size={20} color="#3B82F6" />
+                </TouchableOpacity>
+              )}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {directoryStack.map((crumb, idx) => {
+                  const isLast = idx === directoryStack.length - 1;
+                  return (
+                    <TouchableOpacity
+                      key={crumb.cid + idx}
+                      style={styles.crumbItem}
+                      onPress={() => navigateToBreadcrumb(idx)}
+                      disabled={isLast}
+                    >
+                      <Text style={[styles.crumbText, isLast && styles.crumbTextActive]}>
+                        {crumb.name}
+                      </Text>
+                      {!isLast && (
+                        <MaterialCommunityIcons
+                          name="chevron-right"
+                          size={16}
+                          color="#4B5563"
+                        />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {isLoadingFiles ? (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator size="large" color="#3B82F6" />
+                <Text style={styles.loadingText}>正在扫描目录并读取 NFO 刮削信息...</Text>
+              </View>
+            ) : errorMessage ? (
+              <View style={styles.errorBox}>
+                <MaterialCommunityIcons name="alert-circle-outline" size={40} color="#EF4444" />
+                <Text style={styles.errorText}>{errorMessage}</Text>
+                <TouchableOpacity style={styles.retryBtn} onPress={refreshCurrentFolder}>
+                  <Text style={styles.retryBtnText}>重试</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <ScrollView
+                style={styles.scrollArea}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {/* 1. Folders Section */}
+                {folders.length > 0 && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>文件夹 ({folders.length})</Text>
+                    <View style={styles.foldersGrid}>
+                      {folders.map((folder: Pan115File) => (
+                        <TouchableOpacity
+                          key={folder.id}
+                          style={styles.folderCard}
+                          onPress={() => openFolder(folder.id, folder.name)}
+                          activeOpacity={0.7}
+                        >
+                          <MaterialCommunityIcons name="folder" size={28} color="#FBBF24" />
+                          <Text style={styles.folderName} numberOfLines={2}>
+                            {folder.name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {/* 2. NFO-Enriched Media Wall */}
+                {mediaItems.length > 0 && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>
+                      影视媒体 ({mediaItems.length})
+                      <Text style={styles.sectionSubtitle}> · 已自动解析 NFO 与海报</Text>
+                    </Text>
+                    <View style={styles.mediaGrid}>
+                      {mediaItems.map((item: Pan115MediaItem) => {
+                        const isResolving = resolvingPickcode === item.videoFile.pickcode;
+                        const title = item.nfoMetadata?.title || item.videoFile.name;
+                        const year = item.nfoMetadata?.year;
+                        const rating = item.nfoMetadata?.rating;
+                        const plot = item.nfoMetadata?.plot;
+
+                        return (
+                          <TouchableOpacity
+                            key={item.videoFile.id}
+                            style={styles.mediaCard}
+                            onPress={() => handlePlayMedia(item)}
+                            activeOpacity={0.8}
+                          >
+                            <View style={styles.posterContainer}>
+                              {item.posterUrl ? (
+                                <Image
+                                  source={{ uri: item.posterUrl }}
+                                  style={styles.posterImage}
+                                  contentFit="cover"
+                                  transition={300}
+                                />
+                              ) : (
+                                <View style={styles.posterPlaceholder}>
+                                  <MaterialCommunityIcons
+                                    name="movie-open-outline"
+                                    size={36}
+                                    color="#4B5563"
+                                  />
+                                </View>
+                              )}
+
+                              {/* Rating badge */}
+                              {rating !== undefined && (
+                                <View style={styles.ratingBadge}>
+                                  <MaterialCommunityIcons name="star" size={11} color="#FBBF24" />
+                                  <Text style={styles.ratingText}>{rating}</Text>
+                                </View>
+                              )}
+
+                              {/* Play Action Overlay */}
+                              <View style={styles.playOverlay}>
+                                {isResolving ? (
+                                  <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                  <MaterialCommunityIcons
+                                    name="play-circle"
+                                    size={38}
+                                    color="rgba(255, 255, 255, 0.9)"
+                                  />
+                                )}
+                              </View>
+                            </View>
+
+                            <View style={styles.cardInfo}>
+                              <Text style={styles.mediaTitle} numberOfLines={1}>
+                                {title}
+                              </Text>
+                              <View style={styles.mediaSubRow}>
+                                {year && <Text style={styles.yearText}>{year}</Text>}
+                                {item.nfoMetadata?.genres?.[0] && (
+                                  <Text style={styles.genreText}>
+                                    {item.nfoMetadata.genres[0]}
+                                  </Text>
+                                )}
+                              </View>
+                              {plot && (
+                                <Text style={styles.plotText} numberOfLines={2}>
+                                  {plot}
+                                </Text>
+                              )}
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {/* Empty directory */}
+                {folders.length === 0 && mediaItems.length === 0 && (
+                  <View style={styles.emptyFolderBox}>
+                    <MaterialCommunityIcons name="folder-open-outline" size={48} color="#4B5563" />
+                    <Text style={styles.emptyFolderText}>当前目录下没有媒体文件或子目录</Text>
+                  </View>
+                )}
+              </ScrollView>
+            )}
+          </View>
+        )}
+
+        {/* Login Modal */}
+        <Pan115LoginModal
+          visible={showLoginModal}
+          onClose={() => setShowLoginModal(false)}
+          onSuccess={() => {
+            setShowLoginModal(false);
+            refreshCurrentFolder();
+          }}
+        />
+      </View>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+  },
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F2937',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerTitle: {
+    color: '#F9FAFB',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iconAction: {
+    padding: 6,
+  },
+  userBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#151A22',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#263449',
+    gap: 6,
+  },
+  userNameText: {
+    color: '#E5E7EB',
+    fontSize: 12,
+    fontWeight: '600',
+    maxWidth: 90,
+  },
+  loginBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    gap: 6,
+  },
+  loginBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+  },
+  emptyIconCircle: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: '#151A22',
+    borderWidth: 1,
+    borderColor: '#263449',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  emptyHeading: {
+    color: '#F9FAFB',
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  emptySub: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  bigLoginBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    gap: 8,
+  },
+  bigLoginBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  body: {
+    flex: 1,
+  },
+  breadcrumbBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F2937',
+    backgroundColor: '#0F131A',
+  },
+  backBtn: {
+    marginRight: 8,
+    padding: 4,
+  },
+  crumbItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  crumbText: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    marginRight: 4,
+  },
+  crumbTextActive: {
+    color: '#F9FAFB',
+    fontWeight: '700',
+  },
+  loadingBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    marginTop: 12,
+  },
+  errorBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  errorText: {
+    color: '#F87171',
+    fontSize: 14,
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 14,
+  },
+  retryBtnText: {
+    color: '#93C5FD',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 40,
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  sectionSubtitle: {
+    color: '#60A5FA',
+    fontSize: 12,
+    fontWeight: '400',
+  },
+  foldersGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  folderCard: {
+    width: (SCREEN_WIDTH - 52) / 3,
+    backgroundColor: '#151A22',
+    borderRadius: 12,
+    padding: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#263449',
+  },
+  folderName: {
+    color: '#E5E7EB',
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  mediaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  mediaCard: {
+    width: (SCREEN_WIDTH - 44) / 2,
+    backgroundColor: '#151A22',
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#263449',
+    marginBottom: 8,
+  },
+  posterContainer: {
+    width: '100%',
+    aspectRatio: 2 / 3,
+    backgroundColor: '#1E293B',
+    position: 'relative',
+  },
+  posterImage: {
+    width: '100%',
+    height: '100%',
+  },
+  posterPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ratingBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    gap: 3,
+  },
+  ratingText: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  playOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardInfo: {
+    padding: 10,
+  },
+  mediaTitle: {
+    color: '#F9FAFB',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  mediaSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  yearText: {
+    color: '#9CA3AF',
+    fontSize: 11,
+  },
+  genreText: {
+    color: '#3B82F6',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  plotText: {
+    color: '#6B7280',
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 4,
+  },
+  emptyFolderBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+  },
+  emptyFolderText: {
+    color: '#6B7280',
+    fontSize: 13,
+    marginTop: 10,
+  },
+});

@@ -1,0 +1,598 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useAuthStore } from '../../stores/auth-store';
+import { ServerType } from '../../services/storage/types';
+import { useToast } from '../../components/common/Toast';
+import { QRScannerModal } from '../../components/auth/QRScannerModal';
+import { LanDiscoveryModal } from '../../components/auth/LanDiscoveryModal';
+import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
+import { DiscoveredServer } from '../../services/discovery/lan-discovery';
+import { isValidServerUrl } from '../../services/api/url-helper';
+
+export const LoginScreen: React.FC = () => {
+  const { login, isLoggingIn, servers, switchServer } = useAuthStore();
+  const { showError, showSuccess, showInfo } = useToast();
+
+  const [url, setUrl] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [serverType, setServerType] = useState<ServerType | 'auto'>('auto');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Modals state
+  const [showQRScanner, setShowQRScanner] = useState(false);
+  const [showLanDiscovery, setShowLanDiscovery] = useState(false);
+  const [showServerSwitcher, setShowServerSwitcher] = useState(false);
+
+  const handleLogin = async () => {
+    if (!url.trim()) {
+      showError('请输入服务器地址');
+      return;
+    }
+
+    if (!isValidServerUrl(url)) {
+      showError('服务器地址格式不正确，如 http://192.168.1.100:8096');
+      return;
+    }
+
+    if (!username.trim()) {
+      showError('请输入用户名');
+      return;
+    }
+
+    try {
+      const typeParam = serverType === 'auto' ? undefined : serverType;
+      const server = await login({
+        url: url.trim(),
+        username: username.trim(),
+        password,
+        serverType: typeParam,
+        rememberMe,
+      });
+      showSuccess(`连接成功: ${server.name}`);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : '登录失败，请检查服务器地址与密码';
+      showError(message);
+    }
+  };
+
+  const handleQRScanned = (scannedUrl: string) => {
+    setUrl(scannedUrl);
+    showSuccess('已读取服务器二维码地址');
+  };
+
+  const handleLanSelected = (server: DiscoveredServer) => {
+    setUrl(server.url);
+    setServerType(server.serverType);
+    showInfo(`已选择局域网服务: ${server.name}`);
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header Branding */}
+          <View style={styles.brandingBox}>
+            <View style={styles.logoBadge}>
+              <MaterialCommunityIcons name="play-circle" size={38} color="#3B82F6" />
+            </View>
+            <Text style={styles.brandTitle}>QY Player</Text>
+            <Text style={styles.brandSubtitle}>连接你的私人影音库 (Jellyfin / Emby)</Text>
+          </View>
+
+          {/* Quick Saved Server Switcher banner if saved servers exist */}
+          {servers.length > 0 && (
+            <TouchableOpacity
+              style={styles.savedServersBar}
+              activeOpacity={0.8}
+              onPress={() => setShowServerSwitcher(true)}
+            >
+              <View style={styles.savedServersLeft}>
+                <MaterialCommunityIcons name="server-network" size={20} color="#60A5FA" />
+                <Text style={styles.savedServersText}>
+                  已有 {servers.length} 个保存的服务器，点击快速切换
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={20} color="#9CA3AF" />
+            </TouchableOpacity>
+          )}
+
+          {/* Form Card */}
+          <View style={styles.card}>
+            {/* Server Address Section */}
+            <View style={styles.inputGroup}>
+              <View style={styles.inputLabelRow}>
+                <Text style={styles.inputLabel}>服务器地址</Text>
+                <View style={styles.scanToolsRow}>
+                  <TouchableOpacity
+                    style={styles.toolBtn}
+                    onPress={() => setShowLanDiscovery(true)}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialCommunityIcons name="radar" size={15} color="#60A5FA" />
+                    <Text style={styles.toolBtnText}>探测</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.toolBtn, styles.toolBtnHighlight]}
+                    onPress={() => setShowQRScanner(true)}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialCommunityIcons name="qrcode-scan" size={14} color="#FFFFFF" />
+                    <Text style={[styles.toolBtnText, styles.toolBtnTextHighlight]}>扫码</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.inputWrapper}>
+                <MaterialCommunityIcons
+                  name="web"
+                  size={20}
+                  color="#6B7280"
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="例如: http://192.168.1.100:8096"
+                  placeholderTextColor="#6B7280"
+                  value={url}
+                  onChangeText={setUrl}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                />
+                {url.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setUrl('')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <MaterialCommunityIcons name="close-circle" size={18} color="#6B7280" />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Text style={styles.inputTip}>
+                支持包含端口与子路径 (如 /emby)，可直接扫码或局域网探测
+              </Text>
+            </View>
+
+            {/* Server Type Selector */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>服务类型</Text>
+              <View style={styles.typeSelector}>
+                {(['auto', 'jellyfin', 'emby'] as const).map((type) => {
+                  const isSelected = serverType === type;
+                  const label =
+                    type === 'auto' ? '自动检测' : type === 'jellyfin' ? 'Jellyfin' : 'Emby';
+                  return (
+                    <TouchableOpacity
+                      key={type}
+                      style={[styles.typeOption, isSelected && styles.typeOptionActive]}
+                      onPress={() => setServerType(type)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.typeOptionText,
+                          isSelected && styles.typeOptionTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Username Section */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>用户名</Text>
+              <View style={styles.inputWrapper}>
+                <MaterialCommunityIcons
+                  name="account-outline"
+                  size={20}
+                  color="#6B7280"
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="输入媒体库账户名"
+                  placeholderTextColor="#6B7280"
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            </View>
+
+            {/* Password Section */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>密码</Text>
+              <View style={styles.inputWrapper}>
+                <MaterialCommunityIcons
+                  name="lock-outline"
+                  size={20}
+                  color="#6B7280"
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="输入密码 (若无则留空)"
+                  placeholderTextColor="#6B7280"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#9CA3AF"
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Auto Reconnect / Remember Me Toggle */}
+            <TouchableOpacity
+              style={styles.rememberRow}
+              activeOpacity={0.8}
+              onPress={() => setRememberMe((prev) => !prev)}
+            >
+              <MaterialCommunityIcons
+                name={rememberMe ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                size={20}
+                color={rememberMe ? '#3B82F6' : '#6B7280'}
+              />
+              <Text style={styles.rememberText}>下次启动免密登录 (自动重连与 Token 持久化)</Text>
+            </TouchableOpacity>
+
+            {/* Submit Button */}
+            <TouchableOpacity
+              style={[styles.submitButton, isLoggingIn && styles.submitButtonDisabled]}
+              onPress={handleLogin}
+              disabled={isLoggingIn}
+              activeOpacity={0.8}
+            >
+              {isLoggingIn ? (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.submitButtonText}>正在连接服务器...</Text>
+                </View>
+              ) : (
+                <Text style={styles.submitButtonText}>连接并登录</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Quick Connect List for Existing Servers */}
+          {servers.length > 0 && (
+            <View style={styles.quickServersSection}>
+              <Text style={styles.quickSectionTitle}>常用服务器</Text>
+              {servers.slice(0, 3).map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.quickServerItem}
+                  activeOpacity={0.7}
+                  onPress={async () => {
+                    await switchServer(item.id);
+                  }}
+                >
+                  <View style={styles.quickServerLeft}>
+                    <MaterialCommunityIcons
+                      name="server"
+                      size={20}
+                      color="#3B82F6"
+                      style={styles.quickServerIcon}
+                    />
+                    <View>
+                      <Text style={styles.quickServerName}>{item.name}</Text>
+                      <Text style={styles.quickServerSub}>
+                        {item.username} · {item.serverType.toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                  <MaterialCommunityIcons name="arrow-right" size={18} color="#6B7280" />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* QR Scanner Modal */}
+      <QRScannerModal
+        visible={showQRScanner}
+        onClose={() => setShowQRScanner(false)}
+        onScanSuccess={handleQRScanned}
+      />
+
+      {/* LAN Discovery Modal */}
+      <LanDiscoveryModal
+        visible={showLanDiscovery}
+        onClose={() => setShowLanDiscovery(false)}
+        onSelectServer={handleLanSelected}
+      />
+
+      {/* Server Switcher Modal */}
+      <ServerSwitcherModal
+        visible={showServerSwitcher}
+        onClose={() => setShowServerSwitcher(false)}
+        onAddNewServer={() => {
+          setUrl('');
+          setUsername('');
+          setPassword('');
+        }}
+      />
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 36,
+  },
+  brandingBox: {
+    alignItems: 'center',
+    marginBottom: 24,
+    marginTop: 8,
+  },
+  logoBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: '#151A22',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#263449',
+  },
+  brandTitle: {
+    color: '#F9FAFB',
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  brandSubtitle: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    marginTop: 6,
+  },
+  savedServersBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#161F2E',
+    borderWidth: 1,
+    borderColor: '#2563EB',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+  },
+  savedServersLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  savedServersText: {
+    color: '#93C5FD',
+    fontSize: 12,
+    marginLeft: 8,
+    fontWeight: '500',
+  },
+  card: {
+    backgroundColor: '#151A22',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#283244',
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  inputGroup: {
+    marginBottom: 16,
+  },
+  inputLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  inputLabel: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  scanToolsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  toolBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1E293B',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    marginLeft: 8,
+    borderWidth: 1,
+    borderColor: '#374151',
+  },
+  toolBtnHighlight: {
+    backgroundColor: '#2563EB',
+    borderColor: '#3B82F6',
+  },
+  toolBtnText: {
+    color: '#93C5FD',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  toolBtnTextHighlight: {
+    color: '#FFFFFF',
+  },
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1C2330',
+    borderWidth: 1,
+    borderColor: '#2F3C52',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 48,
+  },
+  inputIcon: {
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    color: '#F9FAFB',
+    fontSize: 14,
+    height: '100%',
+  },
+  inputTip: {
+    color: '#6B7280',
+    fontSize: 11,
+    marginTop: 6,
+  },
+  typeSelector: {
+    flexDirection: 'row',
+    backgroundColor: '#1C2330',
+    borderRadius: 8,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: '#2F3C52',
+    marginTop: 6,
+  },
+  typeOption: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 6,
+  },
+  typeOptionActive: {
+    backgroundColor: '#2563EB',
+  },
+  typeOptionText: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  typeOptionTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 12,
+  },
+  rememberText: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    marginLeft: 8,
+  },
+  submitButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  submitButtonDisabled: {
+    opacity: 0.6,
+  },
+  submitButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  quickServersSection: {
+    marginTop: 24,
+  },
+  quickSectionTitle: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 10,
+    paddingLeft: 4,
+  },
+  quickServerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#151A22',
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#263449',
+  },
+  quickServerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  quickServerIcon: {
+    marginRight: 10,
+  },
+  quickServerName: {
+    color: '#F9FAFB',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  quickServerSub: {
+    color: '#6B7280',
+    fontSize: 11,
+    marginTop: 2,
+  },
+});

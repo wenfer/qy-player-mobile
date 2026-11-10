@@ -1,0 +1,394 @@
+import React, { useState } from 'react';
+import {
+  Modal,
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  SafeAreaView,
+  TextInput,
+  Alert,
+} from 'react-native';
+import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { normalizeServerUrl } from '../../services/api/url-helper';
+
+interface QRScannerModalProps {
+  visible: boolean;
+  onClose: () => void;
+  onScanSuccess: (url: string) => void;
+}
+
+export const QRScannerModal: React.FC<QRScannerModalProps> = ({
+  visible,
+  onClose,
+  onScanSuccess,
+}) => {
+  const [permission, requestPermission] = useCameraPermissions();
+  const [torchEnabled, setTorchEnabled] = useState(false);
+  const [hasScanned, setHasScanned] = useState(false);
+  const [manualInput, setManualInput] = useState('');
+  const [showManualFallback, setShowManualFallback] = useState(false);
+
+  const handleClose = () => {
+    setHasScanned(false);
+    setTorchEnabled(false);
+    setShowManualFallback(false);
+    setManualInput('');
+    onClose();
+  };
+
+  const handleBarcodeScanned = (result: BarcodeScanningResult) => {
+    if (hasScanned) return;
+    const rawData = result.data;
+    if (!rawData) return;
+
+    setHasScanned(true);
+
+    try {
+      // 1. Try if data is JSON config like {"url": "http://..."}
+      let targetUrl = rawData;
+      if (rawData.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(rawData);
+          if (parsed.url || parsed.serverUrl || parsed.address) {
+            targetUrl = parsed.url || parsed.serverUrl || parsed.address;
+          }
+        } catch {
+          // not JSON, use raw
+        }
+      }
+
+      const normalized = normalizeServerUrl(targetUrl);
+      onScanSuccess(normalized);
+      handleClose();
+    } catch {
+      Alert.alert('识别失败', '二维码内容不是有效的服务器地址');
+      setHasScanned(false);
+    }
+  };
+
+  const handleManualSubmit = () => {
+    if (!manualInput.trim()) return;
+    const normalized = normalizeServerUrl(manualInput);
+    onScanSuccess(normalized);
+    handleClose();
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={handleClose}
+    >
+      <SafeAreaView style={styles.container}>
+        {/* Top Header Bar */}
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={handleClose}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <MaterialCommunityIcons name="close" size={24} color="#F3F4F6" />
+          </TouchableOpacity>
+
+          <Text style={styles.headerTitle}>扫描服务器二维码</Text>
+
+          <TouchableOpacity
+            style={[styles.headerButton, torchEnabled && styles.headerButtonActive]}
+            onPress={() => setTorchEnabled((prev) => !prev)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <MaterialCommunityIcons
+              name={torchEnabled ? 'flashlight' : 'flashlight-off'}
+              size={22}
+              color={torchEnabled ? '#3B82F6' : '#9CA3AF'}
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Camera or Fallback View */}
+        {!permission?.granted ? (
+          <View style={styles.permissionContainer}>
+            <MaterialCommunityIcons name="camera-off" size={48} color="#6B7280" />
+            <Text style={styles.permissionTitle}>需要相机访问权限</Text>
+            <Text style={styles.permissionSubtitle}>
+              请允许访问相机以扫描 Jellyfin/Emby 服务器二维码
+            </Text>
+            <TouchableOpacity
+              style={styles.permissionButton}
+              onPress={requestPermission}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.permissionButtonText}>授权相机</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.manualSwitchButton}
+              onPress={() => setShowManualFallback(true)}
+            >
+              <Text style={styles.manualSwitchText}>手动粘贴/输入二维码内容</Text>
+            </TouchableOpacity>
+          </View>
+        ) : showManualFallback ? (
+          <View style={styles.fallbackContainer}>
+            <Text style={styles.fallbackTitle}>粘贴或输入二维码内容</Text>
+            <TextInput
+              style={styles.fallbackInput}
+              placeholder="例如: http://192.168.1.100:8096"
+              placeholderTextColor="#6B7280"
+              value={manualInput}
+              onChangeText={setManualInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={handleManualSubmit}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.primaryButtonText}>确认填充</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => setShowManualFallback(false)}
+            >
+              <Text style={styles.secondaryButtonText}>返回相机扫描</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.cameraWrapper}>
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              enableTorch={torchEnabled}
+              barcodeScannerSettings={{
+                barcodeTypes: ['qr'],
+              }}
+              onBarcodeScanned={hasScanned ? undefined : handleBarcodeScanned}
+            />
+
+            {/* Viewfinder Overlay with 4 Corners */}
+            <View style={styles.overlay}>
+              <View style={styles.viewfinder}>
+                {/* 4 Corner Accents */}
+                <View style={[styles.corner, styles.cornerTL]} />
+                <View style={[styles.corner, styles.cornerTR]} />
+                <View style={[styles.corner, styles.cornerBL]} />
+                <View style={[styles.corner, styles.cornerBR]} />
+              </View>
+
+              <Text style={styles.tipText}>将二维码放入框内即可自动识别</Text>
+            </View>
+
+            {/* Bottom Actions */}
+            <View style={styles.bottomBar}>
+              <TouchableOpacity
+                style={styles.bottomActionBtn}
+                onPress={() => setShowManualFallback(true)}
+              >
+                <MaterialCommunityIcons name="keyboard-outline" size={18} color="#9CA3AF" />
+                <Text style={styles.bottomActionText}>模拟/手动粘贴识别</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </SafeAreaView>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+  },
+  header: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    backgroundColor: '#0B0E14',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F2937',
+  },
+  headerTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  headerButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#1E293B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerButtonActive: {
+    backgroundColor: '#1E3A8A',
+  },
+  cameraWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  viewfinder: {
+    width: 250,
+    height: 250,
+    position: 'relative',
+    backgroundColor: 'transparent',
+  },
+  corner: {
+    position: 'absolute',
+    width: 28,
+    height: 28,
+    borderColor: '#3B82F6',
+  },
+  cornerTL: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 4,
+    borderLeftWidth: 4,
+    borderTopLeftRadius: 4,
+  },
+  cornerTR: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 4,
+    borderRightWidth: 4,
+    borderTopRightRadius: 4,
+  },
+  cornerBL: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 4,
+    borderLeftWidth: 4,
+    borderBottomLeftRadius: 4,
+  },
+  cornerBR: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 4,
+    borderRightWidth: 4,
+    borderBottomRightRadius: 4,
+  },
+  tipText: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    marginTop: 28,
+    backgroundColor: 'rgba(17, 24, 39, 0.75)',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 30,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  bottomActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1E293B',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#374151',
+  },
+  bottomActionText: {
+    color: '#D1D5DB',
+    fontSize: 13,
+    marginLeft: 6,
+  },
+  permissionContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  permissionTitle: {
+    color: '#F9FAFB',
+    fontSize: 18,
+    fontWeight: '600',
+    marginTop: 16,
+  },
+  permissionSubtitle: {
+    color: '#9CA3AF',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 24,
+    lineHeight: 20,
+  },
+  permissionButton: {
+    backgroundColor: '#3B82F6',
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderRadius: 10,
+  },
+  permissionButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  manualSwitchButton: {
+    marginTop: 18,
+    padding: 8,
+  },
+  manualSwitchText: {
+    color: '#60A5FA',
+    fontSize: 13,
+  },
+  fallbackContainer: {
+    flex: 1,
+    padding: 24,
+    justifyContent: 'center',
+  },
+  fallbackTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 16,
+  },
+  fallbackInput: {
+    backgroundColor: '#1E293B',
+    borderColor: '#374151',
+    borderWidth: 1,
+    borderRadius: 10,
+    color: '#F9FAFB',
+    padding: 14,
+    fontSize: 14,
+    marginBottom: 16,
+  },
+  primaryButton: {
+    backgroundColor: '#3B82F6',
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  secondaryButtonText: {
+    color: '#9CA3AF',
+    fontSize: 14,
+  },
+});

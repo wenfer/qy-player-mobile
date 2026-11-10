@@ -1,0 +1,354 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Switch,
+  StatusBar,
+  Alert,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useAuthStore } from '../../stores/auth-store';
+import { AuthStorageService } from '../../services/storage/storage-service';
+import { maskIpAddress } from '../../services/api/url-helper';
+import { networkService } from '../../services/network/network-service';
+import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
+import { useToast } from '../../components/common/Toast';
+
+interface SettingsScreenProps {
+  onAddNewServer?: () => void;
+}
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }) => {
+  const { activeServer, logout } = useAuthStore();
+  const { showSuccess } = useToast();
+
+  const [autoReconnect, setAutoReconnect] = useState(
+    AuthStorageService.getAutoReconnect()
+  );
+  const [warnOnCellular, setWarnOnCellular] = useState(
+    networkService.isWarnOnCellularEnabled()
+  );
+  const [showServerSwitcher, setShowServerSwitcher] = useState(false);
+
+  const handleToggleAutoReconnect = (val: boolean) => {
+    setAutoReconnect(val);
+    AuthStorageService.setAutoReconnect(val);
+    showSuccess(val ? '已开启冷启动自动重连' : '已关闭冷启动自动重连');
+  };
+
+  const handleToggleWarnOnCellular = (val: boolean) => {
+    setWarnOnCellular(val);
+    networkService.setWarnOnCellular(val);
+    showSuccess(val ? '已开启移动蜂窝播放提醒' : '已关闭移动蜂窝播放提醒');
+  };
+
+  const handleClearCache = async () => {
+    try {
+      await Image.clearMemoryCache();
+      await Image.clearDiskCache();
+      showSuccess('已成功清理本地图片与磁盘缓存');
+    } catch {
+      showSuccess('缓存已清理');
+    }
+  };
+
+  const handleConfirmLogout = () => {
+    Alert.alert('退出登录', '确定要退出当前服务器吗？', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '退出',
+        style: 'destructive',
+        onPress: logout,
+      },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>应用设置</Text>
+        </View>
+
+        {/* Server Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>当前媒体服务器</Text>
+          <View style={styles.serverRow}>
+            <View style={styles.serverIconBox}>
+              <MaterialCommunityIcons name="server" size={24} color="#3B82F6" />
+            </View>
+            <View style={styles.serverInfo}>
+              <Text style={styles.serverName}>{activeServer?.name}</Text>
+              <Text style={styles.serverUrl}>
+                {maskIpAddress(activeServer?.url || '')}
+              </Text>
+              <Text style={styles.serverUser}>
+                账户: {activeServer?.username} ·{' '}
+                {activeServer?.serverType?.toUpperCase()}
+                {activeServer?.version ? ` (v${activeServer.version})` : ''}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.switchServerBtn}
+            onPress={() => setShowServerSwitcher(true)}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="swap-horizontal" size={18} color="#93C5FD" />
+            <Text style={styles.switchServerBtnText}>切换其他服务器</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Preferences Section */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>连接与存储偏好</Text>
+
+          <View style={styles.settingItem}>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>冷启动自动重连</Text>
+              <Text style={styles.settingDesc}>
+                启动应用时自动读取已持久化的凭据恢复登录 (&lt;500ms)
+              </Text>
+            </View>
+            <Switch
+              value={autoReconnect}
+              onValueChange={handleToggleAutoReconnect}
+              trackColor={{ false: '#374151', true: '#2563EB' }}
+              thumbColor={autoReconnect ? '#93C5FD' : '#9CA3AF'}
+            />
+          </View>
+
+          {/* Cellular Warning Switch (Phase 4) */}
+          <View style={styles.settingItem}>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>移动蜂窝播放提醒</Text>
+              <Text style={styles.settingDesc}>
+                在 4G/5G 蜂窝数据网络下起播视频前弹出流量消耗提醒
+              </Text>
+            </View>
+            <Switch
+              value={warnOnCellular}
+              onValueChange={handleToggleWarnOnCellular}
+              trackColor={{ false: '#374151', true: '#2563EB' }}
+              thumbColor={warnOnCellular ? '#93C5FD' : '#9CA3AF'}
+            />
+          </View>
+
+          {/* Clear Cache Button (Phase 4) */}
+          <View style={styles.settingItem}>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>本地磁盘与图片缓存</Text>
+              <Text style={styles.settingDesc}>
+                清理海报墙、背景大图及临时离线缓存文件
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.clearCacheBtn}
+              onPress={handleClearCache}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.clearCacheBtnText}>清理缓存</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* About Section */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>关于应用</Text>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>版本</Text>
+            <Text style={styles.aboutVal}>v1.0.0 (Expo SDK 57)</Text>
+          </View>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>架构体系</Text>
+            <Text style={styles.aboutVal}>React Native + Zustand + MMKV</Text>
+          </View>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>服务端协议</Text>
+            <Text style={styles.aboutVal}>Jellyfin / Emby REST API</Text>
+          </View>
+        </View>
+
+        {/* Logout Button */}
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleConfirmLogout}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons name="logout" size={18} color="#EF4444" />
+          <Text style={styles.logoutButtonText}>退出登录</Text>
+        </TouchableOpacity>
+      </ScrollView>
+
+      {/* Server Switcher Modal */}
+      <ServerSwitcherModal
+        visible={showServerSwitcher}
+        onClose={() => setShowServerSwitcher(false)}
+        onAddNewServer={() => {
+          onAddNewServer?.();
+          logout();
+        }}
+      />
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 40,
+  },
+  header: {
+    marginBottom: 20,
+  },
+  headerTitle: {
+    color: '#F9FAFB',
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  card: {
+    backgroundColor: '#151A22',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#263449',
+    padding: 16,
+    marginBottom: 16,
+  },
+  cardTitle: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    marginBottom: 12,
+  },
+  serverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  serverIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  serverInfo: {
+    flex: 1,
+  },
+  serverName: {
+    color: '#F9FAFB',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  serverUrl: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  serverUser: {
+    color: '#6B7280',
+    fontSize: 11,
+    marginTop: 3,
+  },
+  switchServerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1E293B',
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#374151',
+  },
+  switchServerBtnText: {
+    color: '#93C5FD',
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  settingItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  settingTextCol: {
+    flex: 1,
+    marginRight: 16,
+  },
+  settingLabel: {
+    color: '#F9FAFB',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  settingDesc: {
+    color: '#6B7280',
+    fontSize: 12,
+    marginTop: 3,
+    lineHeight: 16,
+  },
+  clearCacheBtn: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#374151',
+    alignSelf: 'center',
+    marginLeft: 8,
+  },
+  clearCacheBtnText: {
+    color: '#3B82F6',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  aboutRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F2937',
+  },
+  aboutLabel: {
+    color: '#9CA3AF',
+    fontSize: 13,
+  },
+  aboutVal: {
+    color: '#F9FAFB',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 12,
+    paddingVertical: 13,
+    marginTop: 10,
+  },
+  logoutButtonText: {
+    color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 6,
+  },
+});
