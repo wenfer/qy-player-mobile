@@ -2,7 +2,7 @@ export * from './auth/LoginScreen';
 export * from './home/HomeScreen';
 export * from './library/LibrariesScreen';
 export * from './media/MediaDetailScreen';
-export * from './music/MusicPlaceholderScreen';
+export * from './pan115/Pan115Screen';
 export * from './music/MusicScreen';
 export * from './music/MusicPlayerScreen';
 export * from './settings/SettingsScreen';
