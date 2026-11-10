@@ -26,14 +26,14 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   return (
     <View style={styles.container}>
       <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarActiveTintColor: '#3B82F6',
-        tabBarInactiveTintColor: '#6B7280',
-        tabBarLabelStyle: styles.tabBarLabel,
-      }}
-    >
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: styles.tabBar,
+          tabBarActiveTintColor: '#eef0f5',
+          tabBarInactiveTintColor: '#7a8296',
+          tabBarLabelStyle: styles.tabBarLabel,
+        }}
+      >
       <Tab.Screen
         name="HomeTab"
         options={{
@@ -132,18 +132,18 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     position: 'relative',
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#0b0d14',
   },
   tabBar: {
-    backgroundColor: '#0F131A',
+    backgroundColor: '#07080d',
     borderTopWidth: 1,
-    borderTopColor: '#1F2937',
+    borderTopColor: 'rgba(238, 240, 245, 0.08)',
     height: Platform.OS === 'ios' ? 84 : 64,
     paddingBottom: Platform.OS === 'ios' ? 24 : 10,
     paddingTop: 8,
   },
   tabBarLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '500',
   },
 });

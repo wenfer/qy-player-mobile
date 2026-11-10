@@ -136,7 +136,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="light-content" backgroundColor="#0b0d14" />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -164,7 +164,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={() => setShowServerSwitcher(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="server-network" size={20} color="#60A5FA" />
+              <MaterialCommunityIcons name="server-network" size={18} color="#a3a9b8" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -172,7 +172,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={logout}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="logout" size={18} color="#EF4444" />
+              <MaterialCommunityIcons name="logout" size={17} color="#e5484d" />
             </TouchableOpacity>
           </View>
         </View>
@@ -190,7 +190,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   styles.statusDot,
                   {
                     backgroundColor:
-                      reconnectStatus === 'checking' ? '#F59E0B' : '#EF4444',
+                      reconnectStatus === 'checking' ? '#f59e0b' : '#e5484d',
                   },
                 ]}
               />
@@ -201,9 +201,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </Text>
             </View>
             {isReconnecting ? (
-              <ActivityIndicator size="small" color="#93C5FD" />
+              <ActivityIndicator size="small" color="#a3a9b8" />
             ) : (
-              <MaterialCommunityIcons name="refresh" size={16} color="#93C5FD" />
+              <MaterialCommunityIcons name="refresh" size={16} color="#a3a9b8" />
             )}
           </TouchableOpacity>
         )}
@@ -212,10 +212,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {continueWatching.length > 0 && (
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeader}>
-              <View style={styles.sectionHeaderLeft}>
-                <MaterialCommunityIcons name="history" size={20} color="#3B82F6" />
-                <Text style={styles.sectionTitle}>继续观看</Text>
-              </View>
+              <Text style={styles.sectionTitle}>继续观看</Text>
               <Text style={styles.sectionCount}>{continueWatching.length} 部未完</Text>
             </View>
 
@@ -239,10 +236,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Section 2: Latest Added (AC-MEDIA-01) */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <View style={styles.sectionHeaderLeft}>
-              <MaterialCommunityIcons name="clock-outline" size={20} color="#3B82F6" />
-              <Text style={styles.sectionTitle}>最新添加入库</Text>
-            </View>
+            <Text style={styles.sectionTitle}>最新入库</Text>
             {latestItems.length > 0 && (
               <Text style={styles.sectionCount}>{latestItems.length} 部更新</Text>
             )}
@@ -255,7 +249,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </View>
           ) : latestItems.length === 0 ? (
             <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="filmstrip" size={32} color="#4B5563" />
+              <MaterialCommunityIcons name="filmstrip" size={32} color="#7a8296" />
               <Text style={styles.emptyTitle}>暂无最新媒体</Text>
             </View>
           ) : (
@@ -279,10 +273,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Section 3: Media Libraries Classification */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <View style={styles.sectionHeaderLeft}>
-              <MaterialCommunityIcons name="folder-multiple-outline" size={20} color="#3B82F6" />
-              <Text style={styles.sectionTitle}>媒体库分类</Text>
-            </View>
+            <Text style={styles.sectionTitle}>媒体库</Text>
             <TouchableOpacity onPress={onOpenLibraries}>
               <Text style={styles.sectionMore}>查看全部</Text>
             </TouchableOpacity>
@@ -299,8 +290,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <View style={styles.libraryIconWrapper}>
                   <MaterialCommunityIcons
                     name={getLibraryIcon(lib.CollectionType)}
-                    size={26}
-                    color="#60A5FA"
+                    size={22}
+                    color="#a3a9b8"
                   />
                 </View>
                 <Text style={styles.libraryName} numberOfLines={1}>
@@ -331,10 +322,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#0b0d14',
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 32,
   },
   topBar: {
     flexDirection: 'row',
@@ -342,16 +333,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 14,
+    paddingBottom: 16,
   },
   appTitle: {
-    color: '#F9FAFB',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    color: '#eef0f5',
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   welcomeUser: {
-    color: '#9CA3AF',
+    color: '#a3a9b8',
     fontSize: 12,
     marginTop: 2,
   },
@@ -363,23 +354,23 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1a1e28',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 10,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   logoutBtn: {
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    backgroundColor: 'rgba(229, 72, 77, 0.08)',
+    borderColor: 'rgba(229, 72, 77, 0.16)',
   },
   statusRibbon: {
     marginHorizontal: 20,
     marginBottom: 16,
-    backgroundColor: '#1C2330',
+    backgroundColor: '#1a1e28',
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -398,11 +389,11 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   statusRibbonText: {
-    color: '#D1D5DB',
+    color: '#a3a9b8',
     fontSize: 12,
   },
   sectionContainer: {
-    marginBottom: 26,
+    marginBottom: 28,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -411,50 +402,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 12,
   },
-  sectionHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   sectionTitle: {
-    color: '#F9FAFB',
-    fontSize: 17,
-    fontWeight: '700',
-    marginLeft: 8,
+    color: '#eef0f5',
+    fontSize: 16,
+    fontWeight: '500',
   },
   sectionCount: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   sectionMore: {
-    color: '#60A5FA',
+    color: '#3B82F6',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   horizontalScroll: {
     paddingLeft: 20,
     paddingRight: 8,
   },
   loadingBox: {
-    padding: 30,
+    padding: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadingText: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 12,
     marginTop: 8,
   },
   emptyBox: {
     marginHorizontal: 20,
-    backgroundColor: '#151A22',
+    backgroundColor: '#11141c',
     borderRadius: 12,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   emptyTitle: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 13,
     marginTop: 6,
   },
@@ -466,33 +453,32 @@ const styles = StyleSheet.create({
   },
   libraryCard: {
     width: '48%',
-    backgroundColor: '#151A22',
+    backgroundColor: '#11141c',
     borderRadius: 12,
-    padding: 14,
+    padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     alignItems: 'center',
   },
   libraryIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#1a1e28',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
   libraryName: {
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     textAlign: 'center',
   },
   libraryType: {
-    color: '#6B7280',
-    fontSize: 10,
-    marginTop: 3,
-    textTransform: 'uppercase',
+    color: '#7a8296',
+    fontSize: 11,
+    marginTop: 2,
   },
 });

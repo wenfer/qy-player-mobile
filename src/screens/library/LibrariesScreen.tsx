@@ -85,11 +85,11 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({ onSelectMedia 
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="light-content" backgroundColor="#0b0d14" />
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>媒体库大厅</Text>
+          <Text style={styles.headerTitle}>媒体库</Text>
         </View>
 
         {/* Library Selector Pills */}
@@ -125,12 +125,12 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({ onSelectMedia 
         {/* Media Grid */}
         {isLoading && items.length === 0 ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#3B82F6" />
+            <ActivityIndicator size="small" color="#3B82F6" />
             <Text style={styles.loadingText}>正在检索库内媒体...</Text>
           </View>
         ) : items.length === 0 ? (
           <View style={styles.emptyBox}>
-            <MaterialCommunityIcons name="folder-outline" size={48} color="#4B5563" />
+            <MaterialCommunityIcons name="folder-outline" size={40} color="#7a8296" />
             <Text style={styles.emptyTitle}>当前分类暂无影视条目</Text>
           </View>
         ) : (
@@ -158,7 +158,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({ onSelectMedia 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#0b0d14',
   },
   container: {
     flex: 1,
@@ -169,39 +169,39 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   headerTitle: {
-    color: '#F9FAFB',
-    fontSize: 22,
-    fontWeight: '800',
+    color: '#eef0f5',
+    fontSize: 20,
+    fontWeight: '600',
   },
   librariesSelector: {
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
   },
   librariesScroll: {
     paddingHorizontal: 20,
   },
   libPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
-    marginRight: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#11141c',
+    marginRight: 8,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   libPillActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#3B82F6',
+    backgroundColor: '#1a1e28',
+    borderColor: 'rgba(238, 240, 245, 0.16)',
   },
   libPillText: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    fontWeight: '500',
+    color: '#7a8296',
+    fontSize: 12,
+    fontWeight: '400',
   },
   libPillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontWeight: '500',
   },
   loadingBox: {
     flex: 1,
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 13,
     marginTop: 12,
   },
@@ -219,8 +219,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyTitle: {
-    color: '#6B7280',
-    fontSize: 14,
+    color: '#7a8296',
+    fontSize: 13,
     marginTop: 12,
   },
   gridContent: {

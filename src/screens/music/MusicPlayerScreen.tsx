@@ -356,8 +356,8 @@ export const MusicPlayerScreen: React.FC = () => {
           >
             <MaterialCommunityIcons
               name={isPlaying ? 'pause' : 'play'}
-              size={36}
-              color="#FFFFFF"
+              size={32}
+              color="#0b0d14"
             />
           </TouchableOpacity>
 
@@ -658,15 +658,15 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.05 }],
   },
   lyricText: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 15,
     textAlign: 'center',
   },
   lyricTextActive: {
-    color: '#3B82F6',
+    color: '#eef0f5',
     fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   noLyricsBox: {
     flex: 1,
@@ -675,7 +675,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   noLyricsText: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 14,
   },
   // Track info
@@ -685,13 +685,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   mainTitle: {
-    color: '#F9FAFB',
-    fontSize: 22,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 20,
+    fontWeight: '600',
     textAlign: 'center',
   },
   mainArtist: {
-    color: '#9CA3AF',
+    color: '#a3a9b8',
     fontSize: 14,
     marginTop: 4,
     textAlign: 'center',
@@ -706,23 +706,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   progressTrackBackground: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#1F2937',
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(238, 240, 245, 0.12)',
     position: 'relative',
   },
   progressTrackFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 1.5,
     backgroundColor: '#3B82F6',
   },
   scrubberThumb: {
     position: 'absolute',
     top: -4,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#FFFFFF',
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: '#eef0f5',
     borderWidth: 2,
     borderColor: '#3B82F6',
   },
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   timeLabel: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
@@ -748,17 +748,12 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   playPauseCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#3B82F6',
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#eef0f5',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#3B82F6',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 8,
   },
   // Drawer
   drawerBackdrop: {
@@ -767,11 +762,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   drawerCard: {
-    backgroundColor: '#151A22',
+    backgroundColor: '#11141c',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     maxHeight: '60%',
     paddingBottom: 24,
   },
@@ -782,7 +777,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#263449',
+    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
   },
   drawerHeaderTitleRow: {
     flexDirection: 'row',
@@ -790,9 +785,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   drawerTitle: {
-    color: '#F9FAFB',
-    fontSize: 16,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 15,
+    fontWeight: '500',
   },
   drawerItem: {
     flexDirection: 'row',
@@ -800,13 +795,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(38, 52, 73, 0.4)',
+    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
   },
   drawerItemActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+    backgroundColor: 'rgba(238, 240, 245, 0.05)',
   },
   drawerItemIndex: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 13,
     fontVariant: ['tabular-nums'],
     width: 28,
@@ -816,21 +811,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   drawerItemName: {
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   drawerItemNameActive: {
     color: '#3B82F6',
-    fontWeight: '700',
+    fontWeight: '500',
   },
   drawerItemArtist: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 12,
     marginTop: 2,
   },
   accentText: {
     color: '#3B82F6',
-    fontWeight: '700',
+    fontWeight: '500',
   },
 });

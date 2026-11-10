@@ -99,10 +99,10 @@ export const LoginScreen: React.FC = () => {
           {/* Header Branding */}
           <View style={styles.brandingBox}>
             <View style={styles.logoBadge}>
-              <MaterialCommunityIcons name="play-circle" size={38} color="#3B82F6" />
+              <MaterialCommunityIcons name="play" size={28} color="#eef0f5" />
             </View>
             <Text style={styles.brandTitle}>QY Player</Text>
-            <Text style={styles.brandSubtitle}>连接你的私人影音库 (Jellyfin / Emby)</Text>
+            <Text style={styles.brandSubtitle}>Jellyfin · Emby</Text>
           </View>
 
           {/* Quick Saved Server Switcher banner if saved servers exist */}
@@ -287,7 +287,7 @@ export const LoginScreen: React.FC = () => {
             >
               {isLoggingIn ? (
                 <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color="#0b0d14" />
                   <Text style={styles.submitButtonText}>正在连接服务器...</Text>
                 </View>
               ) : (
@@ -362,7 +362,7 @@ export const LoginScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#0b0d14',
   },
   keyboardView: {
     flex: 1,
@@ -378,35 +378,35 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#151A22',
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#11141c',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   brandTitle: {
-    color: '#F9FAFB',
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    color: '#eef0f5',
+    fontSize: 22,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   brandSubtitle: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 13,
-    marginTop: 6,
+    marginTop: 4,
   },
   savedServersBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#161F2E',
+    backgroundColor: '#11141c',
     borderWidth: 1,
-    borderColor: '#2563EB',
-    borderRadius: 10,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginBottom: 16,
@@ -417,36 +417,31 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   savedServersText: {
-    color: '#93C5FD',
+    color: '#a3a9b8',
     fontSize: 12,
     marginLeft: 8,
     fontWeight: '500',
   },
   card: {
-    backgroundColor: '#151A22',
-    borderRadius: 16,
+    backgroundColor: '#11141c',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#283244',
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    padding: 16,
   },
   inputGroup: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   inputLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   inputLabel: {
-    color: '#E5E7EB',
-    fontSize: 13,
-    fontWeight: '600',
+    color: '#a3a9b8',
+    fontSize: 12,
+    fontWeight: '500',
   },
   scanToolsRow: {
     flexDirection: 'row',
@@ -455,103 +450,103 @@ const styles = StyleSheet.create({
   toolBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1a1e28',
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: 6,
     marginLeft: 8,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   toolBtnHighlight: {
-    backgroundColor: '#2563EB',
-    borderColor: '#3B82F6',
+    backgroundColor: '#1a1e28',
+    borderColor: 'rgba(238, 240, 245, 0.16)',
   },
   toolBtnText: {
-    color: '#93C5FD',
-    fontSize: 12,
-    fontWeight: '600',
+    color: '#a3a9b8',
+    fontSize: 11,
+    fontWeight: '500',
     marginLeft: 4,
   },
   toolBtnTextHighlight: {
-    color: '#FFFFFF',
+    color: '#eef0f5',
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1C2330',
+    backgroundColor: '#1a1e28',
     borderWidth: 1,
-    borderColor: '#2F3C52',
-    borderRadius: 10,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderRadius: 8,
     paddingHorizontal: 12,
-    height: 48,
+    height: 44,
   },
   inputIcon: {
     marginRight: 8,
   },
   input: {
     flex: 1,
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 14,
     height: '100%',
   },
   inputTip: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 11,
-    marginTop: 6,
+    marginTop: 4,
   },
   typeSelector: {
     flexDirection: 'row',
-    backgroundColor: '#1C2330',
+    backgroundColor: '#1a1e28',
     borderRadius: 8,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#2F3C52',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     marginTop: 6,
   },
   typeOption: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 7,
     alignItems: 'center',
     borderRadius: 6,
   },
   typeOptionActive: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#232325',
   },
   typeOptionText: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    fontWeight: '500',
+    color: '#7a8296',
+    fontSize: 12,
+    fontWeight: '400',
   },
   typeOptionTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontWeight: '500',
   },
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 12,
+    marginVertical: 10,
   },
   rememberText: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 12,
     marginLeft: 8,
   },
   submitButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    height: 48,
+    backgroundColor: '#eef0f5',
+    borderRadius: 8,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
   },
   submitButtonDisabled: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
   submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    color: '#0b0d14',
+    fontSize: 14,
+    fontWeight: '500',
   },
   loadingRow: {
     flexDirection: 'row',
@@ -561,22 +556,22 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   quickSectionTitle: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 10,
+    color: '#7a8296',
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: 8,
     paddingLeft: 4,
   },
   quickServerItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#151A22',
+    backgroundColor: '#11141c',
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 8,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   quickServerLeft: {
     flexDirection: 'row',
@@ -586,12 +581,12 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   quickServerName: {
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   quickServerSub: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 11,
     marginTop: 2,
   },
