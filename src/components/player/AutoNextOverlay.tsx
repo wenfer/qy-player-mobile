@@ -56,7 +56,6 @@ export const AutoNextOverlay: React.FC<AutoNextOverlayProps> = ({
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
       <View style={styles.card}>
         <View style={styles.headerRow}>
-          <MaterialCommunityIcons name="motion-play" size={24} color="#3B82F6" />
           <Text style={styles.countdownTitle}>
             即将连播下一集 ({secondsLeft}s)
           </Text>
@@ -80,7 +79,7 @@ export const AutoNextOverlay: React.FC<AutoNextOverlayProps> = ({
             onPress={onPlayNext}
             activeOpacity={0.8}
           >
-            <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
+            <MaterialCommunityIcons name="play" size={16} color="#0b0d14" />
             <Text style={styles.playNowBtnText}>立即播放</Text>
           </TouchableOpacity>
         </View>
@@ -97,33 +96,33 @@ const styles = StyleSheet.create({
     zIndex: 99,
   },
   card: {
-    backgroundColor: 'rgba(21, 26, 34, 0.95)',
-    borderRadius: 14,
+    backgroundColor: '#11141c',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#3B82F6',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     padding: 16,
-    width: 280,
+    width: 270,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   countdownTitle: {
-    color: '#93C5FD',
-    fontSize: 13,
-    fontWeight: '700',
-    marginLeft: 8,
+    color: '#7a8296',
+    fontSize: 12,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
   episodeTitle: {
-    color: '#F9FAFB',
-    fontSize: 15,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 14,
+    fontWeight: '500',
     marginBottom: 14,
   },
   actionsRow: {
@@ -132,29 +131,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#1E293B',
-    marginRight: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: '#1a1e28',
+    marginRight: 8,
   },
   cancelBtnText: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    fontWeight: '600',
+    color: '#a3a9b8',
+    fontSize: 12,
+    fontWeight: '400',
   },
   playNowBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#2563EB',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: '#eef0f5',
   },
   playNowBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    color: '#0b0d14',
+    fontSize: 12,
+    fontWeight: '500',
     marginLeft: 4,
   },
 });

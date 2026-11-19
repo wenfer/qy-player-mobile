@@ -139,11 +139,11 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <MaterialCommunityIcons name="cloud" size={26} color="#3B82F6" />
+              <MaterialCommunityIcons name="cloud-outline" size={22} color="#8a90a0" />
               <Text style={styles.title}>连接 115 网盘</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <MaterialCommunityIcons name="close" size={22} color="#9CA3AF" />
+              <MaterialCommunityIcons name="close" size={20} color="#8a90a0" />
             </TouchableOpacity>
           </View>
 
@@ -155,8 +155,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             >
               <MaterialCommunityIcons
                 name="qrcode-scan"
-                size={16}
-                color={activeTab === 'qrcode' ? '#3B82F6' : '#9CA3AF'}
+                size={15}
+                color={activeTab === 'qrcode' ? '#eef0f5' : '#8a90a0'}
               />
               <Text
                 style={[
@@ -174,8 +174,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             >
               <MaterialCommunityIcons
                 name="key-outline"
-                size={16}
-                color={activeTab === 'cookie' ? '#3B82F6' : '#9CA3AF'}
+                size={15}
+                color={activeTab === 'cookie' ? '#eef0f5' : '#8a90a0'}
               />
               <Text
                 style={[
@@ -193,7 +193,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             <View style={styles.qrContainer}>
               {isLoadingQr ? (
                 <View style={styles.qrLoadingBox}>
-                  <ActivityIndicator size="large" color="#3B82F6" />
+                  <ActivityIndicator size="small" color="#eef0f5" />
                   <Text style={styles.loadingText}>生成二维码中...</Text>
                 </View>
               ) : qrToken ? (
@@ -210,7 +210,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity style={styles.qrRetryBox} onPress={fetchQrCode}>
-                  <MaterialCommunityIcons name="refresh" size={36} color="#3B82F6" />
+                  <MaterialCommunityIcons name="refresh" size={28} color="#8a90a0" />
                   <Text style={styles.retryText}>点击重试</Text>
                 </TouchableOpacity>
               )}
@@ -223,7 +223,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
           ) : (
             <View style={styles.cookieContainer}>
               <Text style={styles.cookieLabel}>
-                请输入从浏览器抓取的 115 Cookie（必须包含 UID、CID、SEID）：
+                请输入从浏览器抓取的 115 Cookie（包含 UID、CID、SEID）：
               </Text>
               <TextInput
                 style={styles.cookieInput}
@@ -232,7 +232,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 value={cookieInput}
                 onChangeText={setCookieInput}
                 placeholder="UID=...; CID=...; SEID=...;"
-                placeholderTextColor="#6B7280"
+                placeholderTextColor="#5e6573"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -240,9 +240,10 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
                 onPress={handleCookieSubmit}
                 disabled={isSubmitting}
+                activeOpacity={0.85}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color="#0b0d14" />
                 ) : (
                   <Text style={styles.submitBtnText}>验证并登录</Text>
                 )}
@@ -258,18 +259,18 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(5, 6, 9, 0.78)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   dialog: {
     width: '100%',
-    maxWidth: 380,
-    backgroundColor: '#151A22',
-    borderRadius: 20,
+    maxWidth: 360,
+    backgroundColor: '#11141c',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     padding: 20,
   },
   header: {
@@ -284,125 +285,134 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: '#F9FAFB',
-    fontSize: 18,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#0F131A',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 20,
+    backgroundColor: '#0a0d14',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.06)',
+    borderRadius: 8,
+    padding: 2,
+    marginBottom: 18,
   },
   tabBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderRadius: 6,
     gap: 6,
   },
   tabBtnActive: {
-    backgroundColor: '#1E293B',
+    backgroundColor: '#161922',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   tabBtnText: {
-    color: '#9CA3AF',
-    fontSize: 13,
+    color: '#8a90a0',
+    fontSize: 12,
     fontWeight: '500',
   },
   tabBtnTextActive: {
-    color: '#3B82F6',
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontWeight: '600',
   },
   qrContainer: {
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   qrLoadingBox: {
-    width: 200,
-    height: 200,
+    width: 190,
+    height: 190,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F131A',
-    borderRadius: 14,
+    backgroundColor: '#0a0d14',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderRadius: 12,
   },
   loadingText: {
-    color: '#9CA3AF',
+    color: '#8a90a0',
     fontSize: 12,
     marginTop: 10,
   },
   qrImageWrapper: {
-    padding: 10,
+    padding: 8,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 12,
   },
   qrImage: {
-    width: 180,
-    height: 180,
+    width: 174,
+    height: 174,
   },
   qrRetryBox: {
-    width: 200,
-    height: 200,
+    width: 190,
+    height: 190,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0F131A',
-    borderRadius: 14,
+    backgroundColor: '#0a0d14',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderRadius: 12,
   },
   retryText: {
-    color: '#3B82F6',
-    fontSize: 13,
+    color: '#8a90a0',
+    fontSize: 12,
     marginTop: 8,
   },
   qrStatus: {
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 14,
     fontWeight: '600',
-    marginTop: 16,
+    marginTop: 14,
     textAlign: 'center',
   },
   qrTip: {
-    color: '#9CA3AF',
+    color: '#8a90a0',
     fontSize: 12,
     marginTop: 6,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 17,
   },
   cookieContainer: {
     paddingVertical: 4,
   },
   cookieLabel: {
-    color: '#D1D5DB',
-    fontSize: 13,
+    color: '#8a90a0',
+    fontSize: 12,
     lineHeight: 18,
     marginBottom: 10,
   },
   cookieInput: {
-    backgroundColor: '#0F131A',
+    backgroundColor: '#0a0d14',
     borderWidth: 1,
-    borderColor: '#374151',
-    borderRadius: 10,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderRadius: 8,
     padding: 12,
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 12,
     fontFamily: 'monospace',
     textAlignVertical: 'top',
-    height: 100,
-    marginBottom: 16,
+    height: 96,
+    marginBottom: 14,
   },
   submitBtn: {
-    backgroundColor: '#2563EB',
-    paddingVertical: 12,
-    borderRadius: 10,
+    backgroundColor: '#eef0f5',
+    paddingVertical: 11,
+    borderRadius: 8,
     alignItems: 'center',
   },
   submitBtnDisabled: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
   submitBtnText: {
-    color: '#FFFFFF',
+    color: '#0b0d14',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 });

@@ -90,7 +90,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             onPress={handleClose}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <MaterialCommunityIcons name="close" size={24} color="#F3F4F6" />
+            <MaterialCommunityIcons name="close" size={20} color="#eef0f5" />
           </TouchableOpacity>
 
           <Text style={styles.headerTitle}>扫描服务器二维码</Text>
@@ -102,8 +102,8 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
           >
             <MaterialCommunityIcons
               name={torchEnabled ? 'flashlight' : 'flashlight-off'}
-              size={22}
-              color={torchEnabled ? '#3B82F6' : '#9CA3AF'}
+              size={20}
+              color={torchEnabled ? '#eef0f5' : '#8a90a0'}
             />
           </TouchableOpacity>
         </View>
@@ -188,8 +188,8 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                 style={styles.bottomActionBtn}
                 onPress={() => setShowManualFallback(true)}
               >
-                <MaterialCommunityIcons name="keyboard-outline" size={18} color="#9CA3AF" />
-                <Text style={styles.bottomActionText}>模拟/手动粘贴识别</Text>
+                <MaterialCommunityIcons name="keyboard-outline" size={16} color="#8a90a0" />
+                <Text style={styles.bottomActionText}>手动输入二维码内容</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -202,33 +202,37 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#07080d',
   },
   header: {
-    height: 56,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#07080d',
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
   },
   headerTitle: {
-    color: '#F9FAFB',
-    fontSize: 16,
+    color: '#eef0f5',
+    fontSize: 15,
     fontWeight: '600',
+    letterSpacing: -0.2,
   },
   headerButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#1E293B',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#161922',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerButtonActive: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#202636',
+    borderColor: 'rgba(238, 240, 245, 0.2)',
   },
   cameraWrapper: {
     flex: 1,
@@ -238,56 +242,58 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: 'rgba(7, 8, 13, 0.55)',
   },
   viewfinder: {
-    width: 250,
-    height: 250,
+    width: 240,
+    height: 240,
     position: 'relative',
     backgroundColor: 'transparent',
   },
   corner: {
     position: 'absolute',
-    width: 28,
-    height: 28,
-    borderColor: '#3B82F6',
+    width: 24,
+    height: 24,
+    borderColor: '#eef0f5',
   },
   cornerTL: {
     top: 0,
     left: 0,
-    borderTopWidth: 4,
-    borderLeftWidth: 4,
-    borderTopLeftRadius: 4,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderTopLeftRadius: 2,
   },
   cornerTR: {
     top: 0,
     right: 0,
-    borderTopWidth: 4,
-    borderRightWidth: 4,
-    borderTopRightRadius: 4,
+    borderTopWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderTopRightRadius: 2,
   },
   cornerBL: {
     bottom: 0,
     left: 0,
-    borderBottomWidth: 4,
-    borderLeftWidth: 4,
-    borderBottomLeftRadius: 4,
+    borderBottomWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderBottomLeftRadius: 2,
   },
   cornerBR: {
     bottom: 0,
     right: 0,
-    borderBottomWidth: 4,
-    borderRightWidth: 4,
-    borderBottomRightRadius: 4,
+    borderBottomWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderBottomRightRadius: 2,
   },
   tipText: {
-    color: '#E5E7EB',
-    fontSize: 13,
-    marginTop: 28,
-    backgroundColor: 'rgba(17, 24, 39, 0.75)',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 16,
+    color: '#c5c9d3',
+    fontSize: 12,
+    marginTop: 24,
+    backgroundColor: 'rgba(17, 20, 28, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 12,
   },
   bottomBar: {
     position: 'absolute',
@@ -299,15 +305,15 @@ const styles = StyleSheet.create({
   bottomActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 20,
+    backgroundColor: '#161922',
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   bottomActionText: {
-    color: '#D1D5DB',
+    color: '#c5c9d3',
     fontSize: 13,
     marginLeft: 6,
   },
@@ -318,28 +324,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   permissionTitle: {
-    color: '#F9FAFB',
-    fontSize: 18,
+    color: '#eef0f5',
+    fontSize: 17,
     fontWeight: '600',
     marginTop: 16,
   },
   permissionSubtitle: {
-    color: '#9CA3AF',
-    fontSize: 14,
+    color: '#8a90a0',
+    fontSize: 13,
     textAlign: 'center',
     marginTop: 8,
     marginBottom: 24,
-    lineHeight: 20,
+    lineHeight: 19,
   },
   permissionButton: {
-    backgroundColor: '#3B82F6',
-    paddingVertical: 12,
-    paddingHorizontal: 32,
+    backgroundColor: '#eef0f5',
+    paddingVertical: 11,
+    paddingHorizontal: 28,
     borderRadius: 10,
   },
   permissionButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: '#0b0d14',
+    fontSize: 14,
     fontWeight: '600',
   },
   manualSwitchButton: {
@@ -347,7 +353,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   manualSwitchText: {
-    color: '#60A5FA',
+    color: '#8a90a0',
     fontSize: 13,
   },
   fallbackContainer: {
@@ -356,31 +362,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fallbackTitle: {
-    color: '#F9FAFB',
+    color: '#eef0f5',
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 16,
   },
   fallbackInput: {
-    backgroundColor: '#1E293B',
-    borderColor: '#374151',
+    backgroundColor: '#11141c',
+    borderColor: 'rgba(238, 240, 245, 0.12)',
     borderWidth: 1,
     borderRadius: 10,
-    color: '#F9FAFB',
-    padding: 14,
+    color: '#eef0f5',
+    padding: 12,
     fontSize: 14,
     marginBottom: 16,
   },
   primaryButton: {
-    backgroundColor: '#3B82F6',
-    paddingVertical: 14,
+    backgroundColor: '#eef0f5',
+    paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 12,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: '#0b0d14',
+    fontSize: 14,
     fontWeight: '600',
   },
   secondaryButton: {
@@ -388,7 +394,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryButtonText: {
-    color: '#9CA3AF',
-    fontSize: 14,
+    color: '#8a90a0',
+    fontSize: 13,
   },
 });

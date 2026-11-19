@@ -43,12 +43,12 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
       <View style={styles.backdrop}>
         <View style={styles.card}>
           <View style={styles.iconCircle}>
-            <MaterialCommunityIcons name="signal-cellular-3" size={32} color="#F59E0B" />
+            <MaterialCommunityIcons name="signal-cellular-3" size={24} color="#f59e0b" />
           </View>
 
-          <Text style={styles.title}>移动蜂窝流量播放提醒</Text>
+          <Text style={styles.title}>蜂窝流量播放提醒</Text>
           <Text style={styles.message}>
-            您当前处于蜂窝移动数据网络，继续播放视频预计消耗数百兆至数 GB 流量。
+            当前处于移动数据网络，继续播放将消耗移动流量。
           </Text>
 
           <View style={styles.actionsColumn}>
@@ -85,78 +85,81 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(5, 6, 9, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   card: {
     width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#151A22',
-    borderRadius: 20,
+    maxWidth: 320,
+    backgroundColor: '#11141c',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#263449',
-    padding: 24,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    padding: 22,
     alignItems: 'center',
   },
   iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
-    color: '#F9FAFB',
-    fontSize: 18,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 17,
+    fontWeight: '600',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
+    letterSpacing: -0.2,
   },
   message: {
-    color: '#9CA3AF',
-    fontSize: 14,
-    lineHeight: 20,
+    color: '#8a90a0',
+    fontSize: 13,
+    lineHeight: 19,
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   actionsColumn: {
     width: '100%',
-    gap: 10,
+    gap: 8,
   },
   confirmBtn: {
-    backgroundColor: '#3B82F6',
-    borderRadius: 12,
-    paddingVertical: 12,
+    backgroundColor: '#eef0f5',
+    borderRadius: 10,
+    paddingVertical: 11,
     alignItems: 'center',
   },
   confirmBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: '#0b0d14',
+    fontSize: 14,
     fontWeight: '600',
   },
   secondaryBtn: {
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
-    paddingVertical: 12,
+    backgroundColor: '#161922',
+    borderRadius: 10,
+    paddingVertical: 11,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   secondaryBtnText: {
-    color: '#D1D5DB',
-    fontSize: 14,
+    color: '#c5c9d3',
+    fontSize: 13,
     fontWeight: '500',
   },
   cancelBtn: {
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
   },
   cancelBtnText: {
-    color: '#6B7280',
-    fontSize: 14,
+    color: '#5e6573',
+    fontSize: 13,
   },
 });

@@ -93,31 +93,31 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       case 'success':
         return {
           icon: 'check-circle-outline' as const,
-          bgColor: '#064E3B',
-          borderColor: '#10B981',
+          bgColor: '#11141c',
+          borderColor: 'rgba(52, 211, 153, 0.25)',
           iconColor: '#34D399',
         };
       case 'error':
         return {
           icon: 'alert-circle-outline' as const,
-          bgColor: '#451A1A',
-          borderColor: '#EF4444',
-          iconColor: '#F87171',
+          bgColor: '#11141c',
+          borderColor: 'rgba(248, 113, 113, 0.25)',
+          iconColor: '#f87171',
         };
       case 'warning':
         return {
           icon: 'alert-outline' as const,
-          bgColor: '#452A12',
-          borderColor: '#F59E0B',
-          iconColor: '#FBBF24',
+          bgColor: '#11141c',
+          borderColor: 'rgba(251, 191, 36, 0.25)',
+          iconColor: '#fbbf24',
         };
       case 'info':
       default:
         return {
           icon: 'information-outline' as const,
-          bgColor: '#1E293B',
-          borderColor: '#3B82F6',
-          iconColor: '#60A5FA',
+          bgColor: '#11141c',
+          borderColor: 'rgba(238, 240, 245, 0.12)',
+          iconColor: '#c5c9d3',
         };
     }
   };
@@ -186,9 +186,9 @@ const styles = StyleSheet.create({
   toastBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     borderWidth: 1,
     maxWidth: '100%',
     shadowColor: '#000',
@@ -198,11 +198,11 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   icon: {
-    marginRight: 10,
+    marginRight: 8,
   },
   toastText: {
-    color: '#F9FAFB',
-    fontSize: 14,
+    color: '#eef0f5',
+    fontSize: 13,
     fontWeight: '500',
     flexShrink: 1,
   },

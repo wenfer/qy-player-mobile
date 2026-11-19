@@ -185,7 +185,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                 onAddNewServer();
               }}
             >
-              <MaterialCommunityIcons name="plus" size={20} color="#FFFFFF" />
+              <MaterialCommunityIcons name="plus" size={18} color="#0b0d14" />
               <Text style={styles.addBtnText}>添加新服务器</Text>
             </TouchableOpacity>
           </View>
@@ -202,38 +202,38 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#111620',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: '#11141c',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     maxHeight: '85%',
     minHeight: 400,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
   },
   title: {
-    color: '#F9FAFB',
-    fontSize: 17,
-    fontWeight: '700',
+    color: '#eef0f5',
+    fontSize: 16,
+    fontWeight: '600',
   },
   subtitle: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 3,
   },
   closeBtn: {
     padding: 6,
-    borderRadius: 16,
-    backgroundColor: '#1E293B',
+    borderRadius: 14,
+    backgroundColor: '#1a1e28',
   },
   listContent: {
     padding: 16,
@@ -243,23 +243,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    color: '#6B7280',
-    fontSize: 14,
+    color: '#7a8296',
+    fontSize: 13,
   },
   serverCard: {
-    backgroundColor: '#161E2E',
-    borderRadius: 12,
-    marginBottom: 12,
+    backgroundColor: '#11141c',
+    borderRadius: 8,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#263449',
-    padding: 14,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   activeServerCard: {
-    borderColor: '#3B82F6',
-    backgroundColor: '#172338',
+    borderColor: 'rgba(238, 240, 245, 0.16)',
+    backgroundColor: '#1a1e28',
   },
   cardMain: {
     flex: 1,
@@ -267,18 +267,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   iconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+    backgroundColor: '#1a1e28',
   },
   iconBoxActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    backgroundColor: '#1a1e28',
   },
   iconBoxInactive: {
-    backgroundColor: '#1F2937',
+    backgroundColor: '#11141c',
   },
   infoBox: {
     flex: 1,
@@ -288,28 +289,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   serverName: {
-    color: '#F9FAFB',
-    fontSize: 15,
-    fontWeight: '600',
+    color: '#eef0f5',
+    fontSize: 14,
+    fontWeight: '500',
     marginRight: 8,
     maxWidth: '65%',
   },
   badge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
     borderRadius: 4,
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   serverUrl: {
-    color: '#9CA3AF',
+    color: '#7a8296',
     fontSize: 12,
-    marginTop: 3,
+    marginTop: 2,
   },
   usernameText: {
-    color: '#6B7280',
+    color: '#7a8296',
     fontSize: 11,
     marginTop: 2,
   },
@@ -321,10 +322,10 @@ const styles = StyleSheet.create({
   activeTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: 'rgba(76, 195, 138, 0.1)',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 4,
     marginRight: 8,
   },
   onlineDot: {
@@ -335,23 +336,23 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   activeTagText: {
-    color: '#34D399',
+    color: '#10B981',
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   switchBtn: {
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1a1e28',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 6,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
   },
   switchBtnText: {
-    color: '#60A5FA',
+    color: '#eef0f5',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   deleteBtn: {
     padding: 6,
@@ -359,20 +360,20 @@ const styles = StyleSheet.create({
   footer: {
     padding: 16,
     borderTopWidth: 1,
-    borderTopColor: '#1F2937',
+    borderTopColor: 'rgba(238, 240, 245, 0.08)',
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2563EB',
-    paddingVertical: 13,
-    borderRadius: 10,
+    backgroundColor: '#eef0f5',
+    paddingVertical: 12,
+    borderRadius: 8,
   },
   addBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
+    color: '#0b0d14',
+    fontSize: 14,
+    fontWeight: '500',
     marginLeft: 6,
   },
 });
