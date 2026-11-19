@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   StatusBar,
   Dimensions,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -50,6 +51,17 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<JellyfinItem[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
+
+  // Hardware back button support on Android
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [onBack]);
 
   // Load item details
   useEffect(() => {

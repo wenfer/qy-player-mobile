@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { ServerConfig, ServerType } from '../services/storage/types';
-import { AuthStorageService } from '../services/storage/storage-service';
+import { AuthStorageService, CustomSourceStorageService } from '../services/storage/storage-service';
 import { clientManager } from '../services/api/client-manager';
 import { detectServer } from '../services/api/server-detector';
 import { JellyfinClient } from '../services/api/jellyfin-client';
@@ -70,6 +70,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
      */
     initAuth: async () => {
       try {
+        await AuthStorageService.ensureReady();
+        await CustomSourceStorageService.ensureReady();
         mediaSourceManager.initCustomSources();
         const servers = AuthStorageService.getServers();
         const activeServer = AuthStorageService.getActiveServer();

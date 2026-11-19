@@ -6,10 +6,15 @@ class FallbackStorageAdapter implements IKeyValueStorage {
   private cache = new Map<string, string>();
   private partitionId: string;
   private isLoaded = false;
+  private readyPromise: Promise<void>;
 
   constructor(partitionId: string) {
     this.partitionId = partitionId;
-    this.loadFromAsyncStorage();
+    this.readyPromise = this.loadFromAsyncStorage();
+  }
+
+  public async ensureReady(): Promise<void> {
+    await this.readyPromise;
   }
 
   private async loadFromAsyncStorage(): Promise<void> {
@@ -91,14 +96,18 @@ class FallbackStorageAdapter implements IKeyValueStorage {
 
 // MMKV wrapper with graceful fallback
 class MMKVAdapter implements IKeyValueStorage {
-  private instance: IKeyValueStorage;
+  private instance: IKeyValueStorage & { ensureReady?: () => Promise<void> };
 
   constructor(partitionId: string) {
     try {
-      // Try initializing react-native-mmkv
+      // Try initializing react-native-mmkv (v4 createMMKV or legacy new MMKV)
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { MMKV } = require('react-native-mmkv');
-      const mmkvInstance = new MMKV({ id: partitionId });
+      const mmkvModule = require('react-native-mmkv');
+      const mmkvInstance =
+        typeof mmkvModule.createMMKV === 'function'
+          ? mmkvModule.createMMKV({ id: partitionId })
+          : new mmkvModule.MMKV({ id: partitionId });
+
       this.instance = {
         getString: (k: string) => mmkvInstance.getString(k),
         setString: (k: string, v: string) => mmkvInstance.set(k, v),
@@ -106,13 +115,25 @@ class MMKVAdapter implements IKeyValueStorage {
         setNumber: (k: string, v: number) => mmkvInstance.set(k, v),
         getBoolean: (k: string) => mmkvInstance.getBoolean(k),
         setBoolean: (k: string, v: boolean) => mmkvInstance.set(k, v),
-        delete: (k: string) => mmkvInstance.delete(k),
+        delete: (k: string) => {
+          if (typeof mmkvInstance.remove === 'function') {
+            mmkvInstance.remove(k);
+          } else if (typeof mmkvInstance.delete === 'function') {
+            mmkvInstance.delete(k);
+          }
+        },
         clearAll: () => mmkvInstance.clearAll(),
         getAllKeys: () => mmkvInstance.getAllKeys(),
       };
     } catch {
       // MMKV native module not linked or running in mock/Expo Go
       this.instance = new FallbackStorageAdapter(partitionId);
+    }
+  }
+
+  async ensureReady(): Promise<void> {
+    if (typeof this.instance.ensureReady === 'function') {
+      await this.instance.ensureReady();
     }
   }
 
@@ -167,6 +188,13 @@ const KEYS = {
 };
 
 export class AuthStorageService {
+  /**
+   * Ensures storage is hydrated before synchronous reads
+   */
+  static async ensureReady(): Promise<void> {
+    await authStorage.ensureReady();
+  }
+
   /**
    * Retrieves all saved server profiles
    */
@@ -270,6 +298,10 @@ export class AuthStorageService {
 const CUSTOM_SOURCES_KEY = 'custom_media_sources';
 
 export class CustomSourceStorageService {
+  static async ensureReady(): Promise<void> {
+    await preferencesStorage.ensureReady();
+  }
+
   static getCustomSources(): CustomSourceConfig[] {
     const raw = preferencesStorage.getString(CUSTOM_SOURCES_KEY);
     if (!raw) return [];
