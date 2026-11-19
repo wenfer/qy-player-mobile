@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
 import { colors } from '../../theme';
@@ -85,20 +86,20 @@ export const MediaCard: React.FC<MediaCardProps> = ({
 
         {/* Rating Badge */}
         {item.CommunityRating && item.CommunityRating > 0 && !isBackdrop && (
-          <View style={styles.ratingBadge}>
-            <MaterialCommunityIcons name="star" size={11} color="#FBBF24" />
+          <BlurView intensity={70} tint="dark" style={styles.ratingBadge}>
+            <MaterialCommunityIcons name="star" size={11} color={colors.gold} />
             <Text style={styles.ratingText}>
               {item.CommunityRating.toFixed(1)}
             </Text>
-          </View>
+          </BlurView>
         )}
 
         {/* Play Icon Overlay on Backdrops */}
         {isBackdrop && (
           <View style={styles.playOverlay}>
-            <View style={styles.playIconCircle}>
-              <MaterialCommunityIcons name="play" size={20} color="#FFFFFF" />
-            </View>
+            <BlurView intensity={75} tint="systemThinMaterial" style={styles.playIconCircle}>
+              <MaterialCommunityIcons name="play" size={22} color="#FFFFFF" style={{ marginLeft: 2 }} />
+            </BlurView>
           </View>
         )}
 
@@ -126,15 +127,20 @@ export const MediaCard: React.FC<MediaCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    marginRight: 12,
+    marginRight: 14,
   },
   imageContainer: {
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,
     position: 'relative',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(0, 0, 0, 0.04)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   image: {
     width: '100%',
@@ -148,21 +154,20 @@ const styles = StyleSheet.create({
   },
   ratingBadge: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    backgroundColor: 'rgba(11, 13, 20, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    top: 7,
+    right: 7,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
   ratingText: {
-    color: '#eef0f5',
-    fontSize: 10,
-    fontWeight: '500',
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
     marginLeft: 3,
   },
@@ -170,39 +175,42 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
   playIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(11, 13, 20, 0.75)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.6)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   progressBarBg: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    height: 3,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.primary,
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    marginTop: 6,
+    marginTop: 8,
+    letterSpacing: -0.2,
   },
   subtitle: {
     color: colors.textSecondary,
-    fontSize: 11,
+    fontSize: 11.5,
     marginTop: 2,
+    fontWeight: '400',
   },
 });

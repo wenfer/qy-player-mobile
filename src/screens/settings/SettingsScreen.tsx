@@ -326,6 +326,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
           <Text style={styles.cardTitle}>连接与存储偏好</Text>
 
           <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: '#34C759' }]}>
+              <MaterialCommunityIcons name="flash" size={16} color="#FFFFFF" />
+            </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>冷启动自动重连</Text>
               <Text style={styles.settingDesc}>
@@ -335,13 +338,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             <Switch
               value={autoReconnect}
               onValueChange={handleToggleAutoReconnect}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={autoReconnect ? '#FFFFFF' : '#CBD5E1'}
+              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
+              thumbColor={autoReconnect ? '#FFFFFF' : '#F4F4F5'}
             />
           </View>
 
+          <View style={styles.rowDivider} />
+
           {/* Cellular Warning Switch (Phase 4) */}
           <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: '#FF9500' }]}>
+              <MaterialCommunityIcons name="signal-cellular-3" size={16} color="#FFFFFF" />
+            </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>移动蜂窝播放提醒</Text>
               <Text style={styles.settingDesc}>
@@ -351,13 +359,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             <Switch
               value={warnOnCellular}
               onValueChange={handleToggleWarnOnCellular}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={warnOnCellular ? '#FFFFFF' : '#CBD5E1'}
+              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
+              thumbColor={warnOnCellular ? '#FFFFFF' : '#F4F4F5'}
             />
           </View>
 
+          <View style={styles.rowDivider} />
+
           {/* Clear Cache Button (Phase 4) */}
           <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: '#5856D6' }]}>
+              <MaterialCommunityIcons name="broom" size={16} color="#FFFFFF" />
+            </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>本地磁盘与图片缓存</Text>
               <Text style={styles.settingDesc}>
@@ -432,37 +445,38 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 40,
+    paddingTop: 12,
+    paddingBottom: 110,
   },
   header: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   headerTitle: {
     color: colors.textPrimary,
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.6,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     padding: 16,
     marginBottom: 16,
     shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
     elevation: 1,
   },
   cardTitle: {
-    color: colors.textSecondary,
+    color: '#8E8E93',
     fontSize: 12,
     fontWeight: '600',
     marginBottom: 12,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   serverRow: {
     flexDirection: 'row',
@@ -470,9 +484,9 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   serverIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 11,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
@@ -483,7 +497,7 @@ const styles = StyleSheet.create({
   },
   serverName: {
     color: colors.textPrimary,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
   },
   serverUrl: {
@@ -500,11 +514,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceSub,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: 'rgba(118, 118, 128, 0.08)',
+    paddingVertical: 11,
+    borderRadius: 10,
   },
   switchServerBtnText: {
     color: colors.primary,
@@ -516,11 +528,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    paddingVertical: 8,
+  },
+  sfIconTile: {
+    width: 30,
+    height: 30,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(0, 0, 0, 0.06)',
+    marginLeft: 42,
+    marginVertical: 4,
   },
   settingTextCol: {
     flex: 1,
-    marginRight: 16,
+    marginRight: 12,
   },
   settingLabel: {
     color: colors.textPrimary,
@@ -530,30 +556,28 @@ const styles = StyleSheet.create({
   settingDesc: {
     color: colors.textSecondary,
     fontSize: 12,
-    marginTop: 3,
+    marginTop: 2,
     lineHeight: 16,
   },
   clearCacheBtn: {
-    backgroundColor: colors.surfaceSub,
+    backgroundColor: 'rgba(118, 118, 128, 0.08)',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 8,
     alignSelf: 'center',
     marginLeft: 8,
   },
   clearCacheBtnText: {
-    color: colors.textPrimary,
+    color: colors.primary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   aboutRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0, 0, 0, 0.06)',
   },
   aboutLabel: {
     color: colors.textSecondary,
@@ -569,14 +593,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: '#FECDD3',
-    borderRadius: 10,
-    paddingVertical: 12,
-    marginTop: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 59, 48, 0.25)',
+    borderRadius: 14,
+    paddingVertical: 13,
+    marginTop: 8,
+    shadowColor: '#FF3B30',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   logoutButtonText: {
-    color: '#E11D48',
+    color: '#FF3B30',
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 6,
@@ -591,11 +620,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: 'rgba(0, 113, 227, 0.2)',
     gap: 4,
   },
   addSourceSmallBtnText: {
@@ -620,13 +649,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0, 0, 0, 0.06)',
   },
   sourceIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
@@ -655,11 +684,11 @@ const styles = StyleSheet.create({
   },
   capGridItem: {
     width: '48%',
-    backgroundColor: colors.surfaceSub,
-    borderRadius: 8,
+    backgroundColor: 'rgba(118, 118, 128, 0.05)',
+    borderRadius: 10,
     padding: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
   },
   capLabel: {
     color: colors.textSecondary,
@@ -688,12 +717,12 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: colors.surfaceSub,
-    borderRadius: 8,
+    backgroundColor: 'rgba(118, 118, 128, 0.05)',
+    borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
   },
   metricCol: {
     alignItems: 'center',

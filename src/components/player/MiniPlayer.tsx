@@ -4,9 +4,11 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
 import { colors } from '../../theme';
@@ -43,6 +45,12 @@ export const MiniPlayer: React.FC = () => {
         onPress={openPlayerModal}
         activeOpacity={0.9}
       >
+        <BlurView
+          intensity={90}
+          tint="systemThinMaterialLight"
+          style={StyleSheet.absoluteFill}
+        />
+
         {/* Top Mini Progress Bar */}
         <View style={styles.progressBarBackground}>
           <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
@@ -60,7 +68,7 @@ export const MiniPlayer: React.FC = () => {
               />
             ) : (
               <View style={styles.placeholderCover}>
-                <MaterialCommunityIcons name="music" size={20} color="#60A5FA" />
+                <MaterialCommunityIcons name="music" size={20} color={colors.primary} />
               </View>
             )}
           </View>
@@ -118,27 +126,27 @@ export const MiniPlayer: React.FC = () => {
 const styles = StyleSheet.create({
   outerContainer: {
     position: 'absolute',
-    bottom: 56, // Sits right above the Bottom Tab Bar
-    left: 8,
-    right: 8,
+    bottom: Platform.OS === 'ios' ? 96 : 88,
+    left: 16,
+    right: 16,
     zIndex: 90,
   },
   container: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.76)',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    elevation: 6,
   },
   progressBarBackground: {
     width: '100%',
-    height: 2,
-    backgroundColor: colors.border,
+    height: 2.5,
+    backgroundColor: 'rgba(0, 0, 0, 0.05)',
   },
   progressBarFill: {
     height: '100%',
@@ -148,16 +156,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
   },
   albumWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 6,
+    width: 42,
+    height: 42,
+    borderRadius: 10,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
     marginRight: 12,
   },
   albumCover: {
@@ -176,12 +184,13 @@ const styles = StyleSheet.create({
   },
   songTitle: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
+    letterSpacing: -0.2,
   },
   artistName: {
     color: colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   actionsRow: {

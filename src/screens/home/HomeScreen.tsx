@@ -150,30 +150,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {/* Top Header Bar */}
+        {/* Top Header Bar (Apple Large Title Style) */}
         <View style={styles.topBar}>
-          <View>
+          <View style={styles.headerLeft}>
+            <Text style={styles.headerEyebrow}>STREAMING · 个人媒体中心</Text>
             <Text style={styles.appTitle}>QY Player</Text>
-            <Text style={styles.welcomeUser}>
-              {activeServer?.name} · {activeServer?.username}
-            </Text>
           </View>
 
           <View style={styles.topBarRight}>
             <TouchableOpacity
-              style={styles.headerActionBtn}
+              style={styles.serverPill}
               onPress={() => setShowServerSwitcher(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              activeOpacity={0.75}
             >
-              <MaterialCommunityIcons name="server-network" size={18} color={colors.textSecondary} />
+              <View style={styles.serverStatusDot} />
+              <Text style={styles.serverPillText} numberOfLines={1}>
+                {activeServer?.name || '选择服务器'}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={16} color={colors.textSecondary} />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.headerActionBtn, styles.logoutBtn]}
+              style={styles.logoutIconButton}
               onPress={logout}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              activeOpacity={0.75}
             >
-              <MaterialCommunityIcons name="logout" size={17} color={colors.error} />
+              <MaterialCommunityIcons name="power" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -326,72 +329,108 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    paddingBottom: 32,
+    paddingBottom: 110, // Generous spacing for floating MiniPlayer & Tab Bar
   },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 16,
     paddingBottom: 16,
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  headerEyebrow: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginBottom: 4,
   },
   appTitle: {
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  welcomeUser: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
   topBarRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  headerActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  serverPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
+    maxWidth: 160,
+  },
+  serverStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.success,
+    marginRight: 6,
+  },
+  serverPillText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+    marginRight: 4,
+    flexShrink: 1,
+  },
+  logoutIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-  },
-  logoutBtn: {
-    backgroundColor: colors.errorLight,
-    borderColor: '#FECACA',
+    borderColor: 'rgba(0, 0, 0, 0.05)',
   },
   statusRibbon: {
     marginHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 20,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
   },
   statusRibbonLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     marginRight: 8,
   },
   statusRibbonText: {
     color: colors.textSecondary,
     fontSize: 12,
+    fontWeight: '500',
   },
   sectionContainer: {
     marginBottom: 28,
@@ -405,12 +444,14 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
   },
   sectionCount: {
     color: colors.textMuted,
     fontSize: 12,
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   sectionMore: {
@@ -435,16 +476,20 @@ const styles = StyleSheet.create({
   emptyBox: {
     marginHorizontal: 20,
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 24,
+    borderRadius: 16,
+    padding: 28,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(0, 0, 0, 0.04)',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
   },
   emptyTitle: {
     color: colors.textSecondary,
     fontSize: 13,
     marginTop: 6,
+    fontWeight: '500',
   },
   libraryGrid: {
     flexDirection: 'row',
@@ -455,36 +500,38 @@ const styles = StyleSheet.create({
   libraryCard: {
     width: '48%',
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(0, 0, 0, 0.04)',
     alignItems: 'center',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
   },
   libraryIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceSub,
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   libraryName: {
     color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     textAlign: 'center',
+    letterSpacing: -0.2,
   },
   libraryType: {
     color: colors.textMuted,
     fontSize: 11,
     marginTop: 2,
+    fontWeight: '500',
   },
 });

@@ -63,6 +63,11 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
     >
       <View style={styles.backdrop}>
         <SafeAreaView style={styles.sheetContainer}>
+          {/* Apple Sheet Grabber */}
+          <View style={styles.grabberContainer}>
+            <View style={styles.grabber} />
+          </View>
+
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -77,7 +82,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+              <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
             </TouchableOpacity>
           </View>
 
@@ -199,37 +204,49 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     maxHeight: '85%',
     minHeight: 400,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
-    shadowRadius: 10,
+    shadowRadius: 16,
     elevation: 8,
+  },
+  grabberContainer: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  grabber: {
+    width: 36,
+    height: 4.5,
+    borderRadius: 2.25,
+    backgroundColor: 'rgba(0, 0, 0, 0.15)',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 10,
     paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   subtitle: {
     color: colors.textSecondary,
@@ -237,11 +254,12 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   closeBtn: {
-    padding: 6,
-    borderRadius: 14,
-    backgroundColor: colors.surfaceSub,
-    borderWidth: 1,
-    borderColor: colors.border,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(118, 118, 128, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listContent: {
     padding: 16,
@@ -256,17 +274,17 @@ const styles = StyleSheet.create({
   },
   serverCard: {
     backgroundColor: colors.surfaceSub,
-    borderRadius: 10,
+    borderRadius: 14,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   activeServerCard: {
-    borderColor: '#BFDBFE',
+    borderColor: 'rgba(0, 113, 227, 0.3)',
     backgroundColor: colors.primaryLight,
   },
   cardMain: {
@@ -275,19 +293,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   iconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
+    width: 42,
+    height: 42,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
   },
   iconBoxActive: {
     backgroundColor: colors.primaryLight,
-    borderColor: '#BFDBFE',
+    borderColor: 'rgba(0, 113, 227, 0.25)',
   },
   iconBoxInactive: {
     backgroundColor: colors.surface,
@@ -301,15 +319,15 @@ const styles = StyleSheet.create({
   },
   serverName: {
     color: colors.textPrimary,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     marginRight: 8,
     maxWidth: '65%',
   },
   badge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
   badgeText: {
     fontSize: 10,
@@ -333,35 +351,35 @@ const styles = StyleSheet.create({
   activeTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+    backgroundColor: 'rgba(52, 199, 89, 0.12)',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
     marginRight: 8,
   },
   onlineDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
+    backgroundColor: '#34C759',
     marginRight: 5,
   },
   activeTagText: {
-    color: '#059669',
+    color: '#34C759',
     fontSize: 11,
     fontWeight: '600',
   },
   switchBtn: {
     backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
     marginRight: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.1)',
   },
   switchBtnText: {
-    color: colors.textPrimary,
+    color: colors.primary,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -370,8 +388,8 @@ const styles = StyleSheet.create({
   },
   footer: {
     padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(0, 0, 0, 0.08)',
   },
   addBtn: {
     flexDirection: 'row',
@@ -379,11 +397,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.primary,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     shadowColor: colors.primary,
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   addBtnText: {
     color: '#FFFFFF',

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   JellyfinItem,
@@ -208,14 +209,16 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           {/* Gradient-like dark overlay */}
           <View style={styles.backdropOverlay} />
 
-          {/* Back button */}
+          {/* Back button with Frosted Glass BlurView */}
           <TouchableOpacity
             style={styles.backButton}
             onPress={onBack}
             activeOpacity={0.8}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <MaterialCommunityIcons name="arrow-left" size={22} color="#F3F4F6" />
+            <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
+              <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
+            </BlurView>
           </TouchableOpacity>
         </View>
 
@@ -489,33 +492,37 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 48,
     left: 16,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    zIndex: 10,
+  },
+  backButtonBlur: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    overflow: 'hidden',
   },
   mainInfoSection: {
     paddingHorizontal: 20,
-    marginTop: -30,
+    marginTop: -32,
   },
   headerRow: {
     flexDirection: 'row',
   },
   posterWrapper: {
-    width: 105,
-    height: 155,
-    borderRadius: 10,
+    width: 110,
+    height: 162,
+    borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,
     borderWidth: 2,
-    borderColor: colors.surface,
+    borderColor: '#FFFFFF',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
     elevation: 8,
   },
   posterImage: {
@@ -535,10 +542,10 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '700',
-    lineHeight: 26,
-    letterSpacing: -0.3,
+    lineHeight: 27,
+    letterSpacing: -0.4,
   },
   seriesName: {
     color: colors.textSecondary,
@@ -589,13 +596,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: 12,
-    borderRadius: 10,
+    paddingVertical: 13,
+    borderRadius: 14,
     marginTop: 20,
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
-    shadowRadius: 5,
+    shadowRadius: 8,
     elevation: 3,
   },
   playButtonText: {
@@ -684,17 +691,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   seasonPill: {
-    paddingHorizontal: 13,
+    paddingHorizontal: 16,
     paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: colors.surface,
+    borderRadius: 16,
+    backgroundColor: 'rgba(118, 118, 128, 0.08)',
     marginRight: 8,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
   },
   seasonPillActive: {
-    backgroundColor: colors.primaryLight,
-    borderColor: '#BFDBFE',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   seasonPillText: {
     color: colors.textSecondary,
@@ -702,7 +709,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   seasonPillTextActive: {
-    color: colors.primary,
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   episodesLoading: {
@@ -722,19 +729,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 14,
     marginBottom: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
     shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
-    shadowRadius: 2,
+    shadowRadius: 4,
     elevation: 1,
   },
   epThumbBox: {
     width: 86,
     height: 50,
-    borderRadius: 6,
+    borderRadius: 9,
     backgroundColor: colors.surfaceSub,
     overflow: 'hidden',
     alignItems: 'center',

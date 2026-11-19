@@ -1,46 +1,60 @@
 /**
  * Theme & Color Tokens for QY Player
- * Bright, luminous, high-contrast modern design.
+ * Apple iOS / Human Interface Guidelines inspired aesthetic.
+ * Clean, airy, frosted glass materials, and exquisite typography.
  */
 
 export const colors = {
-  // Backgrounds
-  background: '#F8FAFC',        // Clean, airy porcelain slate background
+  // Backgrounds (Apple System Grouped Backgrounds)
+  background: '#F2F4F8',        // Apple iOS System Grouped Background
+  backgroundSecondary: '#E5E9F0', // Slightly deeper grouped background
   surface: '#FFFFFF',           // Pure crisp white cards
-  surfaceSub: '#F1F5F9',        // Soft slate container / input fill
-  surfaceHover: '#E2E8F0',      // Interactive pressed state
+  surfaceGlass: 'rgba(255, 255, 255, 0.82)', // Frosted glass card overlay
+  surfaceGlassBorder: 'rgba(255, 255, 255, 0.9)', // Glass highlight reflection
+  surfaceSub: '#F4F5F8',        // Apple tertiary background / input fill
+  surfaceHover: '#E8ECF2',      // Interactive pressed state
 
   // Borders & Dividers
-  border: '#E2E8F0',            // Delicate crisp border
-  borderLight: '#F1F5F9',       // Subtle divider
+  border: 'rgba(0, 0, 0, 0.06)', // Delicate hairline border
+  borderLight: 'rgba(0, 0, 0, 0.03)', // Subtle divider
+  borderOpaque: '#E5E7EB',      // Solid border fallback
 
-  // Typography
-  textPrimary: '#0F172A',       // Deep ink slate, high-contrast readability
-  textSecondary: '#475569',     // Refined slate secondary text
-  textMuted: '#94A3B8',         // Placeholder and subtle captions
+  // Typography (San Francisco Inspired Hierarchy)
+  textPrimary: '#1C1C1E',       // Apple System Label (nearly black, soft ink)
+  textSecondary: '#6E6E73',     // Apple System Secondary Label
+  textMuted: '#8E8E93',         // Apple System Tertiary / Placeholder
   textInverse: '#FFFFFF',       // White text on dark/colored buttons
 
-  // Brand & Accents
-  primary: '#2563EB',           // Vivid cobalt royal primary
-  primaryLight: '#EFF6FF',      // Soft ice blue for active pills / badges
-  primaryDark: '#1D4ED8',       // Active / pressed primary
+  // Brand & Apple System Colors
+  primary: '#0071E3',           // Apple Signature Luminous Blue
+  primaryLight: '#EDF5FF',      // Soft ice blue tint for active badges
+  primaryDark: '#005BB5',       // Pressed primary
+  primaryGlass: 'rgba(0, 113, 227, 0.12)', // Translucent blue tint pill
 
-  // Semantic Status
-  success: '#059669',           // Clean emerald for Emby & online status
-  successLight: '#ECFDF5',      // Soft emerald pill
-  warning: '#D97706',           // Warm amber for cellular warnings
-  warningLight: '#FFFBEB',
-  error: '#DC2626',             // Crimson error
-  errorLight: '#FEF2F2',
+  // Semantic Status (Apple System Tints)
+  success: '#34C759',           // Apple System Green
+  successLight: '#EDFAF0',
+  successGlass: 'rgba(52, 199, 89, 0.12)',
+  warning: '#FF9500',           // Apple System Orange
+  warningLight: '#FFF8ED',
+  warningGlass: 'rgba(255, 149, 0, 0.12)',
+  error: '#FF3B30',             // Apple System Red
+  errorLight: '#FFECEB',
+  errorGlass: 'rgba(255, 59, 48, 0.12)',
+  purple: '#AF52DE',            // Apple System Purple
+  purpleLight: '#F7EEFC',
+  indigo: '#5856D6',            // Apple System Indigo
+  indigoLight: '#EFEBFF',
+  gold: '#FFD60A',              // Apple Rating Gold
 
   // Bottom Tab Bar
-  tabBarBg: '#FFFFFF',
-  tabBarBorder: '#E2E8F0',
-  tabBarActive: '#2563EB',
-  tabBarInactive: '#64748B',
+  tabBarBg: 'rgba(255, 255, 255, 0.86)',
+  tabBarBorder: 'rgba(0, 0, 0, 0.06)',
+  tabBarActive: '#0071E3',
+  tabBarInactive: '#8E8E93',
 
-  // Media Playback (Dedicated cinematic tokens for video overlays)
-  videoOverlayBg: 'rgba(15, 23, 42, 0.75)',
+  // Media Playback (Cinematic tokens for video overlays)
+  videoOverlayBg: 'rgba(0, 0, 0, 0.65)',
   videoBlack: '#000000',
 };
 

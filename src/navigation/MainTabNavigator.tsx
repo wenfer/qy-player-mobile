@@ -1,6 +1,7 @@
 import { View, StyleSheet, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { LibrariesScreen } from '../screens/library/LibrariesScreen';
 import { Pan115Screen, Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
@@ -37,6 +38,13 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         screenOptions={{
           headerShown: false,
           tabBarStyle: styles.tabBar,
+          tabBarBackground: () => (
+            <BlurView
+              intensity={85}
+              tint="systemThinMaterialLight"
+              style={[StyleSheet.absoluteFill, styles.tabBarBlur]}
+            />
+          ),
           tabBarActiveTintColor: colors.tabBarActive,
           tabBarInactiveTintColor: colors.tabBarInactive,
           tabBarLabelStyle: styles.tabBarLabel,
@@ -148,15 +156,31 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   tabBar: {
-    backgroundColor: colors.tabBarBg,
-    borderTopWidth: 1,
-    borderTopColor: colors.tabBarBorder,
-    height: Platform.OS === 'ios' ? 84 : 64,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    position: 'absolute',
+    bottom: Platform.OS === 'ios' ? 24 : 16,
+    left: 16,
+    right: 16,
+    height: 64,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderTopWidth: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    paddingBottom: 8,
     paddingTop: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 8,
+    overflow: 'hidden',
+  },
+  tabBarBlur: {
+    backgroundColor: 'rgba(255, 255, 255, 0.7)',
   },
   tabBarLabel: {
     fontSize: 10,
-    fontWeight: '500',
+    fontWeight: '600',
+    letterSpacing: -0.1,
   },
 });

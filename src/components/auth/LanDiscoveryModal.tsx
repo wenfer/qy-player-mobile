@@ -89,6 +89,11 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
     >
       <View style={styles.backdrop}>
         <SafeAreaView style={styles.sheetContainer}>
+          {/* Apple Sheet Grabber */}
+          <View style={styles.grabberContainer}>
+            <View style={styles.grabber} />
+          </View>
+
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -103,7 +108,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
+              <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
             </TouchableOpacity>
           </View>
 
@@ -190,37 +195,49 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     maxHeight: '80%',
     minHeight: 380,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
-    shadowRadius: 10,
+    shadowRadius: 16,
     elevation: 8,
+  },
+  grabberContainer: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  grabber: {
+    width: 36,
+    height: 4.5,
+    borderRadius: 2.25,
+    backgroundColor: 'rgba(0, 0, 0, 0.15)',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 10,
     paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   subtitle: {
     color: colors.textSecondary,
@@ -228,11 +245,12 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   closeBtn: {
-    padding: 6,
-    borderRadius: 14,
-    backgroundColor: colors.surfaceSub,
-    borderWidth: 1,
-    borderColor: colors.border,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(118, 118, 128, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   loadingContainer: {
     flex: 1,
@@ -269,9 +287,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 22,
+    borderRadius: 12,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   rescanBtnText: {
     color: '#FFFFFF',
@@ -287,18 +310,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surfaceSub,
     padding: 14,
-    borderRadius: 10,
+    borderRadius: 14,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
   },
   serverIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 42,
+    height: 42,
+    borderRadius: 11,
     backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -312,15 +333,15 @@ const styles = StyleSheet.create({
   },
   serverName: {
     color: colors.textPrimary,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     marginRight: 8,
     maxWidth: '70%',
   },
   badge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 6,
   },
   badgeText: {
     fontSize: 10,
@@ -339,8 +360,8 @@ const styles = StyleSheet.create({
   footer: {
     paddingVertical: 12,
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(0, 0, 0, 0.08)',
   },
   footerRescan: {
     flexDirection: 'row',
