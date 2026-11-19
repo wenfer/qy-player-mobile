@@ -1,0 +1,197 @@
+/**
+ * OpenList / AList API Client
+ * Supports directory browsing, token authentication, and direct streaming link resolution.
+ */
+
+export interface OpenListConfig {
+  url: string; // e.g. "https://alist.example.com"
+  token?: string;
+  username?: string;
+  password?: string;
+}
+
+export interface OpenListFileItem {
+  name: string;
+  size: number;
+  isDir: boolean;
+  modified: string;
+  rawUrl?: string;
+  thumb?: string;
+  type: number; // 0: general, 1: folder, 2: video, 3: audio, 4: text, 5: image
+  path: string;
+}
+
+export class OpenListClient {
+  private baseUrl: string;
+  private token?: string;
+  private username?: string;
+  private password?: string;
+
+  constructor(config: OpenListConfig) {
+    this.baseUrl = config.url.replace(/\/+$/, '');
+    this.token = config.token;
+    this.username = config.username;
+    this.password = config.password;
+  }
+
+  public getToken(): string | undefined {
+    return this.token;
+  }
+
+  public setToken(token: string): void {
+    this.token = token;
+  }
+
+  private getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (this.token) {
+      headers.Authorization = this.token;
+    }
+    return headers;
+  }
+
+  /**
+   * Logs in with username/password to retrieve authorization token
+   */
+  public async login(): Promise<string> {
+    if (!this.username || !this.password) {
+      throw new Error('Username and password are required for OpenList login');
+    }
+
+    const res = await fetch(`${this.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: this.username,
+        password: this.password,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`OpenList login failed with HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    if (data.code !== 200 || !data.data?.token) {
+      throw new Error(data.message || 'Login failed: token missing');
+    }
+
+    this.token = String(data.data.token);
+    return this.token;
+  }
+
+  /**
+   * Retrieves directory listing for a given path
+   */
+  public async listFiles(dirPath = '/', page = 1, perPage = 100): Promise<{
+    items: OpenListFileItem[];
+    total: number;
+  }> {
+    const normalizedPath = dirPath.startsWith('/') ? dirPath : `/${dirPath}`;
+
+    const res = await fetch(`${this.baseUrl}/api/fs/list`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({
+        path: normalizedPath,
+        page,
+        per_page: perPage,
+        refresh: false,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`OpenList list failed: HTTP ${res.status}`);
+    }
+
+    const json = await res.json();
+    if (json.code !== 200) {
+      throw new Error(json.message || 'Failed to list OpenList files');
+    }
+
+    const contentList = json.data?.content || [];
+    const total = json.data?.total || contentList.length;
+
+    const items: OpenListFileItem[] = contentList.map((item: Record<string, unknown>) => {
+      const isDir = Boolean(item.is_dir);
+      const name = String(item.name || '');
+      const itemPath = normalizedPath.endsWith('/')
+        ? `${normalizedPath}${name}`
+        : `${normalizedPath}/${name}`;
+
+      return {
+        name,
+        size: Number(item.size) || 0,
+        isDir,
+        modified: String(item.modified || ''),
+        rawUrl: item.raw_url ? String(item.raw_url) : undefined,
+        thumb: item.thumb ? String(item.thumb) : undefined,
+        type: Number(item.type) || (isDir ? 1 : 0),
+        path: itemPath,
+      };
+    });
+
+    return { items, total };
+  }
+
+  /**
+   * Fetches single file details including the direct download/streaming rawUrl
+   */
+  public async getFileDetail(filePath: string): Promise<OpenListFileItem> {
+    const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
+
+    const res = await fetch(`${this.baseUrl}/api/fs/get`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({
+        path: normalizedPath,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`OpenList getFileDetail failed: HTTP ${res.status}`);
+    }
+
+    const json = await res.json();
+    if (json.code !== 200 || !json.data) {
+      throw new Error(json.message || 'Failed to get file detail from OpenList');
+    }
+
+    const data = json.data;
+    const rawUrl = data.raw_url || `${this.baseUrl}/d${normalizedPath}`;
+
+    return {
+      name: String(data.name || ''),
+      size: Number(data.size) || 0,
+      isDir: Boolean(data.is_dir),
+      modified: String(data.modified || ''),
+      rawUrl,
+      thumb: data.thumb ? String(data.thumb) : undefined,
+      type: Number(data.type) || 2,
+      path: normalizedPath,
+    };
+  }
+
+  /**
+   * Resolves the playable direct stream URL for a file path
+   */
+  public async getStreamUrl(filePath: string): Promise<string> {
+    try {
+      const detail = await this.getFileDetail(filePath);
+      if (detail.rawUrl) {
+        return detail.rawUrl;
+      }
+    } catch {
+      // Fallback to /d standard endpoint
+    }
+
+    const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
+    const directUrl = `${this.baseUrl}/d${normalizedPath}`;
+    if (this.token) {
+      return `${directUrl}?sign=${encodeURIComponent(this.token)}`;
+    }
+    return directUrl;
+  }
+}

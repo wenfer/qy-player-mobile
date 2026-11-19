@@ -1,6 +1,9 @@
 import { ServerConfig } from '../storage/types';
 import { JellyfinClient, JellyfinClientOptions } from './jellyfin-client';
 import { EmbyClient } from './emby-client';
+import { mediaSourceManager } from '../media-source/media-source-manager';
+import { JellyfinSourceProvider } from '../media-source/providers/jellyfin-provider';
+import { EmbySourceProvider } from '../media-source/providers/emby-provider';
 
 class ClientManager {
   private activeClient: JellyfinClient | null = null;
@@ -30,6 +33,7 @@ class ClientManager {
     if (!server) {
       this.activeClient = null;
       this.currentServerId = null;
+      mediaSourceManager.setActiveProvider(null);
       return null;
     }
 
@@ -40,6 +44,13 @@ class ClientManager {
 
     this.activeClient = this.createClient(server);
     this.currentServerId = server.id;
+
+    // Harmonize with unified mediaSourceManager
+    const provider = server.serverType === 'emby'
+      ? new EmbySourceProvider(server.id, server.name, this.activeClient as EmbyClient)
+      : new JellyfinSourceProvider(server.id, server.name, this.activeClient);
+    mediaSourceManager.registerProvider(provider, true);
+
     return this.activeClient;
   }
 

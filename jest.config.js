@@ -16,5 +16,6 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^react-native$': '<rootDir>/src/__mocks__/react-native.ts',
   },
 };

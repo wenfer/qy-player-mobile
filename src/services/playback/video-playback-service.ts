@@ -2,6 +2,8 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Brightness from 'expo-brightness';
 import { JellyfinClient, JellyfinItem } from '../api/jellyfin-client';
+import { PlaybackStrategyEngine, PlaybackStrategyResult } from './playback-strategy';
+import { VideoHdrType, AudioCodecType } from '../media-source/types';
 
 export type PlaybackStreamMode = 'direct' | 'transcode';
 
@@ -62,6 +64,47 @@ export class VideoPlaybackService {
 
   public setMode(mode: PlaybackStreamMode): void {
     this.mode = mode;
+  }
+
+  /**
+   * Resolves device hardware decoding, HDR, and Audio Atmos fallback strategy
+   */
+  public getStrategy(): PlaybackStrategyResult {
+    const videoStream = this.item.MediaStreams?.find((s) => s.Type === 'Video');
+    const audioStream = this.item.MediaStreams?.find((s) => s.Type === 'Audio');
+
+    let hdrType: VideoHdrType = 'none';
+    const rangeType = videoStream?.VideoRangeType || '';
+    const profile = videoStream?.Profile || '';
+    if (rangeType.includes('DOVI') || profile.includes('Dolby Vision')) {
+      hdrType = 'dolby_vision';
+    } else if (rangeType.includes('HDR10')) {
+      hdrType = 'hdr10';
+    } else if (rangeType.includes('HLG')) {
+      hdrType = 'hlg';
+    }
+
+    let audioCodec: AudioCodecType = 'aac';
+    const rawAudio = (audioStream?.Codec || '').toLowerCase();
+    const spatial = audioStream?.AudioSpatialFormat || '';
+    if (rawAudio.includes('atmos') || spatial.includes('Atmos')) {
+      audioCodec = 'atmos';
+    } else if (rawAudio.includes('eac3') || rawAudio.includes('ec-3')) {
+      audioCodec = 'eac3';
+    } else if (rawAudio.includes('ac3')) {
+      audioCodec = 'ac3';
+    } else if (rawAudio.includes('dts')) {
+      audioCodec = 'dts';
+    } else if (rawAudio.includes('flac')) {
+      audioCodec = 'flac';
+    }
+
+    return PlaybackStrategyEngine.resolveStrategy({
+      url: this.getStreamUrl(),
+      isDirect: this.mode === 'direct',
+      hdrType,
+      audioCodec,
+    });
   }
 
   /**

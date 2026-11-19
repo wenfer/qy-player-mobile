@@ -23,6 +23,7 @@ export interface PlayerControlsProps {
   playbackRate: number;
   isFullScreen: boolean;
   resizeMode: 'contain' | 'cover';
+  strategyBadge?: string;
 
   // HUD states from gestures
   brightnessHud?: number | null; // 0..1
@@ -53,6 +54,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   playbackRate,
   isFullScreen,
   resizeMode,
+  strategyBadge,
   brightnessHud,
   volumeHud,
   seekHud,
@@ -277,6 +279,13 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                   />
                 </TouchableOpacity>
               )}
+
+              {/* Strategy Badge (HDR, Dolby Vision, SDR etc.) */}
+              {strategyBadge ? (
+                <View style={styles.strategyPill}>
+                  <Text style={styles.strategyPillText}>{strategyBadge}</Text>
+                </View>
+              ) : null}
 
               {/* Quality mode toggle pill */}
               <TouchableOpacity
@@ -503,6 +512,21 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
     marginLeft: 8,
+  },
+  strategyPill: {
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.25)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginLeft: 8,
+  },
+  strategyPillText: {
+    color: '#93c5fd',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: -0.1,
   },
   modePillText: {
     color: '#eef0f5',

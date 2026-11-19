@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -60,6 +60,21 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [resizeMode, setResizeMode] = useState<'contain' | 'cover'>('contain');
   const [isInPiP, setIsInPiP] = useState(false);
+
+  // Compute hardware decode & HDR capability badge
+  const strategyBadge = useMemo(() => {
+    const videoStream = item.MediaStreams?.find((s) => s.Type === 'Video');
+    const rangeType = videoStream?.VideoRangeType || '';
+    const profile = videoStream?.Profile || '';
+    if (rangeType.includes('DOVI') || profile.includes('Dolby Vision')) {
+      return 'Dolby Vision';
+    } else if (rangeType.includes('HDR10')) {
+      return 'HDR10';
+    } else if (rangeType.includes('HLG')) {
+      return 'HLG';
+    }
+    return undefined;
+  }, [item]);
 
   // Gesture HUD states
   const [brightnessHud, setBrightnessHud] = useState<number | null>(null);
@@ -367,6 +382,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             playbackRate={playbackRate}
             isFullScreen={isFullScreen}
             resizeMode={resizeMode}
+            strategyBadge={strategyBadge}
             brightnessHud={brightnessHud}
             volumeHud={volumeHud}
             seekHud={seekHud}

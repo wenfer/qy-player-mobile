@@ -24,6 +24,9 @@ export interface JellyfinLibrary {
 export interface JellyfinMediaStream {
   Type?: string;
   Codec?: string;
+  VideoRangeType?: string;
+  Profile?: string;
+  AudioSpatialFormat?: string;
 }
 
 export interface JellyfinMediaSource {
@@ -60,6 +63,8 @@ export interface JellyfinItem {
   ImageTags?: { Primary?: string; Backdrop?: string; Thumb?: string };
   BackdropImageTags?: string[];
   MediaSources?: JellyfinMediaSource[];
+  MediaStreams?: JellyfinMediaStream[];
+  ChildCount?: number;
   RunTimeTicks?: number;
   UserData?: { PlaybackPositionTicks?: number; Played?: boolean; LastPlayedDate?: string };
   DateCreated?: string;
