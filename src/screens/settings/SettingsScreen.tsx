@@ -560,9 +560,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(229, 72, 77, 0.08)',
+    backgroundColor: '#161922',
     borderWidth: 1,
-    borderColor: 'rgba(229, 72, 77, 0.16)',
+    borderColor: 'rgba(238, 240, 245, 0.08)',
     borderRadius: 8,
     paddingVertical: 12,
     marginTop: 10,
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(238, 240, 245, 0.08)',
   },
   capBadgeSuccess: {
-    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    backgroundColor: '#1e2330',
   },
   capBadgeText: {
     color: '#7a8296',

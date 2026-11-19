@@ -319,7 +319,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               </>
             )}
 
-            {/* Error Message Callout */}
+            {/* Form validation error */}
             {errorMessage ? (
               <View style={styles.errorBanner}>
                 <MaterialCommunityIcons name="alert-circle" size={16} color="#f87171" />
@@ -450,9 +450,9 @@ const styles = StyleSheet.create({
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: '#1a1618',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.25)',
+    borderColor: 'rgba(239, 68, 68, 0.2)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
