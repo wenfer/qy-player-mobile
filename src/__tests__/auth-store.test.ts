@@ -2,6 +2,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { AuthStorageService } from '../services/storage/storage-service';
 import { ServerConfig } from '../services/storage/types';
 import { clientManager } from '../services/api/client-manager';
+import { determineServerType } from '../services/api/server-detector';
 
 describe('useAuthStore (AC-AUTH-02, AC-AUTH-03, AC-AUTH-04)', () => {
   const mockServer1: ServerConfig = {
@@ -149,6 +150,31 @@ describe('useAuthStore (AC-AUTH-02, AC-AUTH-03, AC-AUTH-04)', () => {
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(false);
       expect(clientManager.getActiveClient()).toBeNull();
+    });
+  });
+
+  describe('determineServerType', () => {
+    it('accurately identifies Emby by version number even if server name is generic docker ID', () => {
+      const dockerEmbyInfo = {
+        ServerName: '38d3580a2f1a',
+        Version: '4.9.5.0',
+        Id: '303f32fb886b4c29a26deb6604fa7da7',
+      };
+      expect(determineServerType(dockerEmbyInfo)).toBe('emby');
+    });
+
+    it('identifies Jellyfin when version is >= 10.0.0', () => {
+      const jfInfo = {
+        ServerName: 'Home Jellyfin',
+        Version: '10.9.11',
+        Id: 'jf123456',
+      };
+      expect(determineServerType(jfInfo)).toBe('jellyfin');
+    });
+
+    it('identifies Emby when ProductName or ServerName contains emby', () => {
+      expect(determineServerType({ ProductName: 'Emby Server', ServerName: 'MyNAS' })).toBe('emby');
+      expect(determineServerType({ ServerName: 'Office-Emby' })).toBe('emby');
     });
   });
 });

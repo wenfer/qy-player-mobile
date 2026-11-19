@@ -341,6 +341,7 @@ export const LoginScreen: React.FC = () => {
       {/* LAN Discovery Modal */}
       <LanDiscoveryModal
         visible={showLanDiscovery}
+        targetUrl={url}
         onClose={() => setShowLanDiscovery(false)}
         onSelectServer={handleLanSelected}
       />

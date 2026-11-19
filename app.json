@@ -48,7 +48,8 @@
         {
           "enableAndroidPictureInPicture": true
         }
-      ]
+      ],
+      "./plugins/withCleartextTraffic"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

@@ -11,6 +11,33 @@ export interface ServerDetectionResult {
 }
 
 /**
+ * Determines whether a server is Emby or Jellyfin based on product name,
+ * server name, version number, or response metadata.
+ * - Jellyfin versions: 10.x.x+ (10.8, 10.9, 10.10...)
+ * - Emby versions: 3.x.x, 4.x.x (e.g. 4.9.5.0)
+ */
+export function determineServerType(info: Partial<JellyfinServerInfo>): ServerType {
+  const productName = (info.ProductName || '').toLowerCase();
+  const serverName = (info.ServerName || '').toLowerCase();
+  const version = info.Version || '';
+
+  if (productName.includes('emby') || serverName.includes('emby')) {
+    return 'emby';
+  }
+  if (productName.includes('jellyfin') || serverName.includes('jellyfin')) {
+    return 'jellyfin';
+  }
+
+  // Version heuristic: Emby is 3.x / 4.x, Jellyfin is 10.x+
+  const majorVersion = parseInt(version.split('.')[0], 10);
+  if (!isNaN(majorVersion) && majorVersion > 0 && majorVersion < 10) {
+    return 'emby';
+  }
+
+  return 'jellyfin';
+}
+
+/**
  * Pings a server address and auto-detects whether it's Jellyfin or Emby
  * Handles cases where:
  * - The server is Jellyfin at base (GET /system/info/public)
@@ -50,12 +77,12 @@ export async function detectServer(
     }
   };
 
-  // 1. If user explicitly specified or URL contains /emby
+  // 1. If user explicitly specified 'emby' or URL contains /emby
   const hasEmbyInPath = url.toLowerCase().includes('/emby');
   if (preferredType === 'emby' || hasEmbyInPath) {
     const embyInfo =
-      (await testEndpoint(url, '/system/info/public')) ||
-      (await testEndpoint(url, '/emby/system/info/public'));
+      (await testEndpoint(url, '/emby/system/info/public')) ||
+      (await testEndpoint(url, '/system/info/public'));
     if (embyInfo) {
       return {
         serverType: 'emby',
@@ -65,25 +92,37 @@ export async function detectServer(
     }
   }
 
-  // 2. Try Jellyfin standard /system/info/public
-  const jellyfinInfo = await testEndpoint(url, '/system/info/public');
-  if (jellyfinInfo) {
-    const isEmbyProduct =
-      jellyfinInfo.ProductName?.toLowerCase().includes('emby') ||
-      jellyfinInfo.ServerName?.toLowerCase().includes('emby');
+  // 2. If user explicitly specified 'jellyfin'
+  if (preferredType === 'jellyfin') {
+    const jfInfo =
+      (await testEndpoint(url, '/system/info/public')) ||
+      (await testEndpoint(url, '/emby/system/info/public'));
+    if (jfInfo) {
+      return {
+        serverType: 'jellyfin',
+        serverInfo: jfInfo,
+        normalizedUrl: url,
+      };
+    }
+  }
+
+  // 3. Auto-detection: test /system/info/public first, then /emby/system/info/public
+  const publicInfo = await testEndpoint(url, '/system/info/public');
+  if (publicInfo) {
+    const detectedType = determineServerType(publicInfo);
     return {
-      serverType: isEmbyProduct ? 'emby' : 'jellyfin',
-      serverInfo: jellyfinInfo,
+      serverType: detectedType,
+      serverInfo: publicInfo,
       normalizedUrl: url,
     };
   }
 
-  // 3. Try Emby standard /emby/system/info/public
-  const embyInfo = await testEndpoint(url, '/emby/system/info/public');
-  if (embyInfo) {
+  const embyPublicInfo = await testEndpoint(url, '/emby/system/info/public');
+  if (embyPublicInfo) {
+    const detectedType = determineServerType(embyPublicInfo);
     return {
-      serverType: 'emby',
-      serverInfo: embyInfo,
+      serverType: detectedType,
+      serverInfo: embyPublicInfo,
       normalizedUrl: url.endsWith('/emby') ? url : `${url}/emby`,
     };
   }

@@ -15,12 +15,14 @@ import { ServerType } from '../../services/storage/types';
 
 interface LanDiscoveryModalProps {
   visible: boolean;
+  targetUrl?: string;
   onClose: () => void;
   onSelectServer: (server: DiscoveredServer) => void;
 }
 
 export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
   visible,
+  targetUrl,
   onClose,
   onSelectServer,
 }) => {
@@ -31,19 +33,19 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
     setIsScanning(true);
     setServers([]);
     try {
-      const results = await LanDiscoveryService.probeLocalServers();
+      const results = await LanDiscoveryService.probeLocalServers(targetUrl);
       setServers(results);
     } catch {
       // Ignore discovery errors
     } finally {
       setIsScanning(false);
     }
-  }, []);
+  }, [targetUrl]);
 
   useEffect(() => {
     let isMounted = true;
     if (visible) {
-      LanDiscoveryService.probeLocalServers()
+      LanDiscoveryService.probeLocalServers(targetUrl)
         .then((results) => {
           if (isMounted) {
             setServers(results);
@@ -59,7 +61,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [visible]);
+  }, [visible, targetUrl]);
 
   const renderBadge = (type: ServerType) => {
     const isEmby = type === 'emby';

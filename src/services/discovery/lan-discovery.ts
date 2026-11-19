@@ -1,5 +1,7 @@
 import axios from 'axios';
 import { ServerType } from '../storage/types';
+import { determineServerType } from '../api/server-detector';
+import { normalizeServerUrl } from '../api/url-helper';
 
 export interface DiscoveredServer {
   id: string;
@@ -14,10 +16,13 @@ export interface DiscoveredServer {
  */
 export class LanDiscoveryService {
   /**
-   * Probes standard local server endpoints
+   * Probes standard local server endpoints and any user-specified target URL
    * Useful in emulators (10.0.2.2 for Android, localhost for iOS) and standard LAN IPs
    */
-  static async probeLocalServers(customSubnetPrefix?: string): Promise<DiscoveredServer[]> {
+  static async probeLocalServers(
+    priorityOrTypedUrl?: string,
+    customSubnetPrefix?: string
+  ): Promise<DiscoveredServer[]> {
     const candidateUrls: string[] = [
       'http://localhost:8096',
       'http://127.0.0.1:8096',
@@ -29,6 +34,13 @@ export class LanDiscoveryService {
       'http://192.168.50.1:8096',
     ];
 
+    if (priorityOrTypedUrl) {
+      const normalized = normalizeServerUrl(priorityOrTypedUrl);
+      if (normalized && !candidateUrls.includes(normalized)) {
+        candidateUrls.unshift(normalized);
+      }
+    }
+
     if (customSubnetPrefix) {
       for (let i = 1; i <= 20; i++) {
         candidateUrls.push(`http://${customSubnetPrefix}.${i}:8096`);
@@ -36,30 +48,37 @@ export class LanDiscoveryService {
     }
 
     const discovered: DiscoveredServer[] = [];
+    const seenUrls = new Set<string>();
+
     const checkCandidate = async (url: string) => {
-      try {
-        const response = await axios.get(`${url}/system/info/public`, {
-          timeout: 1500,
-          headers: {
-            Accept: 'application/json',
-            'X-Emby-Authorization':
-              'MediaBrowser Client="QY-Player-Mobile", Device="Mobile", DeviceId="qy-player-mobile", Version="1.0.0"',
-          },
-        });
-        if (response.data && (response.data.Id || response.data.ServerName)) {
-          const isEmby =
-            response.data.ProductName?.toLowerCase().includes('emby') ||
-            response.data.ServerName?.toLowerCase().includes('emby');
-          discovered.push({
-            id: response.data.Id || url,
-            name: response.data.ServerName || 'Media Server',
-            url,
-            serverType: isEmby ? 'emby' : 'jellyfin',
-            version: response.data.Version,
+      const endpoints = ['/system/info/public', '/emby/system/info/public'];
+      for (const ep of endpoints) {
+        try {
+          const response = await axios.get(`${url}${ep}`, {
+            timeout: 2000,
+            headers: {
+              Accept: 'application/json',
+              'X-Emby-Authorization':
+                'MediaBrowser Client="QY-Player-Mobile", Device="Mobile", DeviceId="qy-player-mobile", Version="1.0.0"',
+            },
           });
+          if (response.data && (response.data.Id || response.data.ServerName)) {
+            const detectedType = determineServerType(response.data);
+            if (!seenUrls.has(url)) {
+              seenUrls.add(url);
+              discovered.push({
+                id: response.data.Id || url,
+                name: response.data.ServerName || (detectedType === 'emby' ? 'Emby Server' : 'Jellyfin Server'),
+                url,
+                serverType: detectedType,
+                version: response.data.Version,
+              });
+            }
+            break;
+          }
+        } catch {
+          // Not responding on this endpoint, try next
         }
-      } catch {
-        // Not responding, skip
       }
     };
 
