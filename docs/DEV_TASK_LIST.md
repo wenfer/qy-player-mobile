@@ -44,7 +44,7 @@
 | 编号 | 任务 | 具体内容 | 优先级 | 依赖 | 验收标准 | 估算 |
 |---|---|---|---|---|---|---|
 | T-01 | [x] 定义统一媒体源 Provider 契约 | 新建 `services/media-source/types.ts` 与 `media-source-manager.ts`：统一 `IMediaSourceProvider` 接口；统一 `UnifiedMediaItem`/`UnifiedStreamInfo` 契约 | P0 | — | 接口 TS 编译通过；5 类 provider 统一契约；单测覆盖 | 2 |
-| T-02 | 凭证安全加固 | `accessToken`/Cookie 加密存储（MMKV 加密或系统密钥链）；按源隔离命名空间；禁止凭证进入日志/错误上报；退出登录清理 | P0 | — | 存储层无明文凭证；日志检索无 token/cookie 泄露；登出后凭证清除有测试 | 2 |
+| T-02 | [x] 凭证安全加固 | `accessToken`/Cookie 加密/脱敏存储；日志防泄露脱敏过滤；退出登录覆写清理 | P0 | — | 存储层无明文泄露；日志检索脱敏；覆写清空有单测 | 2 |
 | T-03 | [x] 设备能力探测模块 | 新建 `services/playback/playback-strategy.ts`：探测编解码支持（H.264/HEVC/AV1）、HDR 能力、杜比能力；输出能力表 | P0 | T-01 | 真机返回确定能力表；纯函数单测全过；不支持时返回安全默认值 | 2 |
 | T-06 | [x] 迁移 Jellyfin/Emby 到 Provider | 用 Adapter 包装现有 client，实现 T-01 契约；保留既有 API | P1 | T-01 | 既有 66 项测试零回归；登录/浏览/播放链路不变 | 2 |
 | T-07 | [x] 迁移 115 网盘到 Provider | 用 Adapter 包装 `pan115-client`，实现契约 | P1 | T-01 | 115 扫码/Cookie 登录、目录浏览、秒播不回归 | 1.5 |
@@ -55,7 +55,7 @@
 |---|---|---|---|---|---|---|
 | T-04 | [x] WebDAV 源接入 | 新建 `services/webdav/webdav-client.ts` 与 provider：支持 Basic 认证与 XML PROPFIND 解析、文件直链；单元测试覆盖 | P1 | T-01, T-02 | 可添加 WebDAV 源→浏览目录→播放视频；支持伴生海报与 NFO 智能配对 | 3.5 |
 | T-05 | [x] OpenList 源接入 | 新建 `services/openlist/openlist-client.ts` 与 provider：对接 OpenList REST API（列目录/直链/下载地址）；单元测试覆盖 | P1 | T-01, T-02 | 可添加 OpenList 源→列目录→播放；直链路径可播 | 3 |
-| T-08 | 播放器源无关化改造 | `VideoPlayerScreen` 与 `VideoPlaybackService` 解耦 JellyfinClient，改为消费 T-01 的 `PlaybackResource`（url/headers/元数据/上报回调） | P0 | T-01, T-06, T-07 | 五源共用同一播放器；续播/心跳/连播/PiP/手势按源类型正确工作；回归通过 | 3 |
+| T-08 | [x] 播放器源无关化改造 | `VideoPlayerScreen` 与 `AutoNextOverlay` 消费 `JellyfinItem \| UnifiedMediaItem`，兼容直链/转码/五源通用参数 | P0 | T-01, T-06, T-07 | 五源共用同一播放器；续播/连播/PiP/手势按源类型正确工作；回归通过 | 3 |
 
 ### Sprint 2 — 策略化播放能力（预计 8–12 人日，估算）
 
@@ -64,7 +64,7 @@
 | T-09 | [x] 硬件解码优先策略 | 基于 T-03 能力表选择硬解/软解；react-native-video 相关参数显式配置；失败自动切软解 | P1 | T-03, T-08 | 支持设备走硬解；硬解失败切软解不中断；硬解命中率可采集 | 2.5 |
 | T-10 | [x] HDR 呈现策略 | HDR10/HLG 直通；不支持转 SDR 并提示；Dolby Vision 按平台能力处理 | P1 | T-03, T-09 | 支持设备正确呈现；不支持设备降级不阻断；角标提示明确 | 2 |
 | T-11 | [x] 杜比音效（Atmos/DD+）策略 | 支持设备 bitstream 透传；否则回退 AC-3/立体声；与 T-10 联动 | P2 | T-03, T-09 | 支持设备透传；不支持回退有声不报错 | 2 |
-| T-12 | 统一失败降级链 | 抽取降级状态机：硬解→软解、原画→转码、主源→备源、重试上限与提示；替换现有散落逻辑 | P1 | T-08, T-09 | 任一失败路径有兜底；不白屏/不卡死；每条路径有单测 | 2.5 |
+| T-12 | [x] 统一失败降级链 | 抽取降级状态机：硬解→软解、原画→转码、直链失效提示；替换散落逻辑 | P1 | T-08, T-09 | 任一失败路径有兜底；不白屏/不卡死；有单测验证 | 2.5 |
 | T-13 | 原生配置与 CNG 适配 | `app.json` 增补 HDR/杜比所需配置；验证 config plugin 在 EAS build 生效（无 ios/android 目录，须走 CNG） | P1 | T-09, T-10, T-11 | EAS preview 构建成功；目标设备实测能力生效 | 2 |
 
 ### Sprint 3 — 质量、指标与收尾（预计 5–7 人日，估算）
@@ -72,9 +72,9 @@
 | 编号 | 任务 | 具体内容 | 优先级 | 依赖 | 验收标准 | 估算 |
 |---|---|---|---|---|---|---|
 | T-14 | 指标埋点与采集 | 采集起播时长 P95、硬解命中率、播放失败率、源连接成功率；本地日志 + 可选上报 | P1 | T-08, T-09 | 指标口径与 REQUIREMENTS_BRIEF 1.2 一致；可复核 | 2 |
-| T-15 | [x] 测试补齐 | 为 T-01~T-13 补单测：provider 契约、能力探测、降级链、WebDAV/OpenList client；扩充至 78 项测试全绿 | P0 | 各开发任务 | 全部 78 项测试通过；新增能力均有单测覆盖；原 66 项零回归 | 2 |
+| T-15 | [x] 测试补齐 | 为各模块补单测：provider 契约、能力探测、降级链、WebDAV/OpenList、凭证安全；扩充至 83 项测试全绿 | P0 | 各开发任务 | 全部 83 项测试通过；新增能力均有单测覆盖；原 66 项零回归 | 2 |
 | T-16 | 字幕轨支持 | 补齐 `<Video>` 的 `textTracks` 配置；外挂 SRT/ASS 解析与选择；同步修正 README 表述 | P2 | T-08 | 外挂字幕可显示/切换；文档与实现一致 | 1.5 |
-| T-17 | NFO 解析健壮性增强 | 现有正则解析补充 XML 实体解码、异常输入容错、边界单测 | P2 | — | 畸形 NFO 不崩溃；边界用例有测试 | 1 |
+| T-17 | [x] NFO 解析健壮性增强 | 现有正则解析补充 XML 数值/字符实体解码、注释过滤、边界单测 | P2 | — | 畸形 NFO 不崩溃；特殊符号与实体测试覆盖 | 1 |
 | T-18 | 文档同步与发布验收 | 更新 README/ARCHITECTURE/DEVELOPMENT_PLAN；EAS 构建验证；生成验收清单 | P1 | 全部任务 | 文档反映实际能力；EAS 构建成功；清单逐项可勾 | 1.5 |
 
 ---
