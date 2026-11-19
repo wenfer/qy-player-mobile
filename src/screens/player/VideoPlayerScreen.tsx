@@ -11,6 +11,7 @@ import Video, {
   OnLoadData,
   OnVideoErrorData,
   OnPictureInPictureStatusChangedData,
+  SelectedTrackType,
 } from 'react-native-video';
 import {
   VideoPlaybackService,
@@ -20,8 +21,9 @@ import { resolveSingleResume } from '../../core/resume/resume-resolver';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
+import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { clientManager } from '../../services/api/client-manager';
-import { PlayerControls } from '../../components/player/PlayerControls';
+import { PlayerControls, SubtitleTrackOption } from '../../components/player/PlayerControls';
 import { GestureOverlay } from '../../components/player/GestureOverlay';
 import { AutoNextOverlay } from '../../components/player/AutoNextOverlay';
 import { useToast } from '../../components/common/Toast';
@@ -96,6 +98,32 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // Stable deterministic playSessionId per item
   const playSessionId = `qy_session_${itemId}`;
 
+  // Subtitle track extraction (T-16)
+  const subtitles: SubtitleTrackOption[] = useMemo(() => {
+    if ('MediaStreams' in item && item.MediaStreams) {
+      return item.MediaStreams
+        .filter((s) => s.Type === 'Subtitle')
+        .map((s, idx) => {
+          const trackIdx = s.Index !== undefined ? s.Index : idx;
+          return {
+            index: trackIdx,
+            title: s.DisplayTitle || s.Language || `字幕轨 #${trackIdx}`,
+            language: s.Language,
+          };
+        });
+    }
+    if ('streamInfo' in item && item.streamInfo?.subtitles) {
+      return item.streamInfo.subtitles.map((s, idx) => ({
+        index: s.index !== undefined ? s.index : idx,
+        title: s.title || s.language || `字幕轨 #${s.index !== undefined ? s.index : idx}`,
+        language: s.language,
+      }));
+    }
+    return [];
+  }, [item]);
+
+  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState<number>(-1);
+
   // 1. Calculate Resume position using pure business logic (AC-VIDEO-01)
   const calculateInitialSeekPosition = useCallback((): number => {
     if ('UserData' in item) {
@@ -123,15 +151,19 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, [item]);
 
   const handleExit = useCallback(() => {
+    playbackMetrics.endSession(playSessionId, currentTime, false);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.destroy();
     }
     VideoPlaybackService.lockPortrait();
     onClose();
-  }, [onClose]);
+  }, [onClose, playSessionId, currentTime]);
 
   // 2. Initialize Playback Service & KeepAwake & Orientation
   useEffect(() => {
+    // Start QoS session
+    playbackMetrics.startSession(playSessionId, itemId, streamMode === 'direct');
+
     // Lock landscape for full-screen playback (AC-VIDEO-05)
     VideoPlaybackService.lockLandscape();
 
@@ -164,12 +196,14 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       return () => {
         backSubscription.remove();
         service.destroy();
+        playbackMetrics.endSession(playSessionId, 0, false);
         VideoPlaybackService.lockPortrait();
       };
     }
 
     return () => {
       backSubscription.remove();
+      playbackMetrics.endSession(playSessionId, 0, false);
       VideoPlaybackService.lockPortrait();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,6 +227,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleLoad = (data: OnLoadData) => {
     setDuration(data.duration);
     setIsBuffering(false);
+    playbackMetrics.recordFirstFrame(playSessionId);
 
     // Apply resume position if > 0 (AC-VIDEO-01)
     const initialSeekSec = calculateInitialSeekPosition();
@@ -227,10 +262,16 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   const handleBuffer = ({ isBuffering: buffering }: { isBuffering: boolean }) => {
     setIsBuffering(buffering);
+    if (buffering) {
+      playbackMetrics.recordBufferStart(playSessionId);
+    } else {
+      playbackMetrics.recordBufferEnd(playSessionId);
+    }
   };
 
   // Natural End of Playback (AC-VIDEO-04)
   const handleEnd = () => {
+    playbackMetrics.endSession(playSessionId, currentTime, true);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.handlePlaybackFinished();
     }
@@ -247,6 +288,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // Error handling: Auto fallback state machine (T-12)
   const handleError = (error: OnVideoErrorData) => {
     const errorMsg = error.error?.errorString || '';
+    playbackMetrics.recordError(playSessionId, errorMsg, false);
     const isDecodeError =
       errorMsg.toLowerCase().includes('decode') ||
       errorMsg.toLowerCase().includes('codec') ||
@@ -377,6 +419,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           onEnd={handleEnd}
           onError={handleError}
           progressUpdateInterval={500}
+          selectedTextTrack={
+            selectedSubtitleIndex >= 0
+              ? { type: SelectedTrackType.INDEX, value: selectedSubtitleIndex }
+              : { type: SelectedTrackType.DISABLED }
+          }
           enterPictureInPictureOnLeave={true}
           onPictureInPictureStatusChanged={(e: OnPictureInPictureStatusChangedData) => {
             setIsInPiP(e.isActive);
@@ -415,6 +462,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             isFullScreen={isFullScreen}
             resizeMode={resizeMode}
             strategyBadge={strategyBadge}
+            subtitles={subtitles}
+            selectedSubtitleIndex={selectedSubtitleIndex}
+            onSelectSubtitle={setSelectedSubtitleIndex}
             brightnessHud={brightnessHud}
             volumeHud={volumeHud}
             seekHud={seekHud}

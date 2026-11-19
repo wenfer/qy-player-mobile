@@ -27,6 +27,11 @@ export interface JellyfinMediaStream {
   VideoRangeType?: string;
   Profile?: string;
   AudioSpatialFormat?: string;
+  Index?: number;
+  DisplayTitle?: string;
+  Language?: string;
+  IsDefault?: boolean;
+  DeliveryUrl?: string;
 }
 
 export interface JellyfinMediaSource {

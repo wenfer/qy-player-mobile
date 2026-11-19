@@ -7,10 +7,17 @@ import {
   Animated,
   ActivityIndicator,
   LayoutChangeEvent,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../services/playback/video-playback-service';
+
+export interface SubtitleTrackOption {
+  index: number;
+  title: string;
+  language?: string;
+}
 
 export interface PlayerControlsProps {
   title: string;
@@ -24,6 +31,11 @@ export interface PlayerControlsProps {
   isFullScreen: boolean;
   resizeMode: 'contain' | 'cover';
   strategyBadge?: string;
+
+  // Subtitle support (T-16)
+  subtitles?: SubtitleTrackOption[];
+  selectedSubtitleIndex?: number; // -1 for disabled
+  onSelectSubtitle?: (index: number) => void;
 
   // HUD states from gestures
   brightnessHud?: number | null; // 0..1
@@ -55,6 +67,9 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   isFullScreen,
   resizeMode,
   strategyBadge,
+  subtitles,
+  selectedSubtitleIndex,
+  onSelectSubtitle,
   brightnessHud,
   volumeHud,
   seekHud,
@@ -72,6 +87,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const [controlsOpacity] = useState(() => new Animated.Value(1));
   const [seekBarWidth, setSeekBarWidth] = useState(0);
 
@@ -90,6 +106,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
         }).start(() => {
           setVisible(false);
           setShowSpeedMenu(false);
+          setShowSubtitleMenu(false);
         });
       }
     }, 3500);
@@ -104,6 +121,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
       }).start(() => {
         setVisible(false);
         setShowSpeedMenu(false);
+        setShowSubtitleMenu(false);
       });
     } else {
       setVisible(true);
@@ -287,6 +305,34 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                 </View>
               ) : null}
 
+              {/* Subtitle toggle button */}
+              {onSelectSubtitle && (
+                <TouchableOpacity
+                  style={[
+                    styles.modePill,
+                    selectedSubtitleIndex !== undefined &&
+                      selectedSubtitleIndex >= 0 &&
+                      styles.modePillActive,
+                  ]}
+                  onPress={() => {
+                    setShowSubtitleMenu((prev) => !prev);
+                    resetHideTimer();
+                  }}
+                  activeOpacity={0.8}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name="subtitles-outline"
+                    size={16}
+                    color={
+                      selectedSubtitleIndex !== undefined && selectedSubtitleIndex >= 0
+                        ? '#93c5fd'
+                        : '#c5c9d3'
+                    }
+                  />
+                </TouchableOpacity>
+              )}
+
               {/* Quality mode toggle pill */}
               <TouchableOpacity
                 style={styles.modePill}
@@ -310,6 +356,93 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+
+          {/* Subtitle selection popup */}
+          {showSubtitleMenu && (
+            <View
+              style={[
+                styles.subtitleMenu,
+                {
+                  top: Math.max(insets.top, 16) + 48,
+                  right: Math.max(insets.right, 16),
+                },
+              ]}
+            >
+              <Text style={styles.menuHeaderTitle}>字幕轨选择</Text>
+              <ScrollView
+                style={styles.subtitleScroll}
+                contentContainerStyle={{ paddingVertical: 2 }}
+                showsVerticalScrollIndicator={false}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.subtitleMenuItem,
+                    selectedSubtitleIndex === -1 && styles.subtitleMenuItemActive,
+                  ]}
+                  onPress={() => {
+                    onSelectSubtitle?.(-1);
+                    setShowSubtitleMenu(false);
+                    resetHideTimer();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <MaterialCommunityIcons
+                    name="close-circle-outline"
+                    size={16}
+                    color={selectedSubtitleIndex === -1 ? '#3B82F6' : '#7a8296'}
+                  />
+                  <Text
+                    style={[
+                      styles.subtitleMenuItemText,
+                      selectedSubtitleIndex === -1 && styles.subtitleMenuItemTextActive,
+                    ]}
+                  >
+                    关闭字幕
+                  </Text>
+                </TouchableOpacity>
+
+                {(!subtitles || subtitles.length === 0) ? (
+                  <View style={styles.subtitleEmptyBox}>
+                    <Text style={styles.subtitleEmptyText}>无可用字幕轨</Text>
+                  </View>
+                ) : (
+                  subtitles.map((track) => {
+                    const isSelected = selectedSubtitleIndex === track.index;
+                    return (
+                      <TouchableOpacity
+                        key={track.index}
+                        style={[
+                          styles.subtitleMenuItem,
+                          isSelected && styles.subtitleMenuItemActive,
+                        ]}
+                        onPress={() => {
+                          onSelectSubtitle?.(track.index);
+                          setShowSubtitleMenu(false);
+                          resetHideTimer();
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <MaterialCommunityIcons
+                          name="subtitles-outline"
+                          size={16}
+                          color={isSelected ? '#3B82F6' : '#7a8296'}
+                        />
+                        <Text
+                          style={[
+                            styles.subtitleMenuItemText,
+                            isSelected && styles.subtitleMenuItemTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {track.title || track.language || `字幕轨 #${track.index}`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          )}
 
           {/* Center Play/Buffering/Skip Buttons */}
           <View style={styles.centerContainer} pointerEvents="box-none">
@@ -512,6 +645,61 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
     marginLeft: 8,
+  },
+  modePillActive: {
+    borderColor: '#3B82F6',
+    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+  },
+  subtitleMenu: {
+    position: 'absolute',
+    backgroundColor: '#11141c',
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.12)',
+    width: 220,
+    maxHeight: 240,
+    zIndex: 40,
+  },
+  menuHeaderTitle: {
+    color: '#9ca3af',
+    fontSize: 11,
+    fontWeight: '600',
+    marginBottom: 8,
+    paddingHorizontal: 4,
+    letterSpacing: 0.2,
+  },
+  subtitleScroll: {
+    maxHeight: 180,
+  },
+  subtitleMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 6,
+    gap: 8,
+  },
+  subtitleMenuItemActive: {
+    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+  },
+  subtitleMenuItemText: {
+    color: '#c5c9d3',
+    fontSize: 12,
+    fontWeight: '400',
+    flex: 1,
+  },
+  subtitleMenuItemTextActive: {
+    color: '#3B82F6',
+    fontWeight: '600',
+  },
+  subtitleEmptyBox: {
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  subtitleEmptyText: {
+    color: '#6b7280',
+    fontSize: 12,
   },
   strategyPill: {
     backgroundColor: 'rgba(59, 130, 246, 0.12)',

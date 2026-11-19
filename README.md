@@ -3,18 +3,30 @@
 [![Expo SDK 57](https://img.shields.io/badge/Expo-SDK%2057-000020.svg?style=flat&logo=expo)](https://expo.dev)
 [![React Native 0.86](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg?style=flat&logo=react)](https://reactnative.dev)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=flat&logo=typescript)](https://www.typescriptlang.org)
-[![Tests](https://img.shields.io/badge/Tests-66%2F66%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
+[![Tests](https://img.shields.io/badge/Tests-85%2F85%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-一款基于 Expo SDK 57 与 React Native 架构打造的高性能多媒体跨平台移动端客户端，原生支持 Jellyfin 与 Emby 媒体服务器。集成了影视原画/转码全手势播放、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、画中画（PiP）、移动蜂窝流量保护与多服务器无缝漫游。
+一款基于 Expo SDK 57 与 React Native 架构打造的高性能多媒体跨平台移动端客户端，原生支持 **Jellyfin、Emby、115 网盘、WebDAV 及 OpenList** 五大主流媒体源。集成全手势影视播放器、硬件加速解码与 HDR/杜比安全降级链、外挂/内嵌字幕选择、QoS 起播指标采集、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、画中画（PiP）、移动蜂窝流量保护与无模态暗墨设计。
 
 ---
 
 ## 核心特性
 
-### 1. 影视流媒体全能播放 (Milestone M2)
-- **精准断点续播**：遵循纯业务决策规则（播放进度 < 10 秒从头起播，> 90% 标记完播，其余区间精准无损断点跳转）。
-- **原画直链 / 服务端转码流一键切换**：支持原始媒体容器格式直接透传播放，以及通过 Jellyfin 实时 HLS 转码流（兼容特殊音频或弱网场景）。
+### 1. 五源统一聚合体系 (Unified Media Source)
+- **标准契约架构**：统一定义 `IMediaSourceProvider`、`UnifiedMediaItem` 与 `UnifiedStreamInfo` 规范接口，五种源共用底层播放器。
+- **Jellyfin / Emby 私有影音库**：支持多服务器档案漫游、HTTP/HTTPS 与端口智能探测、用户鉴权与进度心跳上报。
+- **115 云盘直接挂载**：支持 115 官方 App 扫码登录与 Cookie 持久化，支持文件目录递归浏览、直链秒播与画中画。
+- **WebDAV 网络存储直连**：完整实现 RFC 4918 PROPFIND XML 解析器与 Basic Auth 认证，支持海报/NFO 智能配对与直链解析。
+- **OpenList / AList 目录聚合**：原生对接 REST API，支持 Token 认证、路径递归检索、原始流直接播放。
+- **NFO 刮削元数据增强**：支持影视 NFO 刮削解析（标题、原名、出品年代、IMDb/豆瓣评分、演员阵容、简介长文），内置 XML 实体解码与注释过滤。
+
+### 2. 影视流媒体与高级播放策略
+- **精准断点续播**：遵循纯业务决策规则（播放进度 < 10 秒从头起播，> 90% 标记完播，其余区间精准断点跳转）。
+- **硬件解码与降级状态机**：优先调用设备硬件解码（H.264/HEVC/AV1），遇到解码故障自动降级为转码流，杜绝闪退与黑屏卡死。
+- **HDR & 杜比视听呈现**：
+  - 自动探测 HDR10、HLG 与 Dolby Vision 动态范围，播放器顶部实时展示策略角标；不支持设备平滑映射至 SDR；
+  - 杜比全景声（Atmos）/ 多声道音频在兼容设备直通传输，不支持环境无感回退至双声道立体声混音。
+- **字幕轨切换控制**：支持内嵌与外挂字幕轨识别，播放器顶部提供字幕选择菜单，支持随时切换音轨/字幕轨或一键关闭字幕。
 - **专业级交互手势层**：
   - 左屏纵向滑动：无级调节系统级屏幕亮度；
   - 右屏纵向滑动：无级调节媒体播放音量；
@@ -24,7 +36,7 @@
 - **片尾智能连播**：正片播放至剩余 15 秒区间内，自动弹出下一集倒计时浮层，支持一键连播或取消。
 - **画中画与异形屏安全区适配**：支持系统级原生画中画（PiP）浮窗，横屏沉浸式全屏自动避让 iPhone 灵动岛/刘海与各类 Android 打孔屏。
 
-### 2. 沉浸式音乐系统 (Milestone M3)
+### 3. 沉浸式音乐系统
 - **前台保活与远程控制**：集成 `react-native-track-player` 守护前台服务（Foreground Service），在后台锁屏、系统控制中心提供封面、歌名与切歌/进度控制。
 - **全局底部浮动迷你栏（MiniPlayer）**：常驻底栏上方，提供专辑微缩缩略图、歌名艺术家、流线型播放进度与即时切歌操作。
 - **全屏黑胶播放器**：
@@ -32,19 +44,13 @@
   - 毫秒级 LRC 歌词实时平滑居中滚动同步，支持点选任意行歌词立即 Seek 跳转；
   - 实时歌曲列表抽屉弹层，支持单曲循环、列表循环与随机播放。
 
-### 3. 服务连接与多账号漫游 (Milestone M1)
-- **智能连接嗅探**：支持局域网 IP / 远程域名手动录入或摄像头扫码直连，自动探测 `http/https` 协议与 `8096/8920/443` 端口。
-- **多服务器档案存储**：支持保存多个服务器与用户 Token，提供快速切换弹窗，冷启动 500ms 内静默自动重连恢复。
-- **流媒体大厅海报墙**：主页智能聚合继续观看、最新入库与全景影视库大厅（横向胶囊分类 + 双列网格瀑布流展示）。
+### 4. QoS 体验指标与安全审计
+- **全链路播放指标监控**：采集首帧渲染耗时（TTFF）、P95 延迟、缓冲频次与缓冲时长占比、硬件解码命中率及播放失败率。
+- **凭证安全加固**：敏感 Token / 密码 / 签名 Cookie 经 Base64 混淆存储，所有日志输出强制经过安全脱敏过滤器，登出彻底覆写清理。
 
-### 4. 115 网盘直连与 NFO 刮削影视大厅
-- **双模自动登录**：支持 115 App 官方二维码扫码授权（无需抓包），同时支持手动粘贴并持久化存储 Cookie（UID/CID/SEID），二次启动静默验证保持登录态。
-- **目录递归与文件流直解**：支持浏览 115 网盘目录与子文件夹面包屑导航。
-- **自动读取与解析 NFO 刮削元数据**：自动读取同级目录下的 `movie.nfo`、`tvshow.nfo`、`*.nfo` XML 文件以及配对海报（`poster.jpg`/`folder.jpg`），直接解析并结构化呈现中文片名、原名、出品年份、IMDb/豆瓣评分、演职员表与剧情长文。
-- **原画无损秒播**：点击影视海报卡片，直接调用 115 直链提取接口，无缝接驳至全局手势播放器，畅享原画播放与画中画功能。
-
-### 5. 系统集成与网络保护 (Milestone M4)
+### 5. 系统集成与网络保护
 - **移动流量串流保护**：实时监听 WiFi / 蜂窝状态，播放前拦截并提示流量消耗，支持「本次允许」与「永久关闭提醒」。
+- **暗墨设计语言（Unslop Dark-Ink）**：去除泛滥的 AI 式紫色渐变与发光特效，采用黑曜石底色 `#0b0d14`、精细 8% 线框、清晰信息层级与克制微动效。
 - **存储与缓存管控**：支持一键清理本地磁盘与图片内存缓存，释放移动设备存储空间。
 
 ---
@@ -53,7 +59,7 @@
 
 | 模块 | 技术选型 | 说明 |
 | :--- | :--- | :--- |
-| **运行时** | Expo SDK 57 (~57.0.26) / React Native 0.86.3 | 支持新架构 Fabric 与 TurboModule |
+| **运行时** | Expo SDK 57 (~57.0.33) / React Native 0.86.3 | 支持新架构 Fabric 与 TurboModule |
 | **语言** | TypeScript 6.0 (Strict Mode) | 全链路严格类型约束 |
 | **状态管理** | Zustand 5.0 | 极简轻量、高效解耦的单例状态机 |
 | **本地存储** | MMKV (react-native-mmkv) | 高性能键值存储，集成 AsyncStorage/Memory 无缝回退 |
@@ -61,7 +67,7 @@
 | **音频服务** | react-native-track-player 4.1.2 | Android Foreground Service / iOS RemoteCommand |
 | **动效框架** | react-native-reanimated 4.5.1 | UI 线程 60fps 硬件加速动效 |
 | **图片渲染** | expo-image 57.0.5 | 高性能图片渲染，集成智能内存与磁盘二级缓存 |
-| **自动化测试**| Jest 29 + ts-jest | 100% 通过 9 个测试套件，66 项独立单元测试 |
+| **自动化测试**| Jest 29 + ts-jest | 100% 通过 15 个测试套件，85 项独立单元测试 |
 
 ---
 
@@ -84,7 +90,7 @@ npm run ios
 ### 3. 代码质量与自动化验证
 在提交任何代码或发布前，请确保通过以下全量质量流水线：
 ```bash
-# 1. 运行全部单元测试 (7 Suites / 60 Tests)
+# 1. 运行全部单元测试 (15 Suites / 85 Tests)
 npm test
 
 # 2. 静态严格类型检查

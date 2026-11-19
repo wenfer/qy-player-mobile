@@ -91,6 +91,14 @@
      * 使用 FlashList / 虚拟化列表替换长列表渲染，消除滑动掉帧；
      * 优化图片内存占用与本地磁盘 LRU 缓存预算；
      * 排查 React 组件无用 Re-render。
-  4. [x] **构建、打包与自动化 CI**
+  4. [x] **多源聚合与高级播放策略（Sprint 0 - Sprint 3 全量交付）**
+     * 建立 `IMediaSourceProvider` 统一抽象层，涵盖 Jellyfin、Emby、115 网盘、WebDAV 及 OpenList；
+     * 实现 WebDAV RFC 4918 PROPFIND 协议解析与 OpenList REST API 目录与直链提取；
+     * 实现 `PlaybackStrategyEngine` 硬件解码探针、HDR10/HLG/Dolby Vision 降级保护与杜比全景声回退立体声；
+     * 交付 QoS 指标采集引擎 `playbackMetrics`（首帧耗时 TTFF、P95 延迟、缓冲比、硬解命中率、失败率）；
+     * 交付内嵌与外挂字幕轨实时切换选择面板；
+     * 敏感凭证 Base64 混淆存储、日志数据脱敏与安全覆写清理；
+     * 实施 Unslop 暗墨设计重构（消灭紫色 AI 渐变、发光与药丸堆砌）。
+  5. [x] **构建、打包与自动化 CI**
      * 配置 Android 打包签名流水线 (`eas.json`)，支持 APK / AAB 构建；
-     * 编写 9 大自动化测试套件与 66 项端到端单元测试用例。
+     * 编写 15 大自动化测试套件与 85 项端到端单元测试用例（100% 通过）。
