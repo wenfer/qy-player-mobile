@@ -1,4 +1,17 @@
 export type ServerType = 'jellyfin' | 'emby';
+export type CustomSourceType = 'webdav' | 'openlist';
+
+export interface CustomSourceConfig {
+  id: string; // Unique UUID/hash
+  name: string; // Display name
+  type: CustomSourceType;
+  url: string; // Base URL
+  username?: string;
+  password?: string;
+  token?: string;
+  basePath?: string;
+  createdAt: number;
+}
 
 export interface ServerConfig {
   id: string; // Server public ID or UUID

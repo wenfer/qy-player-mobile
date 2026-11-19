@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { IKeyValueStorage, ServerConfig } from './types';
+import { IKeyValueStorage, ServerConfig, CustomSourceConfig } from './types';
 
 // In-memory fallback adapter that also writes asynchronously to AsyncStorage
 class FallbackStorageAdapter implements IKeyValueStorage {
@@ -264,6 +264,36 @@ export class AuthStorageService {
    */
   static clearAuth(): void {
     authStorage.clearAll();
+  }
+}
+
+const CUSTOM_SOURCES_KEY = 'custom_media_sources';
+
+export class CustomSourceStorageService {
+  static getCustomSources(): CustomSourceConfig[] {
+    const raw = preferencesStorage.getString(CUSTOM_SOURCES_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static saveCustomSources(sources: CustomSourceConfig[]): void {
+    preferencesStorage.setString(CUSTOM_SOURCES_KEY, JSON.stringify(sources));
+  }
+
+  static addCustomSource(source: CustomSourceConfig): void {
+    const existing = this.getCustomSources().filter((s) => s.id !== source.id);
+    existing.push(source);
+    this.saveCustomSources(existing);
+  }
+
+  static removeCustomSource(id: string): void {
+    const remaining = this.getCustomSources().filter((s) => s.id !== id);
+    this.saveCustomSources(remaining);
   }
 }
 

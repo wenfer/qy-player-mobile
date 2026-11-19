@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,10 +13,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
-import { AuthStorageService } from '../../services/storage/storage-service';
+import {
+  AuthStorageService,
+  CustomSourceStorageService,
+} from '../../services/storage/storage-service';
+import { CustomSourceConfig } from '../../services/storage/types';
 import { maskIpAddress } from '../../services/api/url-helper';
 import { networkService } from '../../services/network/network-service';
+import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
+import { playbackMetrics } from '../../services/metrics/playback-metrics';
+import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
+import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { useToast } from '../../components/common/Toast';
 
 interface SettingsScreenProps {
@@ -34,6 +42,32 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
     networkService.isWarnOnCellularEnabled()
   );
   const [showServerSwitcher, setShowServerSwitcher] = useState(false);
+  const [customSources, setCustomSources] = useState<CustomSourceConfig[]>(() =>
+    CustomSourceStorageService.getCustomSources()
+  );
+  const [showAddCustomSource, setShowAddCustomSource] = useState(false);
+
+  const capabilities = useMemo(
+    () => PlaybackStrategyEngine.getDeviceCapabilities(),
+    []
+  );
+  const metricsSummary = useMemo(() => playbackMetrics.getSummary(), []);
+
+  const handleRemoveCustomSource = (source: CustomSourceConfig) => {
+    Alert.alert('移除挂载源', `确定要移除挂载源「${source.name}」吗？`, [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '移除',
+        style: 'destructive',
+        onPress: () => {
+          CustomSourceStorageService.removeCustomSource(source.id);
+          mediaSourceManager.unregisterProvider(source.id);
+          setCustomSources((prev) => prev.filter((s) => s.id !== source.id));
+          showSuccess(`已移除挂载源「${source.name}」`);
+        },
+      },
+    ]);
+  };
 
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
@@ -105,6 +139,185 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             <MaterialCommunityIcons name="swap-horizontal" size={18} color="#93C5FD" />
             <Text style={styles.switchServerBtnText}>切换其他服务器</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Multi-Source Aggregation Management */}
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>多源挂载管理 (WebDAV / OpenList)</Text>
+            <TouchableOpacity
+              style={styles.addSourceSmallBtn}
+              onPress={() => setShowAddCustomSource(true)}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="plus" size={14} color="#eef0f5" />
+              <Text style={styles.addSourceSmallBtnText}>添加挂载源</Text>
+            </TouchableOpacity>
+          </View>
+
+          {customSources.length === 0 ? (
+            <View style={styles.emptySourcesBox}>
+              <MaterialCommunityIcons
+                name="folder-network-outline"
+                size={28}
+                color="#4b5563"
+              />
+              <Text style={styles.emptySourcesText}>
+                暂未添加外部挂载源，可点击上方按钮挂载 WebDAV 或 AList
+              </Text>
+            </View>
+          ) : (
+            customSources.map((s) => (
+              <View key={s.id} style={styles.sourceItemRow}>
+                <View style={styles.sourceIconBox}>
+                  <MaterialCommunityIcons
+                    name={s.type === 'webdav' ? 'folder-network' : 'cloud'}
+                    size={20}
+                    color="#3B82F6"
+                  />
+                </View>
+                <View style={styles.sourceInfoCol}>
+                  <Text style={styles.sourceNameText} numberOfLines={1}>
+                    {s.name}
+                  </Text>
+                  <Text style={styles.sourceUrlText} numberOfLines={1}>
+                    {s.type.toUpperCase()} · {maskIpAddress(s.url)}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.removeSourceBtn}
+                  onPress={() => handleRemoveCustomSource(s)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name="trash-can-outline"
+                    size={18}
+                    color="#7a8296"
+                  />
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Device Capabilities & Hardware Decoding Engine */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>播放策略与设备能力</Text>
+          <View style={styles.capGrid}>
+            <View style={styles.capGridItem}>
+              <Text style={styles.capLabel}>HEVC 10-bit 硬解</Text>
+              <View
+                style={[
+                  styles.capBadge,
+                  capabilities.supportsHevc10Bit && styles.capBadgeSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.capBadgeText,
+                    capabilities.supportsHevc10Bit && styles.capBadgeTextSuccess,
+                  ]}
+                >
+                  {capabilities.supportsHevc10Bit ? '硬件支持' : '软件兼容'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.capGridItem}>
+              <Text style={styles.capLabel}>HDR10 / HLG 呈现</Text>
+              <View
+                style={[
+                  styles.capBadge,
+                  capabilities.supportsHdr10 && styles.capBadgeSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.capBadgeText,
+                    capabilities.supportsHdr10 && styles.capBadgeTextSuccess,
+                  ]}
+                >
+                  {capabilities.supportsHdr10 ? '高动态直通' : 'SDR 映射'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.capGridItem}>
+              <Text style={styles.capLabel}>Dolby Vision 杜比视界</Text>
+              <View
+                style={[
+                  styles.capBadge,
+                  capabilities.supportsDolbyVision && styles.capBadgeSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.capBadgeText,
+                    capabilities.supportsDolbyVision && styles.capBadgeTextSuccess,
+                  ]}
+                >
+                  {capabilities.supportsDolbyVision ? 'XDR 原生呈现' : '兼容映射'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.capGridItem}>
+              <Text style={styles.capLabel}>Dolby Atmos 音效</Text>
+              <View
+                style={[
+                  styles.capBadge,
+                  capabilities.supportsDolbyAtmos && styles.capBadgeSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.capBadgeText,
+                    capabilities.supportsDolbyAtmos && styles.capBadgeTextSuccess,
+                  ]}
+                >
+                  {capabilities.supportsDolbyAtmos ? '全景声透传' : '双声道混音'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* QoS Metrics Diagnostics Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>播放体验指标诊断 (QoS)</Text>
+          <View style={styles.metricsRow}>
+            <View style={styles.metricCol}>
+              <Text style={styles.metricVal}>
+                {metricsSummary.totalSessions > 0
+                  ? `${metricsSummary.averageTtffMs}ms`
+                  : '--'}
+              </Text>
+              <Text style={styles.metricLabel}>平均首帧</Text>
+            </View>
+
+            <View style={styles.metricCol}>
+              <Text style={styles.metricVal}>
+                {metricsSummary.totalSessions > 0
+                  ? `${metricsSummary.p95TtffMs}ms`
+                  : '--'}
+              </Text>
+              <Text style={styles.metricLabel}>P95 延迟</Text>
+            </View>
+
+            <View style={styles.metricCol}>
+              <Text style={styles.metricVal}>
+                {metricsSummary.hardwareDecodeHitRatePercent}%
+              </Text>
+              <Text style={styles.metricLabel}>硬解命中率</Text>
+            </View>
+
+            <View style={styles.metricCol}>
+              <Text style={styles.metricVal}>
+                {metricsSummary.totalSessions}
+              </Text>
+              <Text style={styles.metricLabel}>会话总数</Text>
+            </View>
+          </View>
         </View>
 
         {/* Preferences Section */}
@@ -195,6 +408,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
         onAddNewServer={() => {
           onAddNewServer?.();
           logout();
+        }}
+      />
+
+      {/* Add Custom Source Modal */}
+      <AddCustomSourceModal
+        visible={showAddCustomSource}
+        onClose={() => setShowAddCustomSource(false)}
+        onSuccess={(newSource) => {
+          setCustomSources((prev) => [...prev, newSource]);
+          showSuccess(`已成功挂载「${newSource.name}」`);
         }}
       />
     </SafeAreaView>
@@ -349,5 +572,134 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     marginLeft: 6,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  addSourceSmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a1e28',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.08)',
+    gap: 4,
+  },
+  addSourceSmallBtnText: {
+    color: '#eef0f5',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  emptySourcesBox: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptySourcesText: {
+    color: '#6b7280',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 18,
+    paddingHorizontal: 16,
+  },
+  sourceItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+  },
+  sourceIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#161922',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  sourceInfoCol: {
+    flex: 1,
+  },
+  sourceNameText: {
+    color: '#eef0f5',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  sourceUrlText: {
+    color: '#7a8296',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  removeSourceBtn: {
+    padding: 6,
+  },
+  capGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  capGridItem: {
+    width: '48%',
+    backgroundColor: '#161922',
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.04)',
+  },
+  capLabel: {
+    color: '#9ca3af',
+    fontSize: 11,
+    marginBottom: 6,
+  },
+  capBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: 'rgba(238, 240, 245, 0.08)',
+  },
+  capBadgeSuccess: {
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+  },
+  capBadgeText: {
+    color: '#7a8296',
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  capBadgeTextSuccess: {
+    color: '#93c5fd',
+    fontWeight: '600',
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#161922',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.04)',
+  },
+  metricCol: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  metricVal: {
+    color: '#eef0f5',
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  metricLabel: {
+    color: '#7a8296',
+    fontSize: 10,
+    marginTop: 4,
   },
 });
