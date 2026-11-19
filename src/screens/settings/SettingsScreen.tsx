@@ -26,6 +26,7 @@ import { mediaSourceManager } from '../../services/media-source/media-source-man
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { useToast } from '../../components/common/Toast';
+import { colors } from '../../theme';
 
 interface SettingsScreenProps {
   onAddNewServer?: () => void;
@@ -104,7 +105,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={styles.header}>
@@ -116,7 +117,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
           <Text style={styles.cardTitle}>当前媒体服务器</Text>
           <View style={styles.serverRow}>
             <View style={styles.serverIconBox}>
-              <MaterialCommunityIcons name="server" size={24} color="#3B82F6" />
+              <MaterialCommunityIcons name="server" size={24} color={colors.primary} />
             </View>
             <View style={styles.serverInfo}>
               <Text style={styles.serverName}>{activeServer?.name}</Text>
@@ -136,7 +137,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             onPress={() => setShowServerSwitcher(true)}
             activeOpacity={0.8}
           >
-            <MaterialCommunityIcons name="swap-horizontal" size={18} color="#93C5FD" />
+            <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
             <Text style={styles.switchServerBtnText}>切换其他服务器</Text>
           </TouchableOpacity>
         </View>
@@ -150,7 +151,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
               onPress={() => setShowAddCustomSource(true)}
               activeOpacity={0.8}
             >
-              <MaterialCommunityIcons name="plus" size={14} color="#eef0f5" />
+              <MaterialCommunityIcons name="plus" size={14} color={colors.primary} />
               <Text style={styles.addSourceSmallBtnText}>添加挂载源</Text>
             </TouchableOpacity>
           </View>
@@ -334,8 +335,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             <Switch
               value={autoReconnect}
               onValueChange={handleToggleAutoReconnect}
-              trackColor={{ false: '#374151', true: '#2563EB' }}
-              thumbColor={autoReconnect ? '#93C5FD' : '#9CA3AF'}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={autoReconnect ? '#FFFFFF' : '#CBD5E1'}
             />
           </View>
 
@@ -350,8 +351,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
             <Switch
               value={warnOnCellular}
               onValueChange={handleToggleWarnOnCellular}
-              trackColor={{ false: '#374151', true: '#2563EB' }}
-              thumbColor={warnOnCellular ? '#93C5FD' : '#9CA3AF'}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={warnOnCellular ? '#FFFFFF' : '#CBD5E1'}
             />
           </View>
 
@@ -427,34 +428,41 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 14,
     paddingBottom: 40,
   },
   header: {
     marginBottom: 20,
   },
   headerTitle: {
-    color: '#eef0f5',
-    fontSize: 20,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   card: {
-    backgroundColor: '#11141c',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     padding: 16,
     marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    elevation: 1,
   },
   cardTitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     marginBottom: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   serverRow: {
     flexDirection: 'row',
@@ -462,10 +470,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   serverIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: '#1a1e28',
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -474,17 +482,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   serverName: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   serverUrl: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   serverUser: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 3,
   },
@@ -492,85 +500,85 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1e28',
-    paddingVertical: 9,
-    borderRadius: 6,
+    backgroundColor: colors.surfaceSub,
+    paddingVertical: 10,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   switchServerBtnText: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
     marginLeft: 6,
   },
   settingItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 10,
   },
   settingTextCol: {
     flex: 1,
     marginRight: 16,
   },
   settingLabel: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '400',
+    fontWeight: '500',
   },
   settingDesc: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 3,
     lineHeight: 16,
   },
   clearCacheBtn: {
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     alignSelf: 'center',
     marginLeft: 8,
   },
   clearCacheBtnText: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 12,
     fontWeight: '500',
   },
   aboutRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+    borderBottomColor: colors.border,
   },
   aboutLabel: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
   },
   aboutVal: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '400',
+    fontWeight: '500',
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#161922',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
-    borderRadius: 8,
+    borderColor: '#FECDD3',
+    borderRadius: 10,
     paddingVertical: 12,
     marginTop: 10,
   },
   logoutButtonText: {
-    color: '#e5484d',
+    color: '#E11D48',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     marginLeft: 6,
   },
   cardHeaderRow: {
@@ -582,18 +590,18 @@ const styles = StyleSheet.create({
   addSourceSmallBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1e28',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: '#BFDBFE',
     gap: 4,
   },
   addSourceSmallBtnText: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   emptySourcesBox: {
     paddingVertical: 20,
@@ -601,7 +609,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptySourcesText: {
-    color: '#6b7280',
+    color: colors.textMuted,
     fontSize: 12,
     textAlign: 'center',
     marginTop: 8,
@@ -613,13 +621,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+    borderBottomColor: colors.border,
   },
   sourceIconBox: {
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: '#161922',
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -628,12 +636,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sourceNameText: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   sourceUrlText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },
@@ -647,14 +655,14 @@ const styles = StyleSheet.create({
   },
   capGridItem: {
     width: '48%',
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 8,
     padding: 10,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.04)',
+    borderColor: colors.border,
   },
   capLabel: {
-    color: '#9ca3af',
+    color: colors.textSecondary,
     fontSize: 11,
     marginBottom: 6,
   },
@@ -663,42 +671,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: 'rgba(238, 240, 245, 0.08)',
+    backgroundColor: colors.surface,
   },
   capBadgeSuccess: {
-    backgroundColor: '#1e2330',
+    backgroundColor: colors.primaryLight,
   },
   capBadgeText: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 10,
     fontWeight: '500',
   },
   capBadgeTextSuccess: {
-    color: '#93c5fd',
+    color: colors.primary,
     fontWeight: '600',
   },
   metricsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.04)',
+    borderColor: colors.border,
   },
   metricCol: {
     alignItems: 'center',
     flex: 1,
   },
   metricVal: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   metricLabel: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 10,
     marginTop: 4,
   },

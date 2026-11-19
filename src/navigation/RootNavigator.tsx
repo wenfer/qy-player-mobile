@@ -13,6 +13,7 @@ import { UnifiedMediaItem } from '../services/media-source/types';
 import { networkService } from '../services/network/network-service';
 import { CellularWarningModal } from '../components/common/CellularWarningModal';
 import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
+import { colors } from '../theme';
 
 const Stack = createNativeStackNavigator();
 
@@ -114,13 +115,13 @@ export const RootNavigator: React.FC = () => {
   if (!isInitialized) {
     return (
       <View style={styles.splashContainer}>
-        <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+        <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
         <View style={styles.splashBadge}>
-          <MaterialCommunityIcons name="play-circle" size={48} color="#3B82F6" />
+          <MaterialCommunityIcons name="play-circle" size={48} color={colors.primary} />
         </View>
         <Text style={styles.splashTitle}>QY Player</Text>
         <Text style={styles.splashSubtitle}>正在恢复服务器连接...</Text>
-        <ActivityIndicator size="small" color="#3B82F6" style={styles.spinner} />
+        <ActivityIndicator size="small" color={colors.primary} style={styles.spinner} />
       </View>
     );
   }
@@ -176,7 +177,7 @@ export const RootNavigator: React.FC = () => {
           <Stack.Navigator
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: '#0B0E14' },
+              contentStyle: { backgroundColor: colors.background },
               animation: 'fade',
             }}
           >
@@ -219,7 +220,7 @@ export const RootNavigator: React.FC = () => {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -227,21 +228,21 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 24,
-    backgroundColor: '#151A22',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#263449',
+    borderColor: '#DBEAFE',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   splashTitle: {
-    color: '#F9FAFB',
+    color: colors.textPrimary,
     fontSize: 26,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   splashSubtitle: {
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 6,
   },

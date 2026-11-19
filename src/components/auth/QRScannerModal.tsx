@@ -338,13 +338,13 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   permissionButton: {
-    backgroundColor: '#eef0f5',
+    backgroundColor: '#2563EB',
     paddingVertical: 11,
     paddingHorizontal: 28,
     borderRadius: 10,
   },
   permissionButtonText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -378,14 +378,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   primaryButton: {
-    backgroundColor: '#eef0f5',
+    backgroundColor: '#2563EB',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 12,
   },
   primaryButtonText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
   },

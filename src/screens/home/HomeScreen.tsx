@@ -20,6 +20,7 @@ import {
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { MediaCard } from '../../components/media/MediaCard';
 import { useToast } from '../../components/common/Toast';
+import { colors } from '../../theme';
 
 interface HomeScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
@@ -136,7 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0b0d14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -164,7 +165,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={() => setShowServerSwitcher(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="server-network" size={18} color="#a3a9b8" />
+              <MaterialCommunityIcons name="server-network" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -172,7 +173,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={logout}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="logout" size={17} color="#e5484d" />
+              <MaterialCommunityIcons name="logout" size={17} color={colors.error} />
             </TouchableOpacity>
           </View>
         </View>
@@ -190,7 +191,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   styles.statusDot,
                   {
                     backgroundColor:
-                      reconnectStatus === 'checking' ? '#f59e0b' : '#e5484d',
+                      reconnectStatus === 'checking' ? '#f59e0b' : colors.error,
                   },
                 ]}
               />
@@ -201,9 +202,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </Text>
             </View>
             {isReconnecting ? (
-              <ActivityIndicator size="small" color="#a3a9b8" />
+              <ActivityIndicator size="small" color={colors.textSecondary} />
             ) : (
-              <MaterialCommunityIcons name="refresh" size={16} color="#a3a9b8" />
+              <MaterialCommunityIcons name="refresh" size={16} color={colors.textSecondary} />
             )}
           </TouchableOpacity>
         )}
@@ -322,7 +323,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   scrollContent: {
     paddingBottom: 32,
@@ -336,13 +337,13 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   appTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 20,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: 0.2,
   },
   welcomeUser: {
-    color: '#a3a9b8',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
@@ -354,23 +355,23 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 10,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   logoutBtn: {
-    backgroundColor: 'rgba(229, 72, 77, 0.08)',
-    borderColor: 'rgba(229, 72, 77, 0.16)',
+    backgroundColor: colors.errorLight,
+    borderColor: '#FECACA',
   },
   statusRibbon: {
     marginHorizontal: 20,
     marginBottom: 16,
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -389,7 +390,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   statusRibbonText: {
-    color: '#a3a9b8',
+    color: colors.textSecondary,
     fontSize: 12,
   },
   sectionContainer: {
@@ -403,19 +404,19 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    color: '#eef0f5',
-    fontSize: 16,
-    fontWeight: '500',
+    color: colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '600',
   },
   sectionCount: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   sectionMore: {
-    color: '#3B82F6',
-    fontSize: 12,
-    fontWeight: '500',
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   horizontalScroll: {
     paddingLeft: 20,
@@ -427,21 +428,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 12,
     marginTop: 8,
   },
   emptyBox: {
     marginHorizontal: 20,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   emptyTitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 6,
   },
@@ -453,31 +454,36 @@ const styles = StyleSheet.create({
   },
   libraryCard: {
     width: '48%',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   libraryIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#1a1e28',
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
   libraryName: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     textAlign: 'center',
   },
   libraryType: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 11,
     marginTop: 2,
   },

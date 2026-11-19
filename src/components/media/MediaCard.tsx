@@ -10,6 +10,7 @@ import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
+import { colors } from '../../theme';
 
 export interface MediaCardProps {
   item: JellyfinItem;
@@ -130,10 +131,10 @@ const styles = StyleSheet.create({
   imageContainer: {
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     position: 'relative',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   image: {
     width: '100%',
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
   },
   ratingBadge: {
     position: 'absolute',
@@ -194,13 +195,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#3B82F6',
   },
   title: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
     marginTop: 6,
   },
   subtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },

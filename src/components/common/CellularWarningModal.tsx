@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { networkService } from '../../services/network/network-service';
+import { colors } from '../../theme';
 
 export interface CellularWarningModalProps {
   visible: boolean;
@@ -85,7 +86,7 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 6, 9, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -93,34 +94,38 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 320,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     padding: 22,
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 8,
   },
   iconCircle: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    backgroundColor: '#FEF3C7',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.2)',
+    borderColor: '#FDE68A',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
   },
   title: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 17,
-    fontWeight: '600',
+    fontWeight: '700',
     textAlign: 'center',
     marginBottom: 6,
     letterSpacing: -0.2,
   },
   message: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
@@ -131,26 +136,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   confirmBtn: {
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: 'center',
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
   },
   confirmBtnText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
   },
   secondaryBtn: {
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   secondaryBtnText: {
-    color: '#c5c9d3',
+    color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '500',
   },
@@ -159,7 +168,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelBtnText: {
-    color: '#5e6573',
+    color: colors.textMuted,
     fontSize: 13,
   },
 });

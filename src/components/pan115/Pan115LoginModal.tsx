@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { pan115Client, QrCodeToken } from '../../services/pan115/pan115-client';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useToast } from '../common/Toast';
+import { colors } from '../../theme';
 
 interface Pan115LoginModalProps {
   visible: boolean;
@@ -232,7 +233,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 value={cookieInput}
                 onChangeText={setCookieInput}
                 placeholder="UID=...; CID=...; SEID=...;"
-                placeholderTextColor="#5e6573"
+                placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -243,7 +244,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 activeOpacity={0.85}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#0b0d14" />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.submitBtnText}>验证并登录</Text>
                 )}
@@ -259,7 +260,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 6, 9, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -267,11 +268,15 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     padding: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 8,
   },
   header: {
     flexDirection: 'row',
@@ -285,16 +290,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: '#eef0f5',
-    fontSize: 16,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#0a0d14',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.06)',
+    borderColor: colors.border,
     borderRadius: 8,
     padding: 2,
     marginBottom: 18,
@@ -309,17 +314,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tabBtnActive: {
-    backgroundColor: '#161922',
-    borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   tabBtnText: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '500',
   },
   tabBtnTextActive: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontWeight: '600',
   },
   qrContainer: {
@@ -331,13 +338,13 @@ const styles = StyleSheet.create({
     height: 190,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0a0d14',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     borderRadius: 12,
   },
   loadingText: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 10,
   },
@@ -345,6 +352,8 @@ const styles = StyleSheet.create({
     padding: 8,
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   qrImage: {
     width: 174,
@@ -355,25 +364,25 @@ const styles = StyleSheet.create({
     height: 190,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0a0d14',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     borderRadius: 12,
   },
   retryText: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 8,
   },
   qrStatus: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
     fontWeight: '600',
     marginTop: 14,
     textAlign: 'center',
   },
   qrTip: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 6,
     textAlign: 'center',
@@ -383,18 +392,18 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   cookieLabel: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     lineHeight: 18,
     marginBottom: 10,
   },
   cookieInput: {
-    backgroundColor: '#0a0d14',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     borderRadius: 8,
     padding: 12,
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 12,
     fontFamily: 'monospace',
     textAlignVertical: 'top',
@@ -402,16 +411,20 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   submitBtn: {
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     paddingVertical: 11,
     borderRadius: 8,
     alignItems: 'center',
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
   },
   submitBtnDisabled: {
     opacity: 0.5,
   },
   submitBtnText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
   },

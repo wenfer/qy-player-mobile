@@ -12,6 +12,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LanDiscoveryService, DiscoveredServer } from '../../services/discovery/lan-discovery';
 import { ServerType } from '../../services/storage/types';
+import { colors } from '../../theme';
 
 interface LanDiscoveryModalProps {
   visible: boolean;
@@ -102,19 +103,19 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="close" size={20} color="#c5c9d3" />
+              <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* List or Loading */}
           {isScanning && servers.length === 0 ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="small" color="#eef0f5" />
+              <ActivityIndicator size="small" color={colors.primary} />
               <Text style={styles.loadingText}>正在探测局域网内的媒体服务...</Text>
             </View>
           ) : servers.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <MaterialCommunityIcons name="server-network-off" size={44} color="#5e6573" />
+              <MaterialCommunityIcons name="server-network-off" size={44} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>未发现局域网服务器</Text>
               <Text style={styles.emptyDesc}>
                 请确保手机与服务器处于同一 Wi-Fi 局域网，或者通过上方输入框手动输入 IP 地址。
@@ -124,7 +125,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                 onPress={startScan}
                 activeOpacity={0.8}
               >
-                <MaterialCommunityIcons name="refresh" size={16} color="#0b0d14" />
+                <MaterialCommunityIcons name="refresh" size={16} color="#FFFFFF" />
                 <Text style={styles.rescanBtnText}>重新探测</Text>
               </TouchableOpacity>
             </View>
@@ -143,7 +144,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                   }}
                 >
                   <View style={styles.serverIconBox}>
-                    <MaterialCommunityIcons name="server" size={20} color="#8a90a0" />
+                    <MaterialCommunityIcons name="server" size={20} color={colors.primary} />
                   </View>
 
                   <View style={styles.serverInfo}>
@@ -161,7 +162,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                     )}
                   </View>
 
-                  <MaterialCommunityIcons name="chevron-right" size={20} color="#5e6573" />
+                  <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
             />
@@ -175,7 +176,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                 onPress={startScan}
                 activeOpacity={0.8}
               >
-                <MaterialCommunityIcons name="refresh" size={16} color="#9CA3AF" />
+                <MaterialCommunityIcons name="refresh" size={16} color={colors.primary} />
                 <Text style={styles.footerRescanText}>刷新探测</Text>
               </TouchableOpacity>
             </View>
@@ -189,17 +190,21 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 6, 9, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#0e1118',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
     maxHeight: '80%',
     minHeight: 380,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 8,
   },
   header: {
     flexDirection: 'row',
@@ -209,25 +214,25 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
+    borderBottomColor: colors.border,
   },
   title: {
-    color: '#eef0f5',
-    fontSize: 16,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   subtitle: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 3,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 14,
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   loadingContainer: {
     flex: 1,
@@ -236,7 +241,7 @@ const styles = StyleSheet.create({
     padding: 40,
   },
   loadingText: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 14,
   },
@@ -247,13 +252,13 @@ const styles = StyleSheet.create({
     padding: 32,
   },
   emptyTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '600',
     marginTop: 14,
   },
   emptyDesc: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     marginTop: 6,
@@ -263,13 +268,13 @@ const styles = StyleSheet.create({
   rescanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
   },
   rescanBtnText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
@@ -280,20 +285,20 @@ const styles = StyleSheet.create({
   serverItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     padding: 14,
     borderRadius: 10,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   serverIconBox: {
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: 'rgba(238, 240, 245, 0.04)',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -306,7 +311,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   serverName: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
     fontWeight: '600',
     marginRight: 8,
@@ -322,12 +327,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   serverUrl: {
-    color: '#8a90a0',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 3,
   },
   serverVersion: {
-    color: '#5e6573',
+    color: colors.textMuted,
     fontSize: 11,
     marginTop: 2,
   },
@@ -335,7 +340,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(238, 240, 245, 0.08)',
+    borderTopColor: colors.border,
   },
   footerRescan: {
     flexDirection: 'row',
@@ -343,8 +348,9 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   footerRescanText: {
-    color: '#8a90a0',
+    color: colors.primary,
     fontSize: 13,
+    fontWeight: '600',
     marginLeft: 4,
   },
 });

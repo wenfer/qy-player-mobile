@@ -23,6 +23,7 @@ import { mediaSourceManager } from '../../services/media-source/media-source-man
 import { MediaCard } from '../../components/media/MediaCard';
 import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { useToast } from '../../components/common/Toast';
+import { colors } from '../../theme';
 
 function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
@@ -195,7 +196,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0b0d14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <View style={styles.container}>
         {/* Header with Segmented Source Mode Toggle */}
         <View style={styles.header}>
@@ -327,7 +328,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     <MaterialCommunityIcons
                       name="plus"
                       size={14}
-                      color="#3B82F6"
+                      color={colors.primary}
                     />
                     <Text style={styles.addSourcePillText}>挂载新源</Text>
                   </TouchableOpacity>
@@ -354,7 +355,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                             : 'cloud'
                         }
                         size={14}
-                        color={isSelected ? '#eef0f5' : '#7a8296'}
+                        color={isSelected ? colors.primary : colors.textSecondary}
                       />
                       <Text
                         style={[
@@ -377,7 +378,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   <MaterialCommunityIcons
                     name="folder-network-outline"
                     size={42}
-                    color="#6b7280"
+                    color={colors.textMuted}
                   />
                 </View>
                 <Text style={styles.emptySourcesTitle}>尚未添加网络挂载源</Text>
@@ -389,7 +390,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   onPress={() => setShowAddModal(true)}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="plus" size={16} color="#0b0d14" />
+                  <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
                   <Text style={styles.emptyAddButtonText}>立即挂载媒体源</Text>
                 </TouchableOpacity>
               </View>
@@ -406,7 +407,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       <MaterialCommunityIcons
                         name="arrow-left"
                         size={18}
-                        color="#eef0f5"
+                        color={colors.textPrimary}
                       />
                       <Text style={styles.backFolderText}>返回上级</Text>
                     </TouchableOpacity>
@@ -419,7 +420,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 {/* Directory Content List */}
                 {isCustomLoading ? (
                   <View style={styles.loadingBox}>
-                    <ActivityIndicator size="small" color="#3B82F6" />
+                    <ActivityIndicator size="small" color={colors.primary} />
                     <Text style={styles.loadingText}>正在检索目录结构...</Text>
                   </View>
                 ) : customItems.length === 0 ? (
@@ -427,7 +428,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     <MaterialCommunityIcons
                       name="folder-open-outline"
                       size={40}
-                      color="#7a8296"
+                      color={colors.textMuted}
                     />
                     <Text style={styles.emptyTitle}>此目录下未检索到可用媒体</Text>
                   </View>
@@ -544,78 +545,86 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   container: {
     flex: 1,
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 14,
     paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   headerTitle: {
-    color: '#eef0f5',
-    fontSize: 20,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   segmentToggle: {
     flexDirection: 'row',
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 8,
     padding: 3,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.06)',
+    borderColor: colors.border,
   },
   segmentBtn: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 6,
   },
   segmentBtnActive: {
-    backgroundColor: '#1e2330',
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   segmentBtnText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '500',
   },
   segmentBtnTextActive: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontWeight: '600',
   },
   librariesSelector: {
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
+    borderBottomColor: colors.border,
   },
   librariesScroll: {
     paddingHorizontal: 20,
   },
   libPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: '#11141c',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowRadius: 2,
   },
   libPillActive: {
-    backgroundColor: '#1a1e28',
-    borderColor: 'rgba(238, 240, 245, 0.16)',
+    backgroundColor: colors.primaryLight,
+    borderColor: '#BFDBFE',
   },
   libPillText: {
-    color: '#7a8296',
-    fontSize: 12,
-    fontWeight: '400',
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500',
   },
   libPillTextActive: {
-    color: '#eef0f5',
-    fontWeight: '500',
+    color: colors.primary,
+    fontWeight: '600',
   },
   loadingBox: {
     flex: 1,
@@ -623,7 +632,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 12,
   },
@@ -634,7 +643,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
   },
   emptyTitle: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 13,
     marginTop: 12,
     textAlign: 'center',
@@ -658,7 +667,7 @@ const styles = StyleSheet.create({
   customSourceBar: {
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
+    borderBottomColor: colors.border,
   },
   customSourceScroll: {
     paddingHorizontal: 20,
@@ -667,69 +676,71 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: '#11141c',
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     gap: 6,
   },
   sourcePillActive: {
-    backgroundColor: '#1a1e28',
-    borderColor: 'rgba(238, 240, 245, 0.16)',
+    backgroundColor: colors.primaryLight,
+    borderColor: '#BFDBFE',
   },
   sourcePillText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
   },
   sourcePillTextActive: {
-    color: '#eef0f5',
-    fontWeight: '500',
+    color: colors.primary,
+    fontWeight: '600',
   },
   addSourcePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: '#161922',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: '#BFDBFE',
     gap: 4,
   },
   addSourcePillText: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   pathNavBar: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+    borderBottomColor: colors.border,
     gap: 10,
   },
   backFolderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e2330',
+    backgroundColor: colors.surface,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
     gap: 4,
   },
   backFolderText: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   pathText: {
-    color: '#9ca3af',
+    color: colors.textSecondary,
     fontSize: 12,
     flex: 1,
     fontVariant: ['tabular-nums'],
@@ -742,18 +753,22 @@ const styles = StyleSheet.create({
   customItemCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.06)',
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   folderIconBox: {
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: '#161922',
+    backgroundColor: '#FEF3C7',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -762,7 +777,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: '#161922',
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -777,30 +792,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   customItemTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   customItemMeta: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 4,
   },
   playTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161922',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: '#BFDBFE',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     gap: 3,
   },
   playTagText: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   emptySourcesContainer: {
     flex: 1,
@@ -812,19 +827,19 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   emptySourcesTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 6,
   },
   emptySourcesSubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
@@ -833,14 +848,18 @@ const styles = StyleSheet.create({
   emptyAddButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 8,
     gap: 6,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   emptyAddButtonText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
   },

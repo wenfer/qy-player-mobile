@@ -19,6 +19,7 @@ import { OpenListClient } from '../../services/openlist/openlist-client';
 import { WebDavSourceProvider } from '../../services/media-source/providers/webdav-provider';
 import { OpenListSourceProvider } from '../../services/media-source/providers/openlist-provider';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
+import { colors } from '../../theme';
 
 interface AddCustomSourceModalProps {
   visible: boolean;
@@ -347,7 +348,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
             >
               {isTesting ? (
                 <>
-                  <ActivityIndicator size="small" color="#0b0d14" />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text style={styles.submitButtonText}>验证连接中...</Text>
                 </>
               ) : (
@@ -364,7 +365,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 7, 10, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -372,12 +373,16 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#11141c',
-    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     padding: 20,
     maxHeight: '85%',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 8,
   },
   headerRow: {
     flexDirection: 'row',
@@ -391,18 +396,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   modalTitle: {
-    color: '#eef0f5',
-    fontSize: 16,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   typeSelectorRow: {
     flexDirection: 'row',
-    backgroundColor: '#161922',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 8,
     padding: 3,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.06)',
+    borderColor: colors.border,
   },
   typePill: {
     flex: 1,
@@ -414,15 +420,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   typePillActive: {
-    backgroundColor: '#1e2330',
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   typePillText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '500',
   },
   typePillTextActive: {
-    color: '#eef0f5',
+    color: colors.primary,
     fontWeight: '600',
   },
   formScroll: {
@@ -432,27 +442,27 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   inputLabel: {
-    color: '#9ca3af',
-    fontSize: 12,
+    color: colors.textPrimary,
+    fontSize: 13,
     marginBottom: 6,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   textInput: {
-    backgroundColor: '#181b24',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.1)',
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1618',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: '#FECDD3',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -461,7 +471,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorBannerText: {
-    color: '#f87171',
+    color: '#DC2626',
     fontSize: 12,
     flex: 1,
   },
@@ -472,33 +482,37 @@ const styles = StyleSheet.create({
     marginTop: 18,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(238, 240, 245, 0.06)',
+    borderTopColor: colors.border,
   },
   cancelButton: {
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: '#181b24',
+    backgroundColor: colors.surfaceSub,
   },
   cancelButtonText: {
-    color: '#a3a9b8',
+    color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '500',
   },
   submitButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 8,
     gap: 8,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
   },
   submitButtonDisabled: {
     opacity: 0.6,
   },
   submitButtonText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
   },

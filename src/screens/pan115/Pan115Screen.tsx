@@ -16,6 +16,7 @@ import { usePan115Store } from '../../stores/pan115-store';
 import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115/pan115-client';
 import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
 import { useToast } from '../../components/common/Toast';
+import { colors } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -89,12 +90,12 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <View style={styles.container}>
         {/* Top Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <MaterialCommunityIcons name="cloud" size={26} color="#3B82F6" />
+            <MaterialCommunityIcons name="cloud" size={26} color={colors.primary} />
             <Text style={styles.headerTitle}>115 网盘影视</Text>
           </View>
 
@@ -105,18 +106,18 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                 onPress={refreshCurrentFolder}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <MaterialCommunityIcons name="refresh" size={20} color="#9CA3AF" />
+                <MaterialCommunityIcons name="refresh" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.userBadge}
                 onPress={logout}
                 activeOpacity={0.7}
               >
-                <MaterialCommunityIcons name="account-circle" size={16} color="#3B82F6" />
+                <MaterialCommunityIcons name="account-circle" size={16} color={colors.primary} />
                 <Text style={styles.userNameText} numberOfLines={1}>
                   {user?.userName || '已登录'}
                 </Text>
-                <MaterialCommunityIcons name="logout" size={14} color="#6B7280" />
+                <MaterialCommunityIcons name="logout" size={14} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
           ) : (
@@ -135,7 +136,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
           /* Not Logged In Promo State */
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
-              <MaterialCommunityIcons name="folder-sync-outline" size={44} color="#7a8296" />
+              <MaterialCommunityIcons name="folder-sync-outline" size={44} color={colors.textMuted} />
             </View>
             <Text style={styles.emptyHeading}>115 网盘直连</Text>
             <Text style={styles.emptySub}>
@@ -146,7 +147,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
               onPress={() => setShowLoginModal(true)}
               activeOpacity={0.8}
             >
-              <MaterialCommunityIcons name="qrcode-scan" size={18} color="#0b0d14" />
+              <MaterialCommunityIcons name="qrcode-scan" size={18} color="#FFFFFF" />
               <Text style={styles.bigLoginBtnText}>扫码或导入 Cookie</Text>
             </TouchableOpacity>
           </View>
@@ -161,7 +162,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                   onPress={navigateBack}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <MaterialCommunityIcons name="arrow-left" size={18} color="#a3a9b8" />
+                  <MaterialCommunityIcons name="arrow-left" size={18} color={colors.textSecondary} />
                 </TouchableOpacity>
               )}
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -346,7 +347,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   container: {
     flex: 1,
@@ -356,9 +357,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -366,9 +368,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    color: '#eef0f5',
-    fontSize: 18,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   headerRight: {
     flexDirection: 'row',
@@ -381,33 +384,33 @@ const styles = StyleSheet.create({
   userBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#11141c',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    backgroundColor: colors.surfaceSub,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     gap: 6,
   },
   userNameText: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     maxWidth: 90,
   },
   loginBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eef0f5',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 8,
     gap: 6,
   },
   loginBtnText: {
-    color: '#0b0d14',
-    fontSize: 12,
-    fontWeight: '500',
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   emptyContainer: {
     flex: 1,
@@ -419,22 +422,22 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
   },
   emptyHeading: {
-    color: '#eef0f5',
-    fontSize: 17,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '700',
     textAlign: 'center',
     marginBottom: 8,
   },
   emptySub: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 20,
@@ -443,16 +446,20 @@ const styles = StyleSheet.create({
   bigLoginBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eef0f5',
-    paddingHorizontal: 20,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 22,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     gap: 8,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   bigLoginBtnText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   body: {
     flex: 1,
@@ -463,8 +470,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
-    backgroundColor: '#0b0d14',
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surfaceSub,
   },
   backBtn: {
     marginRight: 8,
@@ -475,13 +482,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   crumbText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     marginRight: 4,
   },
   crumbTextActive: {
-    color: '#eef0f5',
-    fontWeight: '500',
+    color: colors.primary,
+    fontWeight: '600',
   },
   loadingBox: {
     flex: 1,
@@ -490,7 +497,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   loadingText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 12,
   },
@@ -507,16 +514,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   retryBtn: {
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
     marginTop: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   retryBtnText: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   scrollArea: {
     flex: 1,
@@ -530,13 +539,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#eef0f5',
-    fontSize: 15,
-    fontWeight: '500',
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
     marginBottom: 12,
   },
   sectionSubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '400',
   },
@@ -547,17 +556,21 @@ const styles = StyleSheet.create({
   },
   folderCard: {
     width: (SCREEN_WIDTH - 52) / 3,
-    backgroundColor: '#11141c',
-    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
     padding: 10,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   folderName: {
-    color: '#eef0f5',
-    fontSize: 11,
-    fontWeight: '400',
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '500',
     textAlign: 'center',
     marginTop: 6,
   },
@@ -569,17 +582,21 @@ const styles = StyleSheet.create({
   },
   mediaCard: {
     width: (SCREEN_WIDTH - 44) / 2,
-    backgroundColor: '#11141c',
-    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   posterContainer: {
     width: '100%',
     aspectRatio: 2 / 3,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     position: 'relative',
   },
   posterImage: {
@@ -597,23 +614,21 @@ const styles = StyleSheet.create({
     right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(11, 13, 20, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
-    paddingHorizontal: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     gap: 3,
   },
   ratingText: {
-    color: '#eef0f5',
+    color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '500',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   playOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    backgroundColor: 'rgba(0, 0, 0, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -621,9 +636,9 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   mediaTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   mediaSubRow: {
     flexDirection: 'row',
@@ -632,17 +647,17 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   yearText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     fontVariant: ['tabular-nums'],
   },
   genreText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     fontWeight: '400',
   },
   plotText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     lineHeight: 15,
     marginTop: 4,
@@ -653,7 +668,7 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
   },
   emptyFolderText: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 13,
     marginTop: 10,
   },

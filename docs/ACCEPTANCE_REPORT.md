@@ -1,80 +1,70 @@
-# 验收报告 — 多源聚合与高级播放能力开发任务
+# 验收报告 — 多源聚合与高级播放能力开发任务（第二次验收）
 
-> **验收日期**：2026-11-19　|　**验收人**：司南（资深产品经理 Agent）
+> **验收日期**：2026-11-19 17:27（第二次）　|　**验收人**：司南（资深产品经理 Agent）
 > **验收基线**：`docs/DEV_TASK_LIST.md` v0.1（T-01～T-18）、`docs/REQUIREMENTS_BRIEF.md` v0.1
-> **验收方式**：逐任务核对源码实现 + 运行质量门禁（非仅依据 README 声明）。
-> **一句话结论**：**基本完成，但不满足正式交付条件**——18 项任务中 15 项完成、3 项部分完成；质量门禁全绿，但存在 1 项安全缺口（凭证明文）与 2 项文档失实。
+> **上次验收**：2026-11-19 12:57（`docs/ACCEPTANCE_REPORT.md`，已被本报告取代）
+> **验收方式**：逐任务核对源码 + 运行质量门禁 + 复核上次 4 项问题 + 审查新增变更（非仅依据 README）。
+> **一句话结论**：**功能完成度未变，交付条件仍未满足**——18 项任务仍为 15 完成 / 3 部分完成；上次 4 项问题**一项未修**。新增稳定性与构建修复属实、门禁提升至 92/92 全绿，但引入 1 项新的文档失实（主题色）与一批未提交改动。
 
 ---
 
-## 一、验收总览
+## 一、与上次验收的变化（12:57 → 17:27）
 
-| 结论维度 | 结果 |
-|---|---|
-| 任务完成度 | **15/18 完成，3/18 部分完成，0 项未做** |
-| 质量门禁 | ✅ 全通过：89/89 测试（15 套件）、`typecheck`、`lint` 均绿 |
-| 阻塞交付的问题 | ⚠️ 1 项安全缺口（T-02 凭证未加密）+ 2 项文档失实（音轨宣传、能力边界） |
-| 是否可交付 | **有条件**：修复 T-02 存储层加密接线 + 修正文档后可交付；真机能力验证仍需补 |
-
----
-
-## 二、逐项验收明细
-
-| 编号 | 任务 | 判定 | 核查证据 |
+| 维度 | 上次 | 本次 | 变化 |
 |---|---|---|---|
-| T-01 | 统一 Provider 契约 | ✅ 完成 | `services/media-source/types.ts`：`IMediaSourceProvider`、`UnifiedMediaItem`、`VideoHdrType`、`AudioCodecType`，五源联合类型齐全 |
-| T-02 | 凭证安全加固 | ⚠️ **部分完成** | 有 `credential-security.ts`（mask/obfuscate/sanitize），但 **`storage-service.ts:187` 仍 `setString(KEYS.SERVERS, JSON.stringify(servers))` 明文存储**；`obfuscateCredential` 全库仅测试引用，存储层未调用；Base64 混淆本身也非真加密 |
-| T-03 | 设备能力探测 | ✅ 完成 | `playback-strategy.ts`：`DeviceCapabilities`（HDR10/HLG/DV/Atmos/硬解）、`getDeviceCapabilities()` 带缓存 |
-| T-04 | WebDAV 接入 | ✅ 完成 | `webdav-client.ts`(215行) 含 PROPFIND XML 解析；`webdav-provider.ts`；`LibrariesScreen` 已接入浏览与播放 |
-| T-05 | OpenList 接入 | ✅ 完成 | `openlist-client.ts`(197行) Token 认证/递归检索；`openlist-provider.ts`；UI 已接入 |
-| T-06 | 迁移 Jellyfin/Emby | ✅ 完成 | `jellyfin-provider.ts`、`emby-provider.ts`；66→89 项测试无回归 |
-| T-07 | 迁移 115 | ✅ 完成 | `pan115-provider.ts`(70行) |
-| T-08 | 播放器源无关化 | ✅ 完成 | `VideoPlayerScreen` 通过 `streamInfo.url/headers` 走 unified，`'streamInfo' in item` 分支处理新源，保留 Jellyfin 心跳兼容分支 |
-| T-09 | 硬件解码优先 | ✅ 完成 | `playback-strategy.ts` 硬解判定 + `failedCodecs` 失败历史降软解；`video-playback-service.ts` 解析流信息 |
-| T-10 | HDR 呈现策略 | ✅ 完成 | DV→HDR10→SDR 三级降级链，含降级原因与角标文案 |
-| T-11 | 杜比音效策略 | ✅ 完成 | Atmos 不支持时下混立体声；AC3/EAC3/DTS 在 Android 兼容处理 |
-| T-12 | 统一失败降级链 | ✅ 完成 | `resolveStrategy()` 输出 `isDegraded/degradedReason/uiBadgeText`，覆盖 HDR/音频/硬解三类降级 |
-| T-13 | 原生配置与 CNG | ⚠️ **部分完成** | `eas.json` 已补 iOS simulator/production profile；但 `app.json` 无 HDR/杜比原生声明；**未执行 EAS 构建验证**，真机能力未实测 |
-| T-14 | 指标埋点 | ✅ 完成 | `playback-metrics.ts`(193行)，`VideoPlayerScreen` 已接 startSession/recordFirstFrame/recordBuffer/recordError/endSession；`SettingsScreen` 有 QoS 诊断卡 |
-| T-15 | 测试补齐 | ✅ 完成 | 15 套件 / 89 项全通过（原 66 项零回归），新增 5 个测试文件覆盖新模块 |
-| T-16 | 字幕轨支持 | ✅ 完成 | `VideoPlayerScreen` 提取 `Subtitle` 流生成 `SubtitleTrackOption`，`selectedSubtitleIndex` + `SelectedTrackType.INDEX` 生效，控制条有字幕菜单 |
-| T-17 | NFO 健壮性 | ✅ 完成 | `nfo-parser.ts` 已加 CDATA 剥离与 XML 实体解码 |
-| T-18 | 文档同步与发布验收 | ⚠️ **部分完成** | README/ARCHITECTURE 已同步 89 测试与五源能力；但 **README:29 声称"切换音轨"无代码实现**（全库无 `audioTrack`/音轨选择），且未做 EAS 构建与真机验证 |
+| 任务完成度 | 15 完成 / 3 部分 | 15 完成 / 3 部分 | 无变化 |
+| 测试 | 89/89（15 套件） | **92/92（15 套件）** | +3 项，全绿 |
+| typecheck / lint | 通过 | 通过 | 保持 |
+| P-01 凭证明文 | 未修 | **仍未修** | ❌ |
+| P-02 README 音轨失实 | 未修 | **仍未修** | ❌ |
+| P-03 真机/EAS 验证 | 未修 | **仍未修** | ❌ |
+| P-04 硬编码盐 | 未修 | **仍未修** | ❌ |
+| 新增问题 | — | P-05 主题色文档失实、P-06 大量未提交改动 | ⚠️ 新增 |
+
+**期间新增提交（6 个，均非本次需求范围的功能修复）**：
+- `b2104b8` MMKV v4 兼容、启动存储水合、详情页返回键
+- `7453c2e` Android 明文流量、Emby 自动探测
+- `ea9e7a6` / `07d1b22` / `41ceff6` 构建与崩溃修复（track-player Kotlin 兼容、TurboModule 异常、ErrorBoundary）
+- `695efc0` EAS projectId 配置、`appVersionSource: remote`（`app.json:59` 已见 projectId）
 
 ---
 
-## 三、发现的问题（按严重度）
+## 二、上次 4 项问题复核（均未修复，附本次证据）
 
-| 编号 | 问题 | 严重度 | 证据 | 建议 |
+| 编号 | 问题 | 本次证据 | 状态 |
+|---|---|---|---|
+| P-01 | 凭证明文存储（高） | `storage-service.ts:215` 仍 `setString(KEYS.SERVERS, JSON.stringify(servers))`；`obfuscateCredential` 仍仅测试引用 | ❌ 未修 |
+| P-02 | README"切换音轨"失实 | `README.md:29` 原文未变；全库仍无音轨选择实现 | ❌ 未修 |
+| P-03 | 真机/EAS 验证缺失 | 无构建产物记录；HDR/杜比仍为逻辑降级，无真机报告 | ❌ 未修 |
+| P-04 | 硬编码混淆盐 | `credential-security.ts:73,86` 仍 `salt = 'qy_vault_key'` | ❌ 未修 |
+
+---
+
+## 三、本次新发现的问题
+
+| 编号 | 问题 | 严重度 | 证据 | 说明 |
 |---|---|---|---|---|
-| P-01 | 凭证仍明文存储：服务器 Token/115 Cookie 经 `JSON.stringify` 直写 MMKV，混淆工具未接线 | **高（安全）** | `storage-service.ts:187`；`obfuscateCredential` 仅测试引用 | T-02 收尾：在 `saveServers`/115 Cookie 写入路径接入加密；注意 Base64 混淆非真加密，宜评估密钥链方案 |
-| P-02 | README 声称"随时切换音轨"，实际无音轨选择实现 | 中（文档失实） | `README.md:29`；全库 `audioTrack` 0 命中 | 二选一：删去"音轨"表述，或补音轨切换功能 |
-| P-03 | HDR/杜比能力仅为逻辑降级，未在真机验证；EAS 构建未执行 | 中（验证缺口） | `app.json` 无 HDR 原生声明；无构建记录 | 按 Q2 验收口径做真机验证 + EAS preview 构建 |
-| P-04 | 凭证混淆使用硬编码盐 `qy_vault_key` | 低（安全设计） | `credential-security.ts:73` | 接密钥链或设备唯一标识派生盐 |
+| P-05 | 主题色文档失实 | 中 | `README.md:9,53` 称"无模态暗墨设计 / 黑曜石 `#0b0d14`"，但 `app.json` 当前 `userInterfaceStyle: light`（未提交改动），`src/theme/colors.ts` 为浅色系（背景 `#F8FAFC`，未提交） | README 与实际 UI 方向相反；且主题改动尚未提交，处于 WIP 状态 |
+| P-06 | 大量未提交改动 | 中 | `git status`：11 个文件 M + `src/theme/` 未跟踪，共 +520/-431 行 | 主题重构横跨 App/navigation/7 个 screen；未提交即验收，交付物不稳定，且 README 未同步 |
+
+> 说明：P-06 的未提交改动已通过 typecheck/lint/92 项测试，代码层面未见破损，但**版本状态不满足交付条件**。
 
 ---
 
-## 四、需求范围验收（对照 REQUIREMENTS_BRIEF）
+## 四、任务验收明细（结论不变）
 
-| 需求 | 验收结果 |
-|---|---|
-| 五类源挂载（Emby/Jellyfin/115/WebDAV/OpenList） | ✅ 五类均有 provider 与 UI 入口 |
-| 读取 NFO / 渲染海报列表 | ✅ 保留并增强 |
-| 硬件解码 | ✅ 策略化实现（真机待验） |
-| 杜比 / HDR 高级特效 | ✅ 探测 + 降级链实现（真机待验） |
-| 成功指标可采集 | ✅ 起播时长、硬解命中率、失败率均有埋点 |
+18 项任务判定与上次一致：T-01、T-03～T-12、T-14～T-17 共 15 项完成；T-02（凭证）、T-13（原生配置与构建验证）、T-18（文档同步与发布验收）3 项部分完成；0 项未做。期间新增提交改善了稳定性与构建配置，但未改变这 3 项的完成状态——其中 T-13 的 EAS projectId 已补（`695efc0`），但构建与真机验证仍缺。
 
 ---
 
-## 五、验收结论与下一步
+## 五、验收结论
 
-**判定：基本完成，暂不建议标记「已完成」。**
+**判定：仍不建议标记「已完成」。**
 
-- 已完成：功能层面 15 项达标，新源、统一抽象、策略化播放、指标埋点均已落地，质量门禁全绿，工程实现质量良好。
-- 未完成：T-02 安全加固停在工具层未接线（P-01，高风险）；T-13/T-18 的真机与构建验证缺失；README 一处宣传失实（P-02）。
+- 功能实现完整度保持良好：五源接入、统一抽象、策略化播放、指标埋点、字幕等均已落地；期间还修复了 MMKV v4 兼容、Android 明文流量、track-player 崩溃、EAS projectId 等稳定性与构建问题，质量门禁由 89 提升至 92 项全绿。
+- 但**上次指出的 4 项问题无一修复**，其中 P-01 凭证明文存储为高风险安全缺口；同时新增 P-05（主题文档失实）与 P-06（大量未提交改动）。
+- 交付条件：① 修复 P-01 加密接线（含替换硬编码盐）→ ② 修正 P-02、P-05 文档 → ③ 提交 P-06 未提交改动 → ④ 完成 P-03 真机与 EAS 构建验证 → 复验通过。
 
-建议收尾顺序：① 修复 P-01（凭证加密接线）→ ② 修正 P-02 文档 → ③ 按 Q2 口径做真机 + EAS 验证（P-03）→ ④ 复验通过后标记完成。
+本报告为第二次验收结论；若后续修复上述问题，需再次验收并更新本报告。
 
----
-
-> 本报告为产品验收参考，具体实施请结合公司安全合规与法务要求确认。所有判定基于 2026-11-19 12:57 的工作区状态。
+> 本报告为产品验收参考，具体实施请结合公司安全合规与法务要求确认。所有判定基于 2026-11-19 17:27 的工作区状态。

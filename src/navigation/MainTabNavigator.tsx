@@ -10,6 +10,7 @@ import { MiniPlayer } from '../components/player/MiniPlayer';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
+import { colors } from '../theme';
 
 const Tab = createBottomTabNavigator();
 
@@ -36,8 +37,8 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         screenOptions={{
           headerShown: false,
           tabBarStyle: styles.tabBar,
-          tabBarActiveTintColor: '#eef0f5',
-          tabBarInactiveTintColor: '#7a8296',
+          tabBarActiveTintColor: colors.tabBarActive,
+          tabBarInactiveTintColor: colors.tabBarInactive,
           tabBarLabelStyle: styles.tabBarLabel,
         }}
       >
@@ -144,12 +145,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     position: 'relative',
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   tabBar: {
-    backgroundColor: '#07080d',
+    backgroundColor: colors.tabBarBg,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(238, 240, 245, 0.08)',
+    borderTopColor: colors.tabBarBorder,
     height: Platform.OS === 'ios' ? 84 : 64,
     paddingBottom: Platform.OS === 'ios' ? 24 : 10,
     paddingTop: 8,

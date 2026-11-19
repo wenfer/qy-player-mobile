@@ -21,6 +21,7 @@ import { LanDiscoveryModal } from '../../components/auth/LanDiscoveryModal';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { DiscoveredServer } from '../../services/discovery/lan-discovery';
 import { isValidServerUrl } from '../../services/api/url-helper';
+import { colors } from '../../theme';
 
 export const LoginScreen: React.FC = () => {
   const { login, isLoggingIn, servers, switchServer } = useAuthStore();
@@ -86,7 +87,7 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -99,7 +100,7 @@ export const LoginScreen: React.FC = () => {
           {/* Header Branding */}
           <View style={styles.brandingBox}>
             <View style={styles.logoBadge}>
-              <MaterialCommunityIcons name="play" size={28} color="#eef0f5" />
+              <MaterialCommunityIcons name="play" size={28} color={colors.primary} />
             </View>
             <Text style={styles.brandTitle}>QY Player</Text>
             <Text style={styles.brandSubtitle}>Jellyfin · Emby</Text>
@@ -143,7 +144,7 @@ export const LoginScreen: React.FC = () => {
                     onPress={() => setShowQRScanner(true)}
                     activeOpacity={0.7}
                   >
-                    <MaterialCommunityIcons name="qrcode-scan" size={14} color="#FFFFFF" />
+                    <MaterialCommunityIcons name="qrcode-scan" size={14} color={colors.primary} />
                     <Text style={[styles.toolBtnText, styles.toolBtnTextHighlight]}>扫码</Text>
                   </TouchableOpacity>
                 </View>
@@ -153,13 +154,13 @@ export const LoginScreen: React.FC = () => {
                 <MaterialCommunityIcons
                   name="web"
                   size={20}
-                  color="#6B7280"
+                  color={colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.input}
                   placeholder="例如: http://192.168.1.100:8096"
-                  placeholderTextColor="#6B7280"
+                  placeholderTextColor={colors.textMuted}
                   value={url}
                   onChangeText={setUrl}
                   autoCapitalize="none"
@@ -171,7 +172,7 @@ export const LoginScreen: React.FC = () => {
                     onPress={() => setUrl('')}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <MaterialCommunityIcons name="close-circle" size={18} color="#6B7280" />
+                    <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -216,13 +217,13 @@ export const LoginScreen: React.FC = () => {
                 <MaterialCommunityIcons
                   name="account-outline"
                   size={20}
-                  color="#6B7280"
+                  color={colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.input}
                   placeholder="输入媒体库账户名"
-                  placeholderTextColor="#6B7280"
+                  placeholderTextColor={colors.textMuted}
                   value={username}
                   onChangeText={setUsername}
                   autoCapitalize="none"
@@ -238,13 +239,13 @@ export const LoginScreen: React.FC = () => {
                 <MaterialCommunityIcons
                   name="lock-outline"
                   size={20}
-                  color="#6B7280"
+                  color={colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.input}
                   placeholder="输入密码 (若无则留空)"
-                  placeholderTextColor="#6B7280"
+                  placeholderTextColor={colors.textMuted}
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!showPassword}
@@ -258,7 +259,7 @@ export const LoginScreen: React.FC = () => {
                   <MaterialCommunityIcons
                     name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                     size={20}
-                    color="#9CA3AF"
+                    color={colors.textMuted}
                   />
                 </TouchableOpacity>
               </View>
@@ -273,7 +274,7 @@ export const LoginScreen: React.FC = () => {
               <MaterialCommunityIcons
                 name={rememberMe ? 'checkbox-marked' : 'checkbox-blank-outline'}
                 size={20}
-                color={rememberMe ? '#3B82F6' : '#6B7280'}
+                color={rememberMe ? colors.primary : colors.textMuted}
               />
               <Text style={styles.rememberText}>下次启动免密登录 (自动重连与 Token 持久化)</Text>
             </TouchableOpacity>
@@ -287,7 +288,7 @@ export const LoginScreen: React.FC = () => {
             >
               {isLoggingIn ? (
                 <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color="#0b0d14" />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text style={styles.submitButtonText}>正在连接服务器...</Text>
                 </View>
               ) : (
@@ -363,7 +364,7 @@ export const LoginScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   keyboardView: {
     flex: 1,
@@ -382,35 +383,40 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 14,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: '#DBEAFE',
   },
   brandTitle: {
-    color: '#eef0f5',
-    fontSize: 22,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    color: colors.textPrimary,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   brandSubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
     marginTop: 4,
+    fontWeight: '500',
   },
   savedServersBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
-    borderRadius: 8,
-    paddingVertical: 10,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 12,
     paddingHorizontal: 14,
     marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   savedServersLeft: {
     flexDirection: 'row',
@@ -418,31 +424,36 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   savedServersText: {
-    color: '#a3a9b8',
-    fontSize: 12,
+    color: colors.textPrimary,
+    fontSize: 13,
     marginLeft: 8,
     fontWeight: '500',
   },
   card: {
-    backgroundColor: '#11141c',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
-    padding: 16,
+    borderColor: colors.border,
+    padding: 18,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   inputLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   inputLabel: {
-    color: '#a3a9b8',
-    fontSize: 12,
-    fontWeight: '500',
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   scanToolsRow: {
     flexDirection: 'row',
@@ -451,33 +462,34 @@ const styles = StyleSheet.create({
   toolBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1e28',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    backgroundColor: colors.surfaceSub,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
     borderRadius: 6,
     marginLeft: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   toolBtnHighlight: {
-    backgroundColor: '#1a1e28',
-    borderColor: 'rgba(238, 240, 245, 0.16)',
+    backgroundColor: colors.primaryLight,
+    borderColor: '#BFDBFE',
   },
   toolBtnText: {
-    color: '#a3a9b8',
+    color: colors.textSecondary,
     fontSize: 11,
     fontWeight: '500',
     marginLeft: 4,
   },
   toolBtnTextHighlight: {
-    color: '#eef0f5',
+    color: colors.primary,
+    fontWeight: '600',
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 12,
     height: 44,
@@ -487,67 +499,76 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
     height: '100%',
   },
   inputTip: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 11,
     marginTop: 4,
   },
   typeSelector: {
     flexDirection: 'row',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     borderRadius: 8,
     padding: 3,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
-    marginTop: 6,
+    borderColor: colors.border,
+    marginTop: 4,
   },
   typeOption: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 8,
     alignItems: 'center',
     borderRadius: 6,
   },
   typeOptionActive: {
-    backgroundColor: '#232325',
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   typeOptionText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
   },
   typeOptionTextActive: {
-    color: '#eef0f5',
-    fontWeight: '500',
+    color: colors.primary,
+    fontWeight: '700',
   },
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 10,
+    marginVertical: 12,
   },
   rememberText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginLeft: 8,
   },
   submitButton: {
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     borderRadius: 8,
-    height: 44,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
   },
   submitButtonDisabled: {
     opacity: 0.5,
   },
   submitButtonText: {
-    color: '#0b0d14',
-    fontSize: 14,
-    fontWeight: '500',
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
   },
   loadingRow: {
     flexDirection: 'row',
@@ -557,22 +578,28 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   quickSectionTitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     marginBottom: 8,
     paddingLeft: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   quickServerItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   quickServerLeft: {
     flexDirection: 'row',
@@ -582,12 +609,12 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   quickServerName: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   quickServerSub: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },

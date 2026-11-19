@@ -9,6 +9,7 @@ import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
+import { colors } from '../../theme';
 
 
 export const MiniPlayer: React.FC = () => {
@@ -88,7 +89,7 @@ export const MiniPlayer: React.FC = () => {
               <MaterialCommunityIcons
                 name={isPlaying ? 'pause' : 'play'}
                 size={28}
-                color="#F3F4F6"
+                color={colors.primary}
               />
             </TouchableOpacity>
 
@@ -104,7 +105,7 @@ export const MiniPlayer: React.FC = () => {
               <MaterialCommunityIcons
                 name="skip-next"
                 size={28}
-                color="#9CA3AF"
+                color={colors.textSecondary}
               />
             </TouchableOpacity>
           </View>
@@ -123,25 +124,25 @@ const styles = StyleSheet.create({
     zIndex: 90,
   },
   container: {
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
     elevation: 4,
   },
   progressBarBackground: {
     width: '100%',
     height: 2,
-    backgroundColor: 'rgba(238, 240, 245, 0.08)',
+    backgroundColor: colors.border,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.primary,
   },
   contentRow: {
     flexDirection: 'row',
@@ -154,9 +155,9 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 6,
     overflow: 'hidden',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     marginRight: 12,
   },
   albumCover: {
@@ -167,19 +168,19 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
   },
   infoCol: {
     flex: 1,
     justifyContent: 'center',
   },
   songTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   artistName: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },

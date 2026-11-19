@@ -18,6 +18,7 @@ import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
 import { useMusicStore } from '../../stores/music-player-store';
 import { useToast } from '../../components/common/Toast';
+import { colors } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -178,7 +179,7 @@ export const MusicScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
 
       {/* Header & Title */}
       <View style={styles.header}>
@@ -190,18 +191,18 @@ export const MusicScreen: React.FC = () => {
 
       {/* Search Input */}
       <View style={styles.searchBar}>
-        <MaterialCommunityIcons name="magnify" size={20} color="#9CA3AF" />
+        <MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} />
         <TextInput
           style={styles.searchInput}
           placeholder="搜索歌曲、歌手或专辑..."
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
           clearButtonMode="while-editing"
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <MaterialCommunityIcons name="close-circle" size={18} color="#9CA3AF" />
+            <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -267,7 +268,7 @@ export const MusicScreen: React.FC = () => {
                   onPress={() => playAll(filteredSongs, 0, false)}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="play" size={16} color="#0b0d14" />
+                  <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
                   <Text style={styles.playAllBtnText}>
                     播放全部 ({filteredSongs.length})
                   </Text>
@@ -278,7 +279,7 @@ export const MusicScreen: React.FC = () => {
                   onPress={() => playAll(filteredSongs, 0, true)}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="shuffle" size={16} color="#a3a9b8" />
+                  <MaterialCommunityIcons name="shuffle" size={16} color={colors.textSecondary} />
                   <Text style={styles.shuffleBtnText}>随机播放</Text>
                 </TouchableOpacity>
               </View>
@@ -476,40 +477,44 @@ const ALBUM_CARD_WIDTH = (SCREEN_WIDTH - 44) / 2;
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b0d14',
+    backgroundColor: colors.background,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingHorizontal: 20,
+    paddingTop: 14,
     paddingBottom: 8,
   },
   headerTitle: {
-    color: '#eef0f5',
-    fontSize: 20,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
+    fontWeight: '500',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     marginHorizontal: 16,
     marginVertical: 10,
     paddingHorizontal: 12,
-    height: 40,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.02,
+    shadowRadius: 2,
   },
   searchInput: {
     flex: 1,
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
   },
   categoryTabs: {
@@ -519,25 +524,25 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: '#11141c',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   categoryTabActive: {
-    backgroundColor: '#1a1e28',
-    borderColor: 'rgba(238, 240, 245, 0.16)',
+    backgroundColor: colors.primaryLight,
+    borderColor: '#BFDBFE',
   },
   categoryText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
   },
   categoryTextActive: {
-    color: '#eef0f5',
-    fontWeight: '500',
+    color: colors.primary,
+    fontWeight: '600',
   },
   listContent: {
     paddingHorizontal: 16,
@@ -549,36 +554,40 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.08)',
+    borderBottomColor: colors.border,
     marginBottom: 6,
   },
   playAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#eef0f5',
+    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 6,
+    borderRadius: 8,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
   },
   playAllBtnText: {
-    color: '#0b0d14',
+    color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   shuffleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surface,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
   },
   shuffleBtnText: {
-    color: '#a3a9b8',
+    color: colors.textPrimary,
     fontSize: 12,
     fontWeight: '500',
   },
@@ -587,11 +596,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+    borderBottomColor: colors.border,
   },
   songRowActive: {
-    backgroundColor: 'rgba(238, 240, 245, 0.05)',
-    borderRadius: 6,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 8,
     paddingHorizontal: 6,
   },
   indexCol: {
@@ -600,18 +609,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   indexText: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   songArtworkWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 6,
+    width: 42,
+    height: 42,
+    borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     marginRight: 12,
   },
   songArtwork: {
@@ -622,27 +631,27 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
   },
   songMetaCol: {
     flex: 1,
   },
   songName: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '400',
-  },
-  songNameActive: {
-    color: '#3B82F6',
     fontWeight: '500',
   },
+  songNameActive: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
   songSubMeta: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   durationText: {
-    color: '#7a8296',
+    color: colors.textMuted,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
     marginLeft: 8,
@@ -657,13 +666,17 @@ const styles = StyleSheet.create({
   albumCoverBox: {
     width: ALBUM_CARD_WIDTH,
     height: ALBUM_CARD_WIDTH,
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#11141c',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.08)',
+    borderColor: colors.border,
     position: 'relative',
     marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   albumCoverImg: {
     width: '100%',
@@ -673,28 +686,26 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
   },
   albumPlayBadge: {
     position: 'absolute',
-    bottom: 6,
-    right: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(11, 13, 20, 0.75)',
-    borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.15)',
+    bottom: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   albumCardTitle: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   albumCardArtist: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },
@@ -703,17 +714,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(238, 240, 245, 0.04)',
+    borderBottomColor: colors.border,
   },
   artistAvatarBox: {
     width: 44,
     height: 44,
     borderRadius: 22,
     overflow: 'hidden',
-    backgroundColor: '#1a1e28',
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   artistAvatar: {
     width: '100%',
@@ -723,12 +736,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   artistNameText: {
-    color: '#eef0f5',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   artistSubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
@@ -739,7 +752,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 13,
   },
   emptyBox: {
@@ -749,12 +762,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyTitle: {
-    color: '#eef0f5',
-    fontSize: 15,
-    fontWeight: '500',
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
   },
   emptySubtitle: {
-    color: '#7a8296',
+    color: colors.textSecondary,
     fontSize: 12,
   },
 });

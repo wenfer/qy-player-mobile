@@ -60,7 +60,7 @@ export default function App() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <ToastProvider>
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <RootNavigator />
         </ToastProvider>
       </ErrorBoundary>
@@ -71,34 +71,32 @@ export default function App() {
 const styles = StyleSheet.create({
   errorContainer: {
     flex: 1,
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#F8FAFC',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   errorTitle: {
-    color: '#F0F3F8',
+    color: '#0F172A',
     fontSize: 18,
     fontWeight: '600',
     marginBottom: 8,
   },
   errorMessage: {
-    color: '#8A99AD',
+    color: '#475569',
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
   },
   retryButton: {
-    backgroundColor: '#1E2638',
+    backgroundColor: '#2563EB',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2E384D',
   },
   retryText: {
-    color: '#F0F3F8',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '500',
   },
