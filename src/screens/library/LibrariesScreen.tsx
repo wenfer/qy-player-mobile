@@ -7,6 +7,7 @@ import {
   FlatList,
   ActivityIndicator,
   StatusBar,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -41,17 +42,36 @@ interface LibrariesScreenProps {
     streamUrl?: string,
     headers?: Record<string, string>
   ) => void;
+  initialMode?: 'server' | 'custom';
 }
 
 export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   onSelectMedia,
   onPlayUnifiedMedia,
+  initialMode = 'server',
 }) => {
   const { showError, showInfo } = useToast();
   const client = clientManager.getActiveClient();
 
+  const { width: windowWidth } = useWindowDimensions();
+  const numColumns = windowWidth >= 768 ? 4 : windowWidth >= 480 ? 3 : 2;
+  const gridPadding = 18;
+  const gridGap = 12;
+  const cardWidth = Math.floor(
+    (windowWidth - gridPadding * 2 - gridGap * (numColumns - 1)) / numColumns
+  );
+
   // Root Mode: Server (Jellyfin/Emby) vs Custom Mounts (WebDAV/AList)
-  const [tabMode, setTabMode] = useState<'server' | 'custom'>('server');
+  const [userTabMode, setUserTabMode] = useState<'server' | 'custom' | null>(null);
+  const [prevInitialMode, setPrevInitialMode] = useState(initialMode);
+
+  if (prevInitialMode !== initialMode) {
+    setPrevInitialMode(initialMode);
+    setUserTabMode(initialMode);
+  }
+
+  const tabMode = userTabMode ?? initialMode;
+  const setTabMode = setUserTabMode;
 
   // Server state
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
@@ -290,17 +310,18 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               </View>
             ) : (
               <FlatList
+                key={`poster_grid_${numColumns}`}
                 data={items}
                 keyExtractor={(item) => item.Id}
-                numColumns={2}
-                contentContainerStyle={styles.gridContent}
-                columnWrapperStyle={styles.columnWrapper}
+                numColumns={numColumns}
+                contentContainerStyle={[styles.gridContent, { paddingHorizontal: gridPadding }]}
+                columnWrapperStyle={{ gap: gridGap, marginBottom: 16 }}
                 renderItem={({ item }) => (
                   <MediaCard
                     item={item}
                     variant="poster"
                     onPress={onSelectMedia}
-                    style={styles.gridCard}
+                    style={{ width: cardWidth, marginRight: 0 }}
                   />
                 )}
               />

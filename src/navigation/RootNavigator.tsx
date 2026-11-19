@@ -13,6 +13,7 @@ import { UnifiedMediaItem } from '../services/media-source/types';
 import { networkService } from '../services/network/network-service';
 import { CellularWarningModal } from '../components/common/CellularWarningModal';
 import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
+import { navigationRef } from './navigation-service';
 import { colors } from '../theme';
 
 const Stack = createNativeStackNavigator();
@@ -173,7 +174,7 @@ export const RootNavigator: React.FC = () => {
           onPlay={handlePlayMedia}
         />
       ) : (
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef}>
           <Stack.Navigator
             screenOptions={{
               headerShown: false,

@@ -50,6 +50,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   const videoRef = useRef<VideoRef | null>(null);
   const playbackServiceRef = useRef<VideoPlaybackService | null>(null);
+  const currentTimeRef = useRef(0);
 
   // Playback state
   const [streamMode, setStreamMode] = useState<PlaybackStreamMode>('direct');
@@ -151,30 +152,46 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, [item]);
 
   const handleExit = useCallback(() => {
-    playbackMetrics.endSession(playSessionId, currentTime, false);
+    playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.destroy();
     }
     VideoPlaybackService.lockPortrait();
     onClose();
-  }, [onClose, playSessionId, currentTime]);
+  }, [onClose, playSessionId]);
 
-  // 2. Initialize Playback Service & KeepAwake & Orientation
+  const handleExitRef = useRef(handleExit);
+  useEffect(() => {
+    handleExitRef.current = handleExit;
+  }, [handleExit]);
+
+  // Dedicated Orientation Lock Effect (runs strictly on mount & unmount)
+  // Prevents repeated landscape/portrait flapping during playback
+  useEffect(() => {
+    VideoPlaybackService.lockLandscape();
+    return () => {
+      VideoPlaybackService.lockPortrait();
+    };
+  }, []);
+
+  // Hardware back button handler on Android
+  useEffect(() => {
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleExitRef.current();
+      return true;
+    });
+    return () => {
+      backSubscription.remove();
+    };
+  }, []);
+
+  // 2. Initialize Playback Service & KeepAwake
   useEffect(() => {
     // Start QoS session
     playbackMetrics.startSession(playSessionId, itemId, streamMode === 'direct');
 
-    // Lock landscape for full-screen playback (AC-VIDEO-05)
-    VideoPlaybackService.lockLandscape();
-
     // Query initial brightness
     VideoPlaybackService.getBrightness().then(setBrightness);
-
-    // Hardware back button handler on Android
-    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleExit();
-      return true;
-    });
 
     if (client && !customStreamUrl && 'MediaSources' in item) {
       // Pick media source ID (or fallback to item.Id)
@@ -194,20 +211,16 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       service.initialize();
 
       return () => {
-        backSubscription.remove();
         service.destroy();
-        playbackMetrics.endSession(playSessionId, 0, false);
-        VideoPlaybackService.lockPortrait();
+        playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
       };
     }
 
     return () => {
-      backSubscription.remove();
-      playbackMetrics.endSession(playSessionId, 0, false);
-      VideoPlaybackService.lockPortrait();
+      playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, item, handleExit, playSessionId, customStreamUrl]);
+  }, [client, itemId, streamMode, playSessionId, customStreamUrl]);
 
   const resolvedCustomUrl = customStreamUrl || ('streamInfo' in item ? item.streamInfo?.url : undefined);
   const resolvedCustomHeaders = customHeaders || ('streamInfo' in item ? item.streamInfo?.headers : undefined);
@@ -238,6 +251,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   };
 
   const handleProgress = (data: OnProgressData) => {
+    currentTimeRef.current = data.currentTime;
     setCurrentTime(data.currentTime);
     const totalDuration = data.seekableDuration || duration;
     if (playbackServiceRef.current) {
@@ -271,7 +285,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   // Natural End of Playback (AC-VIDEO-04)
   const handleEnd = () => {
-    playbackMetrics.endSession(playSessionId, currentTime, true);
+    playbackMetrics.endSession(playSessionId, currentTimeRef.current, true);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.handlePlaybackFinished();
     }

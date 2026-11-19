@@ -18,6 +18,7 @@ export interface MediaCardProps {
   variant?: 'poster' | 'backdrop';
   onPress: (item: JellyfinItem) => void;
   style?: ViewStyle;
+  aspectRatio?: number;
 }
 
 export const MediaCard: React.FC<MediaCardProps> = ({
@@ -25,17 +26,18 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   variant = 'poster',
   onPress,
   style,
+  aspectRatio: customAspectRatio,
 }) => {
   const client = clientManager.getActiveClient();
 
   const isBackdrop = variant === 'backdrop';
-  const width = isBackdrop ? 220 : 130;
-  const height = isBackdrop ? 124 : 195;
+  const defaultWidth = isBackdrop ? 220 : 130;
+  const cardAspectRatio = customAspectRatio || (isBackdrop ? 16 / 9 : 2 / 3);
 
-  // Determine image URL
+  // Determine image URL with crisp retina resolution
   const imageType = isBackdrop && item.BackdropImageTags?.length ? 'Backdrop' : 'Primary';
   const imageUrl = client
-    ? client.getImageUrl(item.Id, imageType, height * 2)
+    ? client.getImageUrl(item.Id, imageType, isBackdrop ? 280 : 420)
     : undefined;
 
   // Calculate playback percentage for progress bar
@@ -61,11 +63,15 @@ export const MediaCard: React.FC<MediaCardProps> = ({
 
   return (
     <TouchableOpacity
-      style={[styles.card, { width }, style]}
+      style={[
+        styles.card,
+        { width: defaultWidth },
+        style,
+      ]}
       activeOpacity={0.75}
       onPress={() => onPress(item)}
     >
-      <View style={[styles.imageContainer, { width, height }]}>
+      <View style={[styles.imageContainer, { aspectRatio: cardAspectRatio }]}>
         {imageUrl ? (
           <Image
             source={{ uri: imageUrl }}
@@ -130,6 +136,7 @@ const styles = StyleSheet.create({
     marginRight: 14,
   },
   imageContainer: {
+    width: '100%',
     borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,

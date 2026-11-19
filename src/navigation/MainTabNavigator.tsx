@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -9,6 +10,8 @@ import { MusicScreen } from '../screens/music/MusicScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { MiniPlayer } from '../components/player/MiniPlayer';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
+import { SidebarDrawer } from '../components/navigation/SidebarDrawer';
+import { ServerSwitcherModal } from '../components/auth/ServerSwitcherModal';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
 import { colors } from '../theme';
@@ -32,6 +35,9 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   onPlay115Video,
   onPlayUnifiedMedia,
 }) => {
+  const [showSourceSwitcher, setShowSourceSwitcher] = useState(false);
+  const [librariesMode, setLibrariesMode] = useState<'server' | 'custom'>('server');
+
   return (
     <View style={styles.container}>
       <Tab.Navigator
@@ -88,6 +94,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           <LibrariesScreen
             onSelectMedia={onSelectMedia}
             onPlayUnifiedMedia={onPlayUnifiedMedia}
+            initialMode={librariesMode}
           />
         )}
       </Tab.Screen>
@@ -145,6 +152,22 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
 
     {/* Fullscreen Vinyl & Lyrics Music Player Modal (AC-AUDIO-02, AC-AUDIO-03) */}
     <MusicPlayerScreen />
+
+    {/* Global Left Sidebar Navigation Drawer (Apple HIG Sheet Drawer) */}
+    <SidebarDrawer
+      onOpenSourceSwitcher={() => setShowSourceSwitcher(true)}
+      onOpenLibrariesMode={(mode) => setLibrariesMode(mode)}
+    />
+
+    {/* Global Media Source Switcher Modal */}
+    <ServerSwitcherModal
+      visible={showSourceSwitcher}
+      onClose={() => setShowSourceSwitcher(false)}
+      onAddNewServer={() => {
+        setShowSourceSwitcher(false);
+        onAddNewServer?.();
+      }}
+    />
   </View>
   );
 };

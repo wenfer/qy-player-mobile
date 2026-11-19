@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
+import { useDrawerStore } from '../../stores/drawer-store';
 import { clientManager } from '../../services/api/client-manager';
 import {
   JellyfinLibrary,
@@ -35,6 +36,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const { activeServer, logout, reconnect, reconnectStatus, isReconnecting } =
     useAuthStore();
+  const { openDrawer } = useDrawerStore();
   const { showSuccess, showError, showInfo } = useToast();
 
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
@@ -150,35 +152,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {/* Top Header Bar (Apple Large Title Style) */}
+        {/* Top Header Bar (Drawer Menu + Title + Floating Source Switcher) */}
         <View style={styles.topBar}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerEyebrow}>STREAMING · 个人媒体中心</Text>
-            <Text style={styles.appTitle}>QY Player</Text>
-          </View>
-
-          <View style={styles.topBarRight}>
+          <View style={styles.topBarLeft}>
             <TouchableOpacity
-              style={styles.serverPill}
-              onPress={() => setShowServerSwitcher(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.serverStatusDot} />
-              <Text style={styles.serverPillText} numberOfLines={1}>
-                {activeServer?.name || '选择服务器'}
-              </Text>
-              <MaterialCommunityIcons name="chevron-down" size={16} color={colors.textSecondary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.logoutIconButton}
-              onPress={logout}
+              style={styles.menuButton}
+              onPress={openDrawer}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              activeOpacity={0.75}
+              activeOpacity={0.7}
             >
-              <MaterialCommunityIcons name="power" size={18} color={colors.textSecondary} />
+              <MaterialCommunityIcons name="menu" size={22} color={colors.textPrimary} />
             </TouchableOpacity>
+
+            <View style={styles.titleColumn}>
+              <Text style={styles.appTitle} numberOfLines={1}>
+                QY Player
+              </Text>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
+                个人影音中心
+              </Text>
+            </View>
           </View>
+
+          {/* Floating Media Source Switcher Button */}
+          <TouchableOpacity
+            style={styles.floatingSourceButton}
+            onPress={() => setShowServerSwitcher(true)}
+            activeOpacity={0.75}
+          >
+            <View
+              style={[
+                styles.serverStatusDot,
+                {
+                  backgroundColor:
+                    reconnectStatus === 'connected' ? colors.success : colors.warning,
+                },
+              ]}
+            />
+            <Text style={styles.sourcePillText} numberOfLines={1}>
+              {activeServer?.name || '媒体源'}
+            </Text>
+            <MaterialCommunityIcons
+              name="chevron-down"
+              size={15}
+              color={colors.textSecondary}
+            />
+          </TouchableOpacity>
         </View>
 
         {/* Server Status Ribbon if offline or checking */}
@@ -334,34 +353,49 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
   },
-  headerLeft: {
+  topBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flex: 1,
+    marginRight: 12,
+    gap: 12,
   },
-  headerEyebrow: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    marginBottom: 4,
+  menuButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  titleColumn: {
+    flex: 1,
   },
   appTitle: {
     color: colors.textPrimary,
-    fontSize: 30,
+    fontSize: 22,
     fontWeight: '800',
-    letterSpacing: -0.6,
+    letterSpacing: -0.4,
   },
-  topBarRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  headerSubtitle: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1,
   },
-  serverPill: {
+  floatingSourceButton: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -369,12 +403,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderColor: 'rgba(0, 0, 0, 0.06)',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 3,
     maxWidth: 160,
   },
   serverStatusDot: {
@@ -384,22 +418,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     marginRight: 6,
   },
-  serverPillText: {
+  sourcePillText: {
     color: colors.textPrimary,
     fontSize: 12,
     fontWeight: '600',
     marginRight: 4,
     flexShrink: 1,
-  },
-  logoutIconButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
   },
   statusRibbon: {
     marginHorizontal: 20,
