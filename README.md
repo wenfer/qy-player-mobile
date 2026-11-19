@@ -120,6 +120,16 @@ npx eas-cli build --platform android --profile preview
 npx eas-cli build --platform android --profile production
 ```
 
+### 构建 iOS 模拟器测试包 (无需苹果开发者证书)
+```bash
+npx eas-cli build --platform ios --profile preview
+```
+
+### 构建 iOS 正式包 (TestFlight / App Store)
+```bash
+npx eas-cli build --platform ios --profile production
+```
+
 ### 本地编译开发版 (Development Build)
 ```bash
 # 生成本地原生工程并运行
