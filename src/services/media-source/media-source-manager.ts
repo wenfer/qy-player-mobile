@@ -4,6 +4,9 @@
  */
 
 import { IMediaSourceProvider, UnifiedDirectoryResult, UnifiedStreamInfo } from './types';
+import { CustomSourceStorageService } from '../storage/storage-service';
+import { WebDavSourceProvider } from './providers/webdav-provider';
+import { OpenListSourceProvider } from './providers/openlist-provider';
 
 class MediaSourceManager {
   private providers: Map<string, IMediaSourceProvider> = new Map();
@@ -14,6 +17,28 @@ class MediaSourceManager {
     this.providers.set(provider.id, provider);
     if (makeActive || !this.activeProviderId) {
       this.setActiveProvider(provider.id);
+    }
+  }
+
+  public initCustomSources(): void {
+    const saved = CustomSourceStorageService.getCustomSources();
+    for (const config of saved) {
+      if (!this.providers.has(config.id)) {
+        if (config.type === 'webdav') {
+          const provider = new WebDavSourceProvider(config.id, config.name, {
+            url: config.url,
+            username: config.username,
+            password: config.password,
+          });
+          this.registerProvider(provider, false);
+        } else if (config.type === 'openlist') {
+          const provider = new OpenListSourceProvider(config.id, config.name, {
+            url: config.url,
+            token: config.token,
+          });
+          this.registerProvider(provider, false);
+        }
+      }
     }
   }
 

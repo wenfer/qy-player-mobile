@@ -7,6 +7,7 @@ import { JellyfinClient } from '../services/api/jellyfin-client';
 import { EmbyClient } from '../services/api/emby-client';
 import { ApiError } from '../services/api/errors';
 import { normalizeServerUrl } from '../services/api/url-helper';
+import { mediaSourceManager } from '../services/media-source/media-source-manager';
 
 export interface LoginParams {
   url: string;
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
      */
     initAuth: async () => {
       try {
+        mediaSourceManager.initCustomSources();
         const servers = AuthStorageService.getServers();
         const activeServer = AuthStorageService.getActiveServer();
         const activeServerId = activeServer?.id ?? null;

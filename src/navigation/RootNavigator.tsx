@@ -91,6 +91,25 @@ export const RootNavigator: React.FC = () => {
     }
   };
 
+  const handlePlayUnifiedMedia = async (
+    item: UnifiedMediaItem,
+    customStreamUrl?: string,
+    customHeaders?: Record<string, string>
+  ) => {
+    const playData = {
+      item,
+      customStreamUrl,
+      customHeaders,
+    };
+    const shouldWarn = await networkService.shouldWarnForCellular();
+    if (shouldWarn) {
+      setPendingPlayMedia(playData);
+      setShowCellularWarning(true);
+    } else {
+      setPlayingMedia(playData);
+    }
+  };
+
   // Cold start splash screen (< 500ms transition)
   if (!isInitialized) {
     return (
@@ -167,6 +186,7 @@ export const RootNavigator: React.FC = () => {
                   <MainTabNavigator
                     onSelectMedia={handleSelectMedia}
                     onPlay115Video={handlePlay115Video}
+                    onPlayUnifiedMedia={handlePlayUnifiedMedia}
                   />
                 )}
               </Stack.Screen>

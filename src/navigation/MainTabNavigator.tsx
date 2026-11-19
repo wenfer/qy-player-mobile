@@ -9,6 +9,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { MiniPlayer } from '../components/player/MiniPlayer';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../services/media-source/types';
 
 const Tab = createBottomTabNavigator();
 
@@ -16,12 +17,18 @@ interface MainTabNavigatorProps {
   onSelectMedia: (item: JellyfinItem) => void;
   onAddNewServer?: () => void;
   onPlay115Video?: (payload: Pan115PlayPayload) => void;
+  onPlayUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    streamUrl?: string,
+    headers?: Record<string, string>
+  ) => void;
 }
 
 export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   onSelectMedia,
   onAddNewServer,
   onPlay115Video,
+  onPlayUnifiedMedia,
 }) => {
   return (
     <View style={styles.container}>
@@ -68,7 +75,12 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {() => <LibrariesScreen onSelectMedia={onSelectMedia} />}
+        {() => (
+          <LibrariesScreen
+            onSelectMedia={onSelectMedia}
+            onPlayUnifiedMedia={onPlayUnifiedMedia}
+          />
+        )}
       </Tab.Screen>
 
       <Tab.Screen
