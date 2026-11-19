@@ -1,5 +1,10 @@
 import axios, { create, AxiosInstance } from 'axios';
 import { pan115Storage } from '../storage/storage-service';
+import {
+  obfuscateCredential,
+  deobfuscateCredential,
+  secureClearCredentials,
+} from '../storage/credential-security';
 import { parseNfo, NfoMetadata } from '../../core/nfo/nfo-parser';
 
 export interface Pan115User {
@@ -73,7 +78,7 @@ export class Pan115Client {
   private currentUser: Pan115User | null = null;
 
   private constructor() {
-    this.cookies = pan115Storage.getString(STORAGE_KEYS.COOKIES) || '';
+    this.cookies = deobfuscateCredential(pan115Storage.getString(STORAGE_KEYS.COOKIES) || '');
     const cachedUser = pan115Storage.getString(STORAGE_KEYS.USER_INFO);
     if (cachedUser) {
       try {
@@ -111,7 +116,7 @@ export class Pan115Client {
 
   public setCookies(cookies: string): void {
     this.cookies = cookies.trim();
-    pan115Storage.setString(STORAGE_KEYS.COOKIES, this.cookies);
+    pan115Storage.setString(STORAGE_KEYS.COOKIES, obfuscateCredential(this.cookies));
   }
 
   public isLoggedIn(): boolean {
@@ -125,8 +130,7 @@ export class Pan115Client {
   public logout(): void {
     this.cookies = '';
     this.currentUser = null;
-    pan115Storage.delete(STORAGE_KEYS.COOKIES);
-    pan115Storage.delete(STORAGE_KEYS.USER_INFO);
+    secureClearCredentials(pan115Storage, [STORAGE_KEYS.COOKIES, STORAGE_KEYS.USER_INFO]);
   }
 
   /**

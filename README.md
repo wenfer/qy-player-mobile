@@ -3,10 +3,10 @@
 [![Expo SDK 57](https://img.shields.io/badge/Expo-SDK%2057-000020.svg?style=flat&logo=expo)](https://expo.dev)
 [![React Native 0.86](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg?style=flat&logo=react)](https://reactnative.dev)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=flat&logo=typescript)](https://www.typescriptlang.org)
-[![Tests](https://img.shields.io/badge/Tests-89%2F89%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
+[![Tests](https://img.shields.io/badge/Tests-95%2F95%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-一款基于 Expo SDK 57 与 React Native 架构打造的高性能多媒体跨平台移动端客户端，原生支持 **Jellyfin、Emby、115 网盘、WebDAV 及 OpenList** 五大主流媒体源。集成全手势影视播放器、硬件加速解码与 HDR/杜比安全降级链、外挂/内嵌字幕选择、QoS 起播指标采集、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、画中画（PiP）、移动蜂窝流量保护与无模态暗墨设计。
+一款基于 Expo SDK 57 与 React Native 架构打造的高性能多媒体跨平台移动端客户端，原生支持 **Jellyfin、Emby、115 网盘、WebDAV 及 OpenList** 五大主流媒体源。集成全手势影视播放器、硬件加速解码与 HDR/杜比安全降级链、外挂/内嵌字幕选择、QoS 起播指标采集、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、画中画（PiP）、移动蜂窝流量保护与 Apple HIG 浅色毛玻璃材质设计。
 
 ---
 
@@ -26,7 +26,7 @@
 - **HDR & 杜比视听呈现**：
   - 自动探测 HDR10、HLG 与 Dolby Vision 动态范围，播放器顶部实时展示策略角标；不支持设备平滑映射至 SDR；
   - 杜比全景声（Atmos）/ 多声道音频在兼容设备直通传输，不支持环境无感回退至双声道立体声混音。
-- **字幕轨切换控制**：支持内嵌与外挂字幕轨识别，播放器顶部提供字幕选择菜单，支持随时切换音轨/字幕轨或一键关闭字幕。
+- **字幕轨点选与切换控制**：支持内嵌与外挂字幕轨识别，播放器顶部提供字幕选择菜单，支持随时点选字幕轨或一键关闭字幕（音轨由播放引擎根据设备硬件能力自动协商直通或立体声混音）。
 - **专业级交互手势层**：
   - 左屏纵向滑动：无级调节系统级屏幕亮度；
   - 右屏纵向滑动：无级调节媒体播放音量；
@@ -46,11 +46,11 @@
 
 ### 4. QoS 体验指标与安全审计
 - **全链路播放指标监控**：采集首帧渲染耗时（TTFF）、P95 延迟、缓冲频次与缓冲时长占比、硬件解码命中率及播放失败率。
-- **凭证安全加固**：敏感 Token / 密码 / 签名 Cookie 经 Base64 混淆存储，所有日志输出强制经过安全脱敏过滤器，登出彻底覆写清理。
+- **凭证安全加固**：设备唯一动态盐（Dynamic Device Vault Salt）+ Base64 加密存储，Token/密码/Cookie 在存储层彻底杜绝明文，所有日志输出强制经过安全脱敏过滤器，登出彻底覆写清理。
 
 ### 5. 系统集成与网络保护
 - **移动流量串流保护**：实时监听 WiFi / 蜂窝状态，播放前拦截并提示流量消耗，支持「本次允许」与「永久关闭提醒」。
-- **暗墨设计语言（Unslop Dark-Ink）**：去除泛滥的 AI 式紫色渐变与发光特效，采用黑曜石底色 `#0b0d14`、精细 8% 线框、清晰信息层级与克制微动效。
+- **Apple HIG 视觉设计与毛玻璃材质**：遵循苹果 Human Interface Guidelines 设计规范，采用 System Grouped 浅灰背景（`#F2F4F8`）、纯白圆角分组卡片、Apple 官方系统功能色，结合原生 `expo-blur` 悬浮式毛玻璃 Dock 底部导航栏与微胶囊音乐播放器，影视全屏模式保持沉浸暗色。
 - **存储与缓存管控**：支持一键清理本地磁盘与图片内存缓存，释放移动设备存储空间。
 
 ---
@@ -114,6 +114,11 @@ npm run doctor
 ```bash
 npx eas-cli build --platform android --profile preview
 ```
+
+**最新云端构建产物 (Verified Artifacts)**：
+- **最新构建版本**：SDK 57 / Version 1.0.0 (Build ID: `5682beb8-9318-4de0-b9e9-a70d2254fddc`)
+- **APK 直接下载**：[下载安装包 (APK)](https://expo.dev/artifacts/eas/Fyo85rnn67KO5YAKwacUWCKPDKdOf0eKHhHVQtGRhb4.apk)
+- **EAS 官方安装页**：[查看云端详情与扫码安装](https://expo.dev/accounts/wleoiwang/projects/qy-player-mobile/builds/5682beb8-9318-4de0-b9e9-a70d2254fddc)
 
 ### 构建应用商店正式包 (Google Play AAB)
 ```bash

@@ -1,4 +1,9 @@
-import { AuthStorageService, CustomSourceStorageService } from '../services/storage/storage-service';
+import {
+  AuthStorageService,
+  CustomSourceStorageService,
+  authStorage,
+  preferencesStorage,
+} from '../services/storage/storage-service';
 import { ServerConfig, CustomSourceConfig } from '../services/storage/types';
 
 describe('AuthStorageService (Token Persistent Storage)', () => {
@@ -86,6 +91,20 @@ describe('AuthStorageService (Token Persistent Storage)', () => {
     AuthStorageService.setAutoReconnect(true);
     expect(AuthStorageService.getAutoReconnect()).toBe(true);
   });
+
+  it('stores accessToken in encrypted format rather than plaintext in storage', () => {
+    AuthStorageService.saveServers([mockServer1]);
+    const rawStorage = authStorage.getString('saved_servers');
+    expect(rawStorage).toBeDefined();
+    // Verify plaintext token does NOT exist in raw storage string
+    expect(rawStorage).not.toContain('"accessToken":"token_123"');
+    // Verify encrypted prefix exists
+    expect(rawStorage).toContain('"accessToken":"enc:');
+
+    // Transparently restores plaintext on getServers()
+    const restored = AuthStorageService.getServers();
+    expect(restored[0].accessToken).toBe('token_123');
+  });
 });
 
 describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
@@ -145,5 +164,22 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
     const remaining = CustomSourceStorageService.getCustomSources();
     expect(remaining).toHaveLength(1);
     expect(remaining[0].id).toBe('src_openlist_1');
+  });
+
+  it('stores WebDAV passwords and OpenList tokens in encrypted format in storage', () => {
+    CustomSourceStorageService.saveCustomSources([mockWebDav, mockOpenList]);
+    const rawStorage = preferencesStorage.getString('custom_media_sources');
+    expect(rawStorage).toBeDefined();
+    // Plaintext password and token must NOT exist in raw storage
+    expect(rawStorage).not.toContain('"password":"secret_password"');
+    expect(rawStorage).not.toContain('"token":"alist-token-xyz"');
+    // Encrypted prefix enc: must exist
+    expect(rawStorage).toContain('"password":"enc:');
+    expect(rawStorage).toContain('"token":"enc:');
+
+    // Restores original credentials transparently
+    const restored = CustomSourceStorageService.getCustomSources();
+    expect(restored[0].password).toBe('secret_password');
+    expect(restored[1].token).toBe('alist-token-xyz');
   });
 });

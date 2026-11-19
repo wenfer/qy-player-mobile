@@ -4,6 +4,8 @@ import {
   deobfuscateCredential,
   sanitizeLogData,
   secureClearCredentials,
+  getDeviceVaultSalt,
+  setDeviceVaultSaltForTesting,
 } from '../services/storage/credential-security';
 import { IKeyValueStorage } from '../services/storage/types';
 
@@ -63,5 +65,30 @@ describe('CredentialSecurity', () => {
     secureClearCredentials(mockStorage, ['token', 'cookie']);
     expect(mockStorage.getString('token')).toBeNull();
     expect(mockStorage.getString('cookie')).toBeNull();
+  });
+
+  it('generates a non-static dynamic salt and persists it in storage', () => {
+    const memory = new Map<string, string>();
+    const mockStorage: IKeyValueStorage = {
+      getString: (k: string) => memory.get(k) || null,
+      setString: (k: string, v: string) => { memory.set(k, v); },
+      getNumber: () => null,
+      setNumber: () => {},
+      getBoolean: () => null,
+      setBoolean: () => {},
+      delete: (k: string) => { memory.delete(k); },
+      clearAll: () => { memory.clear(); },
+      getAllKeys: () => Array.from(memory.keys()),
+    };
+
+    setDeviceVaultSaltForTesting(null);
+    const salt1 = getDeviceVaultSalt(mockStorage);
+    expect(salt1).not.toBe('qy_vault_key');
+    expect(salt1.startsWith('qy_v2_')).toBe(true);
+    expect(mockStorage.getString('_device_vault_salt')).toBe(salt1);
+
+    // Calling again returns the persisted salt
+    const salt2 = getDeviceVaultSalt(mockStorage);
+    expect(salt2).toBe(salt1);
   });
 });

@@ -67,26 +67,83 @@ function fromBase64(input: string): string {
   return output;
 }
 
+let cachedDeviceVaultSalt: string | null = null;
+
 /**
- * Obfuscates sensitive strings with salted XOR + Base64
+ * Retrieves or generates an installation-unique dynamic salt for credential encryption.
+ * The salt is persisted into storage when provided, ensuring no static/hardcoded key is used.
  */
-export function obfuscateCredential(plain: string, salt = 'qy_vault_key'): string {
+export function getDeviceVaultSalt(storage?: IKeyValueStorage): string {
+  if (cachedDeviceVaultSalt) {
+    return cachedDeviceVaultSalt;
+  }
+  if (storage) {
+    const persisted = storage.getString('_device_vault_salt');
+    if (persisted && persisted.length >= 8) {
+      cachedDeviceVaultSalt = persisted;
+      return persisted;
+    }
+    const newSalt = `qy_v2_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    storage.setString('_device_vault_salt', newSalt);
+    cachedDeviceVaultSalt = newSalt;
+    return newSalt;
+  }
+  if (!cachedDeviceVaultSalt) {
+    cachedDeviceVaultSalt = `qy_v2_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  }
+  return cachedDeviceVaultSalt;
+}
+
+/**
+ * Resets or sets the device vault salt (primarily for testing)
+ */
+export function setDeviceVaultSaltForTesting(salt: string | null): void {
+  cachedDeviceVaultSalt = salt;
+}
+
+/**
+ * Obfuscates sensitive strings with dynamic salted XOR + Base64, prefixed with enc:
+ */
+export function obfuscateCredential(plain: string, customSalt?: string): string {
   if (!plain) return '';
+  if (plain.startsWith('enc:')) return plain;
+
+  const salt = customSalt || getDeviceVaultSalt();
   let result = '';
   for (let i = 0; i < plain.length; i++) {
     const charCode = plain.charCodeAt(i) ^ salt.charCodeAt(i % salt.length);
     result += String.fromCharCode(charCode);
   }
-  return toBase64(result);
+  return `enc:${toBase64(result)}`;
 }
 
 /**
  * Reverses obfuscation back to original credential
  */
-export function deobfuscateCredential(obfuscated: string, salt = 'qy_vault_key'): string {
+export function deobfuscateCredential(obfuscated: string, customSalt?: string): string {
   if (!obfuscated) return '';
+  if (!obfuscated.startsWith('enc:')) {
+    // Legacy support: if customSalt was passed and it might be un-prefixed raw base64
+    if (customSalt) {
+      try {
+        const decoded = fromBase64(obfuscated);
+        let result = '';
+        for (let i = 0; i < decoded.length; i++) {
+          const charCode = decoded.charCodeAt(i) ^ customSalt.charCodeAt(i % customSalt.length);
+          result += String.fromCharCode(charCode);
+        }
+        return result;
+      } catch {
+        return obfuscated;
+      }
+    }
+    return obfuscated;
+  }
+
+  const raw = obfuscated.slice(4);
+  const salt = customSalt || getDeviceVaultSalt();
   try {
-    const decoded = fromBase64(obfuscated);
+    const decoded = fromBase64(raw);
     let result = '';
     for (let i = 0; i < decoded.length; i++) {
       const charCode = decoded.charCodeAt(i) ^ salt.charCodeAt(i % salt.length);

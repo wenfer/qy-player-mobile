@@ -1,5 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { IKeyValueStorage, ServerConfig, CustomSourceConfig } from './types';
+import {
+  obfuscateCredential,
+  deobfuscateCredential,
+  getDeviceVaultSalt,
+  secureClearCredentials,
+} from './credential-security';
 
 // In-memory fallback adapter that also writes asynchronously to AsyncStorage
 class FallbackStorageAdapter implements IKeyValueStorage {
@@ -180,6 +186,9 @@ export const preferencesStorage = new MMKVAdapter('player_preferences');
 export const nowPlayingStorage = new MMKVAdapter('now_playing');
 export const pan115Storage = new MMKVAdapter('pan115_storage');
 
+// Initialize installation-unique vault salt on authStorage
+getDeviceVaultSalt(authStorage);
+
 // Typed Auth Storage Keys
 const KEYS = {
   SERVERS: 'saved_servers',
@@ -196,23 +205,31 @@ export class AuthStorageService {
   }
 
   /**
-   * Retrieves all saved server profiles
+   * Retrieves all saved server profiles (deobfuscating credentials on read)
    */
   static getServers(): ServerConfig[] {
     try {
       const raw = authStorage.getString(KEYS.SERVERS);
       if (!raw) return [];
-      return JSON.parse(raw) as ServerConfig[];
+      const parsed = JSON.parse(raw) as ServerConfig[];
+      return parsed.map((s) => ({
+        ...s,
+        accessToken: s.accessToken ? deobfuscateCredential(s.accessToken) : s.accessToken,
+      }));
     } catch {
       return [];
     }
   }
 
   /**
-   * Persists the list of server profiles
+   * Persists the list of server profiles with obfuscated credentials
    */
   static saveServers(servers: ServerConfig[]): void {
-    authStorage.setString(KEYS.SERVERS, JSON.stringify(servers));
+    const secureServers = servers.map((s) => ({
+      ...s,
+      accessToken: s.accessToken ? obfuscateCredential(s.accessToken) : s.accessToken,
+    }));
+    authStorage.setString(KEYS.SERVERS, JSON.stringify(secureServers));
   }
 
   /**
@@ -288,9 +305,14 @@ export class AuthStorageService {
   }
 
   /**
-   * Clears all auth information
+   * Securely clears all auth information (overwriting with zero bytes first)
    */
   static clearAuth(): void {
+    secureClearCredentials(authStorage, [
+      KEYS.SERVERS,
+      KEYS.ACTIVE_SERVER_ID,
+      KEYS.AUTO_RECONNECT,
+    ]);
     authStorage.clearAll();
   }
 }
@@ -307,14 +329,24 @@ export class CustomSourceStorageService {
     if (!raw) return [];
     try {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((s: CustomSourceConfig) => ({
+        ...s,
+        password: s.password ? deobfuscateCredential(s.password) : s.password,
+        token: s.token ? deobfuscateCredential(s.token) : s.token,
+      }));
     } catch {
       return [];
     }
   }
 
   static saveCustomSources(sources: CustomSourceConfig[]): void {
-    preferencesStorage.setString(CUSTOM_SOURCES_KEY, JSON.stringify(sources));
+    const secureSources = sources.map((s) => ({
+      ...s,
+      password: s.password ? obfuscateCredential(s.password) : s.password,
+      token: s.token ? obfuscateCredential(s.token) : s.token,
+    }));
+    preferencesStorage.setString(CUSTOM_SOURCES_KEY, JSON.stringify(secureSources));
   }
 
   static addCustomSource(source: CustomSourceConfig): void {
