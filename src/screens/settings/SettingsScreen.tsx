@@ -247,8 +247,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </Text>
 
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: colors.primaryLight }]}>
-              <MaterialCommunityIcons name="file-document-outline" size={18} color={colors.primary} />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="file-document-outline" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>读取本地 NFO 影视信息</Text>
@@ -267,8 +267,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: colors.indigoLight }]}>
-              <MaterialCommunityIcons name="format-title" size={18} color={colors.indigo} />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="format-title" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>优先使用 NFO 中文片名</Text>
@@ -288,8 +288,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: colors.purpleLight }]}>
-              <MaterialCommunityIcons name="image-outline" size={18} color={colors.purple} />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="image-outline" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>优先提取 NFO 海报与同级剧照</Text>
@@ -432,8 +432,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={styles.cardTitle}>连接与存储偏好</Text>
 
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: '#34C759' }]}>
-              <MaterialCommunityIcons name="flash" size={16} color="#FFFFFF" />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="flash" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>冷启动自动重连</Text>
@@ -453,8 +453,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* Cellular Warning Switch (Phase 4) */}
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: '#FF9500' }]}>
-              <MaterialCommunityIcons name="signal-cellular-3" size={16} color="#FFFFFF" />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="signal-cellular-3" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>移动蜂窝播放提醒</Text>
@@ -474,8 +474,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* Clear Cache Button (Phase 4) */}
           <View style={styles.settingItem}>
-            <View style={[styles.sfIconTile, { backgroundColor: '#5856D6' }]}>
-              <MaterialCommunityIcons name="broom" size={16} color="#FFFFFF" />
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="broom" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>本地磁盘与图片缓存</Text>
@@ -577,12 +577,10 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   cardTitle: {
-    color: '#8E8E93',
-    fontSize: 12,
+    color: colors.textSecondary,
+    fontSize: 13,
     fontWeight: '600',
-    marginBottom: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    marginBottom: 10,
   },
   serverRow: {
     flexDirection: 'row',
@@ -640,6 +638,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 7,
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -704,11 +703,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 13,
     marginTop: 8,
-    shadowColor: '#FF3B30',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
   },
   logoutButtonText: {
     color: '#FF3B30',

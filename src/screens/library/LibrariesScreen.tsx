@@ -318,7 +318,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               </View>
             ) : isLoading && items.length === 0 ? (
               <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color="#3B82F6" />
+                <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={styles.loadingText}>正在检索库内媒体...</Text>
               </View>
             ) : items.length === 0 ? (
@@ -492,7 +492,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                               <MaterialCommunityIcons
                                 name="folder"
                                 size={24}
-                                color="#FBBF24"
+                                color={colors.warning}
                               />
                             </View>
                             <View style={styles.customItemInfo}>
@@ -507,7 +507,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                             <MaterialCommunityIcons
                               name="chevron-right"
                               size={20}
-                              color="#6b7280"
+                              color={colors.textMuted}
                             />
                           </TouchableOpacity>
                         );
@@ -534,7 +534,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                                   isAudio ? 'music-note' : 'play-circle-outline'
                                 }
                                 size={24}
-                                color={isAudio ? '#60A5FA' : '#3B82F6'}
+                                color={colors.primary}
                               />
                             </View>
                           )}
@@ -554,7 +554,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                             <MaterialCommunityIcons
                               name="play"
                               size={14}
-                              color="#3B82F6"
+                              color={colors.primary}
                             />
                             <Text style={styles.playTagText}>播放</Text>
                           </View>
@@ -653,11 +653,6 @@ const styles = StyleSheet.create({
   libPillActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
   },
   libPillText: {
     color: colors.textSecondary,
@@ -751,11 +746,6 @@ const styles = StyleSheet.create({
   sourcePillActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
   },
   sourcePillText: {
     color: colors.textSecondary,
@@ -928,11 +918,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     gap: 6,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   emptyAddButtonText: {
     color: '#FFFFFF',

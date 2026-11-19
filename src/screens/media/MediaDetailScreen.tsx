@@ -138,7 +138,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>正在载入媒体详情...</Text>
       </SafeAreaView>
     );
@@ -266,7 +266,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
                 {item.CommunityRating && item.CommunityRating > 0 && (
                   <View style={[styles.metaBadge, styles.ratingBadge]}>
-                    <MaterialCommunityIcons name="star" size={12} color="#FBBF24" />
+                    <MaterialCommunityIcons name="star" size={12} color={colors.gold} />
                     <Text style={[styles.metaBadgeText, styles.ratingBadgeText]}>
                       {item.CommunityRating.toFixed(1)}
                     </Text>
@@ -393,14 +393,14 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               {/* Episode list */}
               {isLoadingEpisodes ? (
                 <View style={styles.episodesLoading}>
-                  <ActivityIndicator size="small" color="#3B82F6" />
+                  <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.episodesLoadingText}>正在加载分集...</Text>
                 </View>
               ) : (
                 <View style={styles.episodesList}>
                   {episodes.map((ep, idx) => {
                     const epThumb = client
-                      ? client.getImageUrl(ep.Id, 'Primary', 180)
+                        ? client.getImageUrl(ep.Id, 'Primary', 180)
                       : undefined;
                     const nextEp = episodes[idx + 1];
                     return (
@@ -436,7 +436,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                           )}
                         </View>
 
-                        <MaterialCommunityIcons name="play" size={20} color="#3B82F6" />
+                        <MaterialCommunityIcons name="play" size={20} color={colors.primary} />
                       </TouchableOpacity>
                     );
                   })}
@@ -599,11 +599,11 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 14,
     marginTop: 20,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   playButtonText: {
     color: '#FFFFFF',

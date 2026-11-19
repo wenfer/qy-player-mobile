@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../services/playback/video-playback-service';
+import { colors } from '../../theme';
 
 export interface SubtitleTrackOption {
   index: number;
@@ -219,7 +220,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
           <MaterialCommunityIcons
             name={seekHud.delta >= 0 ? 'fast-forward' : 'rewind'}
             size={32}
-            color="#3B82F6"
+            color={colors.primary}
           />
           <Text style={styles.seekHudTarget}>
             {formatTime(seekHud.targetTime)} / {formatTime(duration)}
@@ -389,7 +390,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                   <MaterialCommunityIcons
                     name="close-circle-outline"
                     size={16}
-                    color={selectedSubtitleIndex === -1 ? '#3B82F6' : '#7a8296'}
+                    color={selectedSubtitleIndex === -1 ? colors.primary : '#7a8296'}
                   />
                   <Text
                     style={[
@@ -425,7 +426,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                         <MaterialCommunityIcons
                           name="subtitles-outline"
                           size={16}
-                          color={isSelected ? '#3B82F6' : '#7a8296'}
+                          color={isSelected ? colors.primary : '#7a8296'}
                         />
                         <Text
                           style={[
@@ -448,7 +449,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
           <View style={styles.centerContainer} pointerEvents="box-none">
             {isBuffering ? (
               <View style={styles.bufferingCircle}>
-                <ActivityIndicator size="large" color="#3B82F6" />
+                <ActivityIndicator size="large" color={colors.primary} />
                 <Text style={styles.bufferingText}>缓冲中...</Text>
               </View>
             ) : (
@@ -647,8 +648,8 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   modePillActive: {
-    borderColor: '#3B82F6',
-    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    borderColor: colors.primary,
+    backgroundColor: 'rgba(0, 113, 227, 0.16)',
   },
   subtitleMenu: {
     position: 'absolute',
@@ -681,7 +682,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   subtitleMenuItemActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+    backgroundColor: 'rgba(0, 113, 227, 0.14)',
   },
   subtitleMenuItemText: {
     color: '#c5c9d3',
@@ -690,7 +691,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   subtitleMenuItemTextActive: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontWeight: '600',
   },
   subtitleEmptyBox: {
@@ -767,7 +768,7 @@ const styles = StyleSheet.create({
   },
   seekBarFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.primary,
     borderRadius: 1.5,
   },
   seekBarThumb: {
@@ -835,7 +836,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   speedMenuItemTextActive: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontWeight: '500',
   },
   hudBox: {
@@ -868,7 +869,7 @@ const styles = StyleSheet.create({
   },
   hudBarFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.primary,
   },
   seekHudBox: {
     position: 'absolute',
@@ -891,7 +892,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   seekHudDelta: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontSize: 12,
     fontWeight: '500',
     marginTop: 2,

@@ -200,7 +200,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
               </View>
               <View>
                 <Text style={styles.brandTitle}>QY Player</Text>
-                <Text style={styles.brandTag}>个人影音中心</Text>
+                <Text style={styles.brandTag}>影音播放器</Text>
               </View>
             </View>
 
@@ -354,7 +354,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
             </View>
 
             <Text style={styles.versionText}>
-              QY Player v1.0.0 · Apple Design
+              QY Player v1.0.0
             </Text>
           </View>
         </SafeAreaView>
@@ -499,11 +499,9 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   sectionHeaderTitle: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
     marginBottom: 8,
     paddingHorizontal: 4,
   },
@@ -532,9 +530,9 @@ const styles = StyleSheet.create({
   },
   menuIconWrapperActive: {
     backgroundColor: '#FFFFFF',
-    shadowColor: colors.primary,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 2,
     elevation: 1,
   },

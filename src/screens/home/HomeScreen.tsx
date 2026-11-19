@@ -149,8 +149,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#3B82F6"
-            colors={['#3B82F6']}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
       >
@@ -171,7 +171,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 QY Player
               </Text>
               <Text style={styles.headerSubtitle} numberOfLines={1}>
-                个人影音中心
+                影音播放器
               </Text>
             </View>
           </View>
@@ -240,14 +240,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {!activeServer ? (
           <View style={styles.welcomeSection}>
             <View style={styles.welcomeHeroCard}>
-              <View style={styles.welcomeBadge}>
-                <MaterialCommunityIcons name="play-box-multiple" size={15} color={colors.primary} />
-                <Text style={styles.welcomeBadgeText}>流媒体与私有网盘聚合</Text>
-              </View>
-
               <Text style={styles.welcomeHeroTitle}>欢迎使用 QY Player</Text>
               <Text style={styles.welcomeHeroSubtitle}>
-                随时随地连接您的私有影视库。无需单一绑定，支持 Emby、Jellyfin、115 云盘直链以及 WebDAV / AList 本地与网络挂载源。
+                连接 Emby 或 Jellyfin 媒体服务，或挂载 115 网盘、WebDAV 与 AList 存储目录直接播放。
               </Text>
 
               <TouchableOpacity
@@ -256,22 +251,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="plus-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.welcomePrimaryBtnText}>添加与管理媒体源</Text>
+                <Text style={styles.welcomePrimaryBtnText}>添加媒体源</Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.guideSectionTitle}>支持的媒体源类型</Text>
+            <Text style={styles.guideSectionTitle}>支持的媒体源</Text>
             <View style={styles.guideCardsGrid}>
               <TouchableOpacity
                 style={styles.guideCard}
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.75}
               >
-                <View style={[styles.guideIconTile, { backgroundColor: colors.primaryLight }]}>
+                <View style={styles.guideIconTile}>
                   <MaterialCommunityIcons name="server-network" size={22} color={colors.primary} />
                 </View>
                 <Text style={styles.guideCardTitle}>Emby / Jellyfin</Text>
-                <Text style={styles.guideCardDesc}>个人媒体中心与海报墙同步</Text>
+                <Text style={styles.guideCardDesc}>媒体库分类与海报墙同步</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -279,8 +274,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.75}
               >
-                <View style={[styles.guideIconTile, { backgroundColor: colors.indigoLight }]}>
-                  <MaterialCommunityIcons name="folder-network" size={22} color={colors.indigo} />
+                <View style={styles.guideIconTile}>
+                  <MaterialCommunityIcons name="folder-network" size={22} color={colors.primary} />
                 </View>
                 <Text style={styles.guideCardTitle}>WebDAV 挂载</Text>
                 <Text style={styles.guideCardDesc}>群晖 NAS 与 NFO 本地刮削</Text>
@@ -291,11 +286,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.75}
               >
-                <View style={[styles.guideIconTile, { backgroundColor: colors.purpleLight }]}>
-                  <MaterialCommunityIcons name="cloud" size={22} color={colors.purple} />
+                <View style={styles.guideIconTile}>
+                  <MaterialCommunityIcons name="cloud" size={22} color={colors.primary} />
                 </View>
-                <Text style={styles.guideCardTitle}>115 云盘</Text>
-                <Text style={styles.guideCardDesc}>原画极速免下载直链播放</Text>
+                <Text style={styles.guideCardTitle}>115 网盘</Text>
+                <Text style={styles.guideCardDesc}>扫码或 Cookie 原画直链播放</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -303,11 +298,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.75}
               >
-                <View style={[styles.guideIconTile, { backgroundColor: colors.warningLight }]}>
-                  <MaterialCommunityIcons name="cloud-sync" size={22} color={colors.warning} />
+                <View style={styles.guideIconTile}>
+                  <MaterialCommunityIcons name="cloud-sync" size={22} color={colors.primary} />
                 </View>
-                <Text style={styles.guideCardTitle}>AList 聚合挂载</Text>
-                <Text style={styles.guideCardDesc}>多网盘多存储一键访问</Text>
+                <Text style={styles.guideCardTitle}>AList 挂载</Text>
+                <Text style={styles.guideCardDesc}>多网盘与本地存储聚合访问</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -349,7 +344,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               {isLoading && latestItems.length === 0 ? (
                 <View style={styles.loadingBox}>
-                  <ActivityIndicator size="small" color="#3B82F6" />
+                  <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.loadingText}>正在载入媒体海报墙...</Text>
                 </View>
               ) : latestItems.length === 0 ? (
@@ -659,22 +654,6 @@ const styles = StyleSheet.create({
     elevation: 3,
     marginBottom: 24,
   },
-  welcomeBadge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 5,
-    marginBottom: 12,
-  },
-  welcomeBadgeText: {
-    color: colors.primary,
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
   welcomeHeroTitle: {
     color: colors.textPrimary,
     fontSize: 22,
@@ -696,11 +675,11 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   welcomePrimaryBtnText: {
     color: '#FFFFFF',
@@ -736,6 +715,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,

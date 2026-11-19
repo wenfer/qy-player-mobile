@@ -155,7 +155,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               <MaterialCommunityIcons
                 name={sourceType === 'webdav' ? 'folder-network' : 'cloud-tags'}
                 size={22}
-                color="#3B82F6"
+                color={colors.primary}
               />
               <Text style={styles.modalTitle}>添加挂载媒体源</Text>
             </View>
@@ -183,7 +183,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               <MaterialCommunityIcons
                 name="folder-network-outline"
                 size={16}
-                color={sourceType === 'webdav' ? '#3B82F6' : '#7a8296'}
+                color={sourceType === 'webdav' ? colors.primary : colors.textSecondary}
               />
               <Text
                 style={[
@@ -209,7 +209,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               <MaterialCommunityIcons
                 name="cloud-outline"
                 size={16}
-                color={sourceType === 'openlist' ? '#3B82F6' : '#7a8296'}
+                color={sourceType === 'openlist' ? colors.primary : colors.textSecondary}
               />
               <Text
                 style={[
@@ -503,10 +503,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
     elevation: 2,
   },
   submitButtonDisabled: {

@@ -243,7 +243,7 @@ export const MusicScreen: React.FC = () => {
       {/* Content Section */}
       {isLoading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.loadingText}>正在载入音乐库...</Text>
         </View>
       ) : activeTab === 'songs' ? (
@@ -257,7 +257,7 @@ export const MusicScreen: React.FC = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#3B82F6"
+              tintColor={colors.primary}
             />
           }
           ListHeaderComponent={
@@ -287,7 +287,7 @@ export const MusicScreen: React.FC = () => {
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="music-note-off" size={48} color="#4B5563" />
+              <MaterialCommunityIcons name="music-note-off" size={48} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>暂无音乐音轨</Text>
               <Text style={styles.emptySubtitle}>请确认服务端已配置音乐媒体库</Text>
             </View>
@@ -309,7 +309,7 @@ export const MusicScreen: React.FC = () => {
                 {/* Index or Playing Indicator */}
                 <View style={styles.indexCol}>
                   {isCurrent && isPlaying ? (
-                    <MaterialCommunityIcons name="volume-high" size={20} color="#3B82F6" />
+                    <MaterialCommunityIcons name="volume-high" size={20} color={colors.primary} />
                   ) : (
                     <Text style={styles.indexText}>{index + 1}</Text>
                   )}
@@ -365,12 +365,12 @@ export const MusicScreen: React.FC = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#3B82F6"
+              tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="album" size={48} color="#4B5563" />
+              <MaterialCommunityIcons name="album" size={48} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>暂无专辑</Text>
             </View>
           }
@@ -424,12 +424,12 @@ export const MusicScreen: React.FC = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#3B82F6"
+              tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="account-music" size={48} color="#4B5563" />
+              <MaterialCommunityIcons name="account-music" size={48} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>暂无歌手分类</Text>
             </View>
           }
@@ -565,8 +565,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 8,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.2,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
     shadowRadius: 3,
     elevation: 2,
   },

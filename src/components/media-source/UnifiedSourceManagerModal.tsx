@@ -838,7 +838,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {addType === 'openlist' && (
                 <View style={styles.formContainer}>
                   <Text style={styles.formDescription}>
-                    支持 AList 聚合网盘系统，一网打尽夸克、天翼、百度、PikPak 及本地网盘直链。
+                    支持 AList 聚合网盘服务，通过统一接口读取各类网盘与本地存储视频目录并获取播放直链。
                   </Text>
 
                   <Text style={styles.inputLabel}>挂载源名称</Text>
@@ -1172,12 +1172,12 @@ const styles = StyleSheet.create({
   },
   sourceItemCardActive: {
     backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(0, 113, 227, 0.25)',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    borderColor: 'rgba(0, 113, 227, 0.35)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   sourceItemLeft: {
     flexDirection: 'row',
@@ -1277,11 +1277,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.03)',
   },
   fieldSectionLabel: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
     marginBottom: 8,
     paddingHorizontal: 4,
   },
@@ -1390,11 +1388,11 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   primarySubmitBtnText: {
     color: '#FFFFFF',

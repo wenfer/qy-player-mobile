@@ -114,12 +114,12 @@ export const LoginScreen: React.FC = () => {
               onPress={() => setShowServerSwitcher(true)}
             >
               <View style={styles.savedServersLeft}>
-                <MaterialCommunityIcons name="server-network" size={20} color="#60A5FA" />
+                <MaterialCommunityIcons name="server-network" size={20} color={colors.primary} />
                 <Text style={styles.savedServersText}>
                   已有 {servers.length} 个保存的服务器，点击快速切换
                 </Text>
               </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color="#9CA3AF" />
+              <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
             </TouchableOpacity>
           )}
 
@@ -135,7 +135,7 @@ export const LoginScreen: React.FC = () => {
                     onPress={() => setShowLanDiscovery(true)}
                     activeOpacity={0.7}
                   >
-                    <MaterialCommunityIcons name="radar" size={15} color="#60A5FA" />
+                    <MaterialCommunityIcons name="radar" size={15} color={colors.primary} />
                     <Text style={styles.toolBtnText}>探测</Text>
                   </TouchableOpacity>
 
@@ -314,7 +314,7 @@ export const LoginScreen: React.FC = () => {
                     <MaterialCommunityIcons
                       name="server"
                       size={20}
-                      color="#3B82F6"
+                      color={colors.primary}
                       style={styles.quickServerIcon}
                     />
                     <View>
@@ -555,11 +555,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   submitButtonDisabled: {
     opacity: 0.5,
@@ -577,13 +577,11 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   quickSectionTitle: {
-    color: '#8E8E93',
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '600',
     marginBottom: 8,
     paddingLeft: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   quickServerItem: {
     flexDirection: 'row',

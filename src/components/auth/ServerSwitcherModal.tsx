@@ -125,22 +125,8 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                         <Text style={styles.serverName} numberOfLines={1}>
                           {item.name}
                         </Text>
-                        <View
-                          style={[
-                            styles.badge,
-                            {
-                              backgroundColor: isEmby
-                                ? 'rgba(16, 185, 129, 0.15)'
-                                : 'rgba(59, 130, 246, 0.15)',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.badgeText,
-                              { color: isEmby ? '#34D399' : '#60A5FA' },
-                            ]}
-                          >
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>
                             {isEmby ? 'Emby' : 'Jellyfin'}
                           </Text>
                         </View>
@@ -328,10 +314,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
+    backgroundColor: colors.surfaceSub,
   },
   badgeText: {
     fontSize: 10,
     fontWeight: '600',
+    color: colors.textSecondary,
   },
   serverUrl: {
     color: colors.textSecondary,
@@ -398,11 +386,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     paddingVertical: 12,
     borderRadius: 14,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   addBtnText: {
     color: '#FFFFFF',

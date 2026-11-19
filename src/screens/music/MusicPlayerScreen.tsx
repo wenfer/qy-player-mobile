@@ -24,6 +24,7 @@ import { RepeatMode } from 'react-native-track-player';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
 import { LrcLine } from '../../core/lrc/lrc-parser';
+import { colors } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -222,7 +223,7 @@ export const MusicPlayerScreen: React.FC = () => {
                     />
                   ) : (
                     <View style={styles.placeholderArtwork}>
-                      <MaterialCommunityIcons name="music-circle" size={60} color="#3B82F6" />
+                      <MaterialCommunityIcons name="music-circle" size={60} color={colors.primary} />
                     </View>
                   )}
                   {/* Center Spindle Hole */}
@@ -334,7 +335,7 @@ export const MusicPlayerScreen: React.FC = () => {
                   : 'repeat-off'
               }
               size={24}
-              color={repeatMode !== RepeatMode.Off ? '#3B82F6' : '#9CA3AF'}
+              color={repeatMode !== RepeatMode.Off ? colors.primary : '#9CA3AF'}
             />
           </TouchableOpacity>
 
@@ -381,7 +382,7 @@ export const MusicPlayerScreen: React.FC = () => {
             <MaterialCommunityIcons
               name="shuffle"
               size={24}
-              color={isShuffle ? '#3B82F6' : '#9CA3AF'}
+              color={isShuffle ? colors.primary : '#9CA3AF'}
             />
           </TouchableOpacity>
         </View>
@@ -403,7 +404,7 @@ export const MusicPlayerScreen: React.FC = () => {
             <View style={styles.drawerCard}>
               <View style={styles.drawerHeader}>
                 <View style={styles.drawerHeaderTitleRow}>
-                  <MaterialCommunityIcons name="playlist-music" size={22} color="#3B82F6" />
+                  <MaterialCommunityIcons name="playlist-music" size={22} color={colors.primary} />
                   <Text style={styles.drawerTitle}>
                     当前播放队列 ({playlist.length} 首)
                   </Text>
@@ -461,7 +462,7 @@ export const MusicPlayerScreen: React.FC = () => {
                         <MaterialCommunityIcons
                           name="volume-high"
                           size={20}
-                          color="#3B82F6"
+                          color={colors.primary}
                         />
                       ) : null}
                     </TouchableOpacity>
@@ -714,7 +715,7 @@ const styles = StyleSheet.create({
   progressTrackFill: {
     height: '100%',
     borderRadius: 1.5,
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.primary,
   },
   scrubberThumb: {
     position: 'absolute',
@@ -724,7 +725,7 @@ const styles = StyleSheet.create({
     borderRadius: 5.5,
     backgroundColor: '#eef0f5',
     borderWidth: 2,
-    borderColor: '#3B82F6',
+    borderColor: colors.primary,
   },
   timeRow: {
     flexDirection: 'row',
@@ -816,7 +817,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   drawerItemNameActive: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontWeight: '500',
   },
   drawerItemArtist: {
@@ -825,7 +826,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   accentText: {
-    color: '#3B82F6',
+    color: colors.primary,
     fontWeight: '500',
   },
 });

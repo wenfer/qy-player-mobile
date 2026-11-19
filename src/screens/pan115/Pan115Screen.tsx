@@ -193,7 +193,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
 
             {isLoadingFiles ? (
               <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color="#3B82F6" />
+                <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={styles.loadingText}>正在扫描目录元数据...</Text>
               </View>
             ) : errorMessage ? (
@@ -274,7 +274,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                               {/* Rating badge */}
                               {rating !== undefined && (
                                 <View style={styles.ratingBadge}>
-                                  <MaterialCommunityIcons name="star" size={11} color="#FBBF24" />
+                                  <MaterialCommunityIcons name="star" size={11} color={colors.gold} />
                                   <Text style={styles.ratingText}>{rating}</Text>
                                 </View>
                               )}
@@ -451,9 +451,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
     elevation: 2,
   },
   bigLoginBtnText: {
