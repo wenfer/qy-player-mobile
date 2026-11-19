@@ -1,0 +1,10 @@
+packages:
+  - '.'
+
+allowBuilds:
+  '@parcel/watcher': true
+  'unrs-resolver': true
+
+onlyBuiltDependencies:
+  - '@parcel/watcher'
+  - 'unrs-resolver'

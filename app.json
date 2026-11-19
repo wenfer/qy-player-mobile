@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.qyplayer.mobile",
       "infoPlist": {
         "NSCameraUsageDescription": "用于扫描服务器连接二维码",
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -27,7 +29,9 @@
         "CAMERA",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -48,6 +52,11 @@
     ],
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e7b3d36d-4d34-404c-96cd-a96f377ca8f1"
+      }
     }
   }
 }

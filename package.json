@@ -50,6 +50,13 @@
     "doctor": "npx expo-doctor",
     "test": "jest"
   },
+  "packageManager": "pnpm@10.28.2",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@parcel/watcher",
+      "unrs-resolver"
+    ]
+  },
   "private": true,
   "expo": {
     "doctor": {
