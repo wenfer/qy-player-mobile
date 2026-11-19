@@ -9,6 +9,7 @@ import { MainTabNavigator } from './MainTabNavigator';
 import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
 import { VideoPlayerScreen } from '../screens/player/VideoPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../services/media-source/types';
 import { networkService } from '../services/network/network-service';
 import { CellularWarningModal } from '../components/common/CellularWarningModal';
 import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
@@ -20,18 +21,18 @@ export const RootNavigator: React.FC = () => {
 
   const [selectedMedia, setSelectedMedia] = useState<JellyfinItem | null>(null);
   const [playingMedia, setPlayingMedia] = useState<{
-    item: JellyfinItem;
-    episode?: JellyfinItem;
-    nextEpisode?: JellyfinItem;
-    seriesEpisodes?: JellyfinItem[];
+    item: JellyfinItem | UnifiedMediaItem;
+    episode?: JellyfinItem | UnifiedMediaItem;
+    nextEpisode?: JellyfinItem | UnifiedMediaItem;
+    seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
     customStreamUrl?: string;
     customHeaders?: Record<string, string>;
   } | null>(null);
   const [pendingPlayMedia, setPendingPlayMedia] = useState<{
-    item: JellyfinItem;
-    episode?: JellyfinItem;
-    nextEpisode?: JellyfinItem;
-    seriesEpisodes?: JellyfinItem[];
+    item: JellyfinItem | UnifiedMediaItem;
+    episode?: JellyfinItem | UnifiedMediaItem;
+    nextEpisode?: JellyfinItem | UnifiedMediaItem;
+    seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
     customStreamUrl?: string;
     customHeaders?: Record<string, string>;
   } | null>(null);
@@ -108,20 +109,23 @@ export const RootNavigator: React.FC = () => {
   // 1. Full-screen Video Player (AC-VIDEO-01 ~ AC-VIDEO-05)
   if (isAuthenticated && playingMedia) {
     const activeItem = playingMedia.episode || playingMedia.item;
+    const activeKey = 'Id' in activeItem ? activeItem.Id : activeItem.id;
     return (
       <VideoPlayerScreen
-        key={activeItem.Id}
+        key={activeKey}
         item={activeItem}
         customStreamUrl={playingMedia.customStreamUrl}
         customHeaders={playingMedia.customHeaders}
         nextEpisode={playingMedia.nextEpisode}
         onClose={() => setPlayingMedia(null)}
         onPlayNextEpisode={(nextEp) => {
-          let upcomingEp: JellyfinItem | undefined;
+          let upcomingEp: JellyfinItem | UnifiedMediaItem | undefined;
+          const nextEpId = 'Id' in nextEp ? nextEp.Id : nextEp.id;
           if (playingMedia.seriesEpisodes) {
-            const idx = playingMedia.seriesEpisodes.findIndex(
-              (e) => e.Id === nextEp.Id
-            );
+            const idx = playingMedia.seriesEpisodes.findIndex((e) => {
+              const eId = 'Id' in e ? e.Id : e.id;
+              return eId === nextEpId;
+            });
             if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
               upcomingEp = playingMedia.seriesEpisodes[idx + 1];
             }

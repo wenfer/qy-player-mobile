@@ -38,12 +38,22 @@ export interface NfoMetadata {
 function cleanXmlText(text: string): string {
   if (!text) return '';
   return text
+    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (_, code) => {
+      const num = parseInt(code, 10);
+      return !isNaN(num) && num > 0 ? String.fromCharCode(num) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const num = parseInt(hex, 16);
+      return !isNaN(num) && num > 0 ? String.fromCharCode(num) : '';
+    })
     .trim();
 }
 

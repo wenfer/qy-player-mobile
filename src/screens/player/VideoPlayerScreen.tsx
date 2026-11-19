@@ -18,6 +18,8 @@ import {
 } from '../../services/playback/video-playback-service';
 import { resolveSingleResume } from '../../core/resume/resume-resolver';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
+import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { clientManager } from '../../services/api/client-manager';
 import { PlayerControls } from '../../components/player/PlayerControls';
 import { GestureOverlay } from '../../components/player/GestureOverlay';
@@ -25,12 +27,12 @@ import { AutoNextOverlay } from '../../components/player/AutoNextOverlay';
 import { useToast } from '../../components/common/Toast';
 
 export interface VideoPlayerScreenProps {
-  item: JellyfinItem;
+  item: JellyfinItem | UnifiedMediaItem;
   customStreamUrl?: string;
   customHeaders?: Record<string, string>;
-  nextEpisode?: JellyfinItem;
+  nextEpisode?: JellyfinItem | UnifiedMediaItem;
   onClose: () => void;
-  onPlayNextEpisode?: (nextEp: JellyfinItem) => void;
+  onPlayNextEpisode?: (nextEp: JellyfinItem | UnifiedMediaItem) => void;
 }
 
 export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
@@ -61,17 +63,21 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [resizeMode, setResizeMode] = useState<'contain' | 'cover'>('contain');
   const [isInPiP, setIsInPiP] = useState(false);
 
+  const itemId = 'Id' in item ? item.Id : item.id;
+
   // Compute hardware decode & HDR capability badge
   const strategyBadge = useMemo(() => {
-    const videoStream = item.MediaStreams?.find((s) => s.Type === 'Video');
-    const rangeType = videoStream?.VideoRangeType || '';
-    const profile = videoStream?.Profile || '';
-    if (rangeType.includes('DOVI') || profile.includes('Dolby Vision')) {
-      return 'Dolby Vision';
-    } else if (rangeType.includes('HDR10')) {
-      return 'HDR10';
-    } else if (rangeType.includes('HLG')) {
-      return 'HLG';
+    if ('MediaStreams' in item && item.MediaStreams) {
+      const videoStream = item.MediaStreams.find((s) => s.Type === 'Video');
+      const rangeType = videoStream?.VideoRangeType || '';
+      const profile = videoStream?.Profile || '';
+      if (rangeType.includes('DOVI') || profile.includes('Dolby Vision')) {
+        return 'Dolby Vision';
+      } else if (rangeType.includes('HDR10')) {
+        return 'HDR10';
+      } else if (rangeType.includes('HLG')) {
+        return 'HLG';
+      }
     }
     return undefined;
   }, [item]);
@@ -84,26 +90,36 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   // AutoNext state (AC-VIDEO-04)
   const [autoNextActiveForId, setAutoNextActiveForId] = useState<string | null>(null);
-  const showAutoNext = autoNextActiveForId === item.Id;
+  const showAutoNext = autoNextActiveForId === itemId;
   const autoNextDismissedRef = useRef(false);
 
   // Stable deterministic playSessionId per item
-  const playSessionId = `qy_session_${item.Id}`;
+  const playSessionId = `qy_session_${itemId}`;
 
   // 1. Calculate Resume position using pure business logic (AC-VIDEO-01)
   const calculateInitialSeekPosition = useCallback((): number => {
-    const rawPosTicks = item.UserData?.PlaybackPositionTicks ?? 0;
-    const rawDurTicks = item.RunTimeTicks ?? 0;
-    const posSecs = rawPosTicks / 10000000;
-    const durSecs = rawDurTicks / 10000000;
+    if ('UserData' in item) {
+      const rawPosTicks = item.UserData?.PlaybackPositionTicks ?? 0;
+      const rawDurTicks = item.RunTimeTicks ?? 0;
+      const posSecs = rawPosTicks / 10000000;
+      const durSecs = rawDurTicks / 10000000;
 
-    const resumeDecision = resolveSingleResume({
-      position: posSecs,
-      duration: durSecs,
-      isFinished: item.UserData?.Played ?? false,
-    });
+      const resumeDecision = resolveSingleResume({
+        position: posSecs,
+        duration: durSecs,
+        isFinished: item.UserData?.Played ?? false,
+      });
 
-    return resumeDecision.position;
+      return resumeDecision.position;
+    }
+    if ('playbackPositionSeconds' in item && item.playbackPositionSeconds) {
+      return resolveSingleResume({
+        position: item.playbackPositionSeconds,
+        duration: item.durationSeconds || 0,
+        isFinished: false,
+      }).position;
+    }
+    return 0;
   }, [item]);
 
   const handleExit = useCallback(() => {
@@ -128,14 +144,14 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       return true;
     });
 
-    if (client && !customStreamUrl) {
+    if (client && !customStreamUrl && 'MediaSources' in item) {
       // Pick media source ID (or fallback to item.Id)
       const mediaSourceId = item.MediaSources?.[0]?.Id || item.Id;
       const initialSeekSec = calculateInitialSeekPosition();
 
       const service = new VideoPlaybackService({
         client,
-        item,
+        item: item as JellyfinItem,
         mediaSourceId,
         initialPositionSeconds: initialSeekSec,
         mode: streamMode,
@@ -159,9 +175,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, item, handleExit, playSessionId, customStreamUrl]);
 
+  const resolvedCustomUrl = customStreamUrl || ('streamInfo' in item ? item.streamInfo?.url : undefined);
+  const resolvedCustomHeaders = customHeaders || ('streamInfo' in item ? item.streamInfo?.headers : undefined);
+
   // Video stream source URL
-  const mediaSourceId = item.MediaSources?.[0]?.Id || item.Id;
-  const streamUrl = customStreamUrl || (client
+  const mediaSourceId = 'MediaSources' in item ? (item.MediaSources?.[0]?.Id || item.Id) : itemId;
+  const streamUrl = resolvedCustomUrl || (client && 'Id' in item
     ? client.getStreamingUrl(
         item.Id,
         mediaSourceId,
@@ -202,7 +221,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       !showAutoNext &&
       !autoNextDismissedRef.current
     ) {
-      setAutoNextActiveForId(item.Id);
+      setAutoNextActiveForId(itemId);
     }
   };
 
@@ -217,7 +236,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
     if (nextEpisode && !autoNextDismissedRef.current) {
       if (!showAutoNext) {
-        setAutoNextActiveForId(item.Id);
+        setAutoNextActiveForId(itemId);
       }
     } else {
       showInfo('播放已完成');
@@ -225,16 +244,27 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   };
 
-  // Error handling: Auto fallback from direct to transcode stream
+  // Error handling: Auto fallback state machine (T-12)
   const handleError = (error: OnVideoErrorData) => {
-    if (streamMode === 'direct') {
+    const errorMsg = error.error?.errorString || '';
+    const isDecodeError =
+      errorMsg.toLowerCase().includes('decode') ||
+      errorMsg.toLowerCase().includes('codec') ||
+      errorMsg.toLowerCase().includes('unsupport');
+
+    if (isDecodeError) {
+      PlaybackStrategyEngine.recordDecodeFailure('video/h265');
+    }
+
+    if (streamMode === 'direct' && client && 'MediaSources' in item) {
       showInfo('直链播放受限，正在自动切换转码流 (HLS)...');
       setStreamMode('transcode');
       if (playbackServiceRef.current) {
         playbackServiceRef.current.setMode('transcode');
       }
     } else {
-      showError(`播放失败: ${error.error?.errorString || '媒体源无法解码'}`);
+      showError(`播放提示: ${errorMsg || '媒体流暂时无法播放，请稍后重试'}`);
+      setIsPlaying(false);
     }
   };
 
@@ -315,10 +345,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   }, [showError]);
 
-  const titleText = item.SeriesName ? item.SeriesName : item.Name;
-  const subtitleText = item.SeriesName
+  const titleText = 'SeriesName' in item && item.SeriesName
+    ? item.SeriesName
+    : ('Name' in item ? item.Name : item.title);
+  const subtitleText = 'SeriesName' in item && item.SeriesName
     ? `S${item.ParentIndexNumber ?? 1} E${item.IndexNumber ?? 1} · ${item.Name}`
-    : undefined;
+    : ('overview' in item ? item.overview : undefined);
 
   return (
     <View style={styles.container}>
@@ -330,9 +362,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           ref={videoRef}
           source={{
             uri: streamUrl,
-            headers: customHeaders || {
-              'X-Emby-Token': client?.accessToken || '',
-            },
+            headers: resolvedCustomHeaders || (client?.accessToken ? {
+              'X-Emby-Token': client.accessToken,
+            } : undefined),
           }}
           style={StyleSheet.absoluteFill}
           resizeMode={resizeMode}

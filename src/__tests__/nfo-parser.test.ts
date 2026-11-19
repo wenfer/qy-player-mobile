@@ -94,6 +94,19 @@ describe('NfoParser Core Service', () => {
     expect(epMeta.runtimeMinutes).toBe(58);
   });
 
+  it('handles XML entities and comments with high robustness', () => {
+    const xmlWithEntities = `
+<!-- This is a comment about the movie -->
+<movie>
+  <title>Tom &amp; Jerry &#39;Special&#39; &#x26; Friends</title>
+  <plot>A &quot;wild&quot; adventure with Tom &amp; Jerry &lt;2024&gt;</plot>
+</movie>`;
+
+    const meta = parseNfo(xmlWithEntities);
+    expect(meta.title).toBe("Tom & Jerry 'Special' & Friends");
+    expect(meta.plot).toBe('A "wild" adventure with Tom & Jerry <2024>');
+  });
+
   it('handles empty and malformed XML gracefully', () => {
     const emptyMeta = parseNfo('');
     expect(emptyMeta.type).toBe('unknown');

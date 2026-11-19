@@ -8,9 +8,10 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
 
 interface AutoNextOverlayProps {
-  nextEpisode: JellyfinItem;
+  nextEpisode: JellyfinItem | UnifiedMediaItem;
   countdownSeconds?: number;
   onPlayNext: () => void;
   onCancel: () => void;
@@ -48,9 +49,9 @@ export const AutoNextOverlay: React.FC<AutoNextOverlayProps> = ({
     };
   }, [fadeAnim, onPlayNext]);
 
-  const episodeLabel = nextEpisode.IndexNumber
-    ? `第 ${nextEpisode.IndexNumber} 集`
-    : '';
+  const episodeIndex = 'IndexNumber' in nextEpisode ? nextEpisode.IndexNumber : undefined;
+  const episodeName = 'Name' in nextEpisode ? nextEpisode.Name : nextEpisode.title;
+  const episodeLabel = episodeIndex ? `第 ${episodeIndex} 集` : '';
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
@@ -62,7 +63,7 @@ export const AutoNextOverlay: React.FC<AutoNextOverlayProps> = ({
         </View>
 
         <Text style={styles.episodeTitle} numberOfLines={1}>
-          {episodeLabel} {nextEpisode.Name}
+          {episodeLabel ? `${episodeLabel} ` : ''}{episodeName}
         </Text>
 
         <View style={styles.actionsRow}>
