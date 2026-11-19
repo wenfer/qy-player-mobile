@@ -3,7 +3,7 @@
 [![Expo SDK 57](https://img.shields.io/badge/Expo-SDK%2057-000020.svg?style=flat&logo=expo)](https://expo.dev)
 [![React Native 0.86](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg?style=flat&logo=react)](https://reactnative.dev)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=flat&logo=typescript)](https://www.typescriptlang.org)
-[![Tests](https://img.shields.io/badge/Tests-85%2F85%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
+[![Tests](https://img.shields.io/badge/Tests-89%2F89%20Passing-success.svg?style=flat&logo=jest)](https://jestjs.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 一款基于 Expo SDK 57 与 React Native 架构打造的高性能多媒体跨平台移动端客户端，原生支持 **Jellyfin、Emby、115 网盘、WebDAV 及 OpenList** 五大主流媒体源。集成全手势影视播放器、硬件加速解码与 HDR/杜比安全降级链、外挂/内嵌字幕选择、QoS 起播指标采集、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、画中画（PiP）、移动蜂窝流量保护与无模态暗墨设计。
@@ -67,7 +67,7 @@
 | **音频服务** | react-native-track-player 4.1.2 | Android Foreground Service / iOS RemoteCommand |
 | **动效框架** | react-native-reanimated 4.5.1 | UI 线程 60fps 硬件加速动效 |
 | **图片渲染** | expo-image 57.0.5 | 高性能图片渲染，集成智能内存与磁盘二级缓存 |
-| **自动化测试**| Jest 29 + ts-jest | 100% 通过 15 个测试套件，85 项独立单元测试 |
+| **自动化测试**| Jest 29 + ts-jest | 100% 通过 15 个测试套件，89 项独立单元测试 |
 
 ---
 
@@ -90,7 +90,7 @@ npm run ios
 ### 3. 代码质量与自动化验证
 在提交任何代码或发布前，请确保通过以下全量质量流水线：
 ```bash
-# 1. 运行全部单元测试 (15 Suites / 85 Tests)
+# 1. 运行全部单元测试 (15 Suites / 89 Tests)
 npm test
 
 # 2. 静态严格类型检查
