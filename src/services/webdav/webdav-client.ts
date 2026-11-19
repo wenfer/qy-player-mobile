@@ -98,6 +98,23 @@ export class WebDavClient {
   }
 
   /**
+   * Retrieves text contents of a file (e.g. .nfo / .xml / .txt)
+   */
+  public async getFileText(path: string): Promise<string> {
+    const url = this.buildStreamUrl(path);
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        ...this.getAuthHeaders(),
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`WebDAV GET file failed: HTTP ${res.status}`);
+    }
+    return res.text();
+  }
+
+  /**
    * Retrieves directory contents using PROPFIND Depth: 1
    */
   public async listDirectory(path = '/'): Promise<WebDavItem[]> {

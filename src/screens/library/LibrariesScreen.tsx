@@ -43,12 +43,14 @@ interface LibrariesScreenProps {
     headers?: Record<string, string>
   ) => void;
   initialMode?: 'server' | 'custom';
+  onOpenSourceCenter?: () => void;
 }
 
 export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   onSelectMedia,
   onPlayUnifiedMedia,
   initialMode = 'server',
+  onOpenSourceCenter,
 }) => {
   const { showError, showInfo } = useToast();
   const client = clientManager.getActiveClient();
@@ -294,7 +296,27 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
             </View>
 
             {/* Media Grid */}
-            {isLoading && items.length === 0 ? (
+            {!client ? (
+              <View style={styles.emptyBox}>
+                <MaterialCommunityIcons
+                  name="server-network-off"
+                  size={44}
+                  color={colors.textMuted}
+                />
+                <Text style={styles.emptyTitle}>尚未连接媒体服务器</Text>
+                <Text style={styles.emptySubtitle}>
+                  连接 Emby / Jellyfin 服务器即可同步分类片库，或点击顶部切换至「网络挂载源」。
+                </Text>
+                <TouchableOpacity
+                  style={styles.connectServerSmallBtn}
+                  onPress={onOpenSourceCenter}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="plus-circle" size={16} color="#FFFFFF" />
+                  <Text style={styles.connectServerSmallBtnText}>添加媒体服务器</Text>
+                </TouchableOpacity>
+              </View>
+            ) : isLoading && items.length === 0 ? (
               <View style={styles.loadingBox}>
                 <ActivityIndicator size="small" color="#3B82F6" />
                 <Text style={styles.loadingText}>正在检索库内媒体...</Text>
@@ -343,7 +365,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 ListFooterComponent={
                   <TouchableOpacity
                     style={styles.addSourcePill}
-                    onPress={() => setShowAddModal(true)}
+                    onPress={onOpenSourceCenter || (() => setShowAddModal(true))}
                     activeOpacity={0.8}
                   >
                     <MaterialCommunityIcons
@@ -663,10 +685,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
   },
   emptyTitle: {
-    color: colors.textMuted,
-    fontSize: 13,
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
     marginTop: 12,
     textAlign: 'center',
+  },
+  emptySubtitle: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    marginTop: 6,
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 20,
+  },
+  connectServerSmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 16,
+    gap: 6,
+  },
+  connectServerSmallBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   gridContent: {
     paddingHorizontal: 20,

@@ -19,7 +19,7 @@ import { colors } from '../theme';
 const Stack = createNativeStackNavigator();
 
 export const RootNavigator: React.FC = () => {
-  const { isAuthenticated, isInitialized, initAuth } = useAuthStore();
+  const { isInitialized, initAuth } = useAuthStore();
 
   const [selectedMedia, setSelectedMedia] = useState<JellyfinItem | null>(null);
   const [playingMedia, setPlayingMedia] = useState<{
@@ -128,7 +128,7 @@ export const RootNavigator: React.FC = () => {
   }
 
   // 1. Full-screen Video Player (AC-VIDEO-01 ~ AC-VIDEO-05)
-  if (isAuthenticated && playingMedia) {
+  if (playingMedia) {
     const activeItem = playingMedia.episode || playingMedia.item;
     const activeKey = 'Id' in activeItem ? activeItem.Id : activeItem.id;
     return (
@@ -166,7 +166,7 @@ export const RootNavigator: React.FC = () => {
 
   return (
     <>
-      {isAuthenticated && selectedMedia ? (
+      {selectedMedia ? (
         <MediaDetailScreen
           itemId={selectedMedia.Id}
           initialItem={selectedMedia}
@@ -182,19 +182,16 @@ export const RootNavigator: React.FC = () => {
               animation: 'fade',
             }}
           >
-            {isAuthenticated ? (
-              <Stack.Screen name="MainTabs">
-                {() => (
-                  <MainTabNavigator
-                    onSelectMedia={handleSelectMedia}
-                    onPlay115Video={handlePlay115Video}
-                    onPlayUnifiedMedia={handlePlayUnifiedMedia}
-                  />
-                )}
-              </Stack.Screen>
-            ) : (
-              <Stack.Screen name="Login" component={LoginScreen} />
-            )}
+            <Stack.Screen name="MainTabs">
+              {() => (
+                <MainTabNavigator
+                  onSelectMedia={handleSelectMedia}
+                  onPlay115Video={handlePlay115Video}
+                  onPlayUnifiedMedia={handlePlayUnifiedMedia}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Login" component={LoginScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       )}

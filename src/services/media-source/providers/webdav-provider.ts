@@ -1,6 +1,7 @@
 /**
  * WebDAV Media Source Provider
- * Adapts WebDavClient to the unified IMediaSourceProvider interface.
+ * Adapts WebDavClient to the unified IMediaSourceProvider interface
+ * with companion NFO metadata scraping & customizable user preferences.
  */
 
 import { WebDavClient, WebDavConfig, WebDavItem } from '../../webdav/webdav-client';
@@ -11,6 +12,8 @@ import {
   UnifiedMediaItem,
   UnifiedStreamInfo,
 } from '../types';
+import { parseNfo, NfoMetadata } from '../../../core/nfo/nfo-parser';
+import { NfoSettingsStorageService, NfoSettings } from '../../storage/nfo-settings';
 
 export class WebDavSourceProvider implements IMediaSourceProvider {
   public readonly type: MediaSourceType = 'webdav';
@@ -30,9 +33,13 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
 
   public async getDirectory(path = '/'): Promise<UnifiedDirectoryResult> {
     const rawItems = await this.client.listDirectory(path);
+    const nfoSettings = NfoSettingsStorageService.getSettings();
 
-    // Group companion image posters with videos
+    // 1. Group companion image posters and NFO files
     const imageMap = new Map<string, string>();
+    const nfoMap = new Map<string, WebDavItem>();
+    let globalNfoItem: WebDavItem | undefined;
+
     for (const item of rawItems) {
       if (item.mediaCategory === 'image') {
         const base = item.name.replace(/\.[^.]+$/, '').toLowerCase();
@@ -40,12 +47,47 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
         if (base === 'poster' || base === 'folder' || base === 'cover') {
           imageMap.set('__default_poster__', item.streamUrl);
         }
+      } else if (item.mediaCategory === 'nfo') {
+        const base = item.name.replace(/\.[^.]+$/, '').toLowerCase();
+        nfoMap.set(base, item);
+        if (base === 'movie' || base === 'tvshow') {
+          globalNfoItem = item;
+        }
       }
+    }
+
+    // 2. Fetch and parse NFO metadata if enabled
+    const parsedNfoMap = new Map<string, NfoMetadata>();
+    if (nfoSettings.enableNfoScraping) {
+      const videoItems = rawItems.filter((i) => i.mediaCategory === 'video');
+      const nfosToFetch = new Map<string, WebDavItem>();
+
+      for (const v of videoItems) {
+        const base = v.name.replace(/\.[^.]+$/, '').toLowerCase();
+        const targetNfo = nfoMap.get(base) || globalNfoItem;
+        if (targetNfo) {
+          nfosToFetch.set(targetNfo.href, targetNfo);
+        }
+      }
+
+      await Promise.allSettled(
+        Array.from(nfosToFetch.values()).map(async (nfoFile) => {
+          try {
+            const xml = await this.client.getFileText(nfoFile.href);
+            const metadata = parseNfo(xml);
+            parsedNfoMap.set(nfoFile.href, metadata);
+          } catch {
+            // Gracefully ignore fetch/parse failures
+          }
+        })
+      );
     }
 
     const items: UnifiedMediaItem[] = rawItems
       .filter((i) => i.isDirectory || i.mediaCategory === 'video' || i.mediaCategory === 'audio')
-      .map((item) => this.toUnifiedItem(item, imageMap));
+      .map((item) =>
+        this.toUnifiedItem(item, imageMap, nfoMap, parsedNfoMap, globalNfoItem, nfoSettings)
+      );
 
     return {
       currentPath: path,
@@ -66,29 +108,61 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
 
   public toUnifiedItem(
     item: WebDavItem,
-    imageMap?: Map<string, string>
+    imageMap?: Map<string, string>,
+    nfoMap?: Map<string, WebDavItem>,
+    parsedNfoMap?: Map<string, NfoMetadata>,
+    globalNfoItem?: WebDavItem,
+    nfoSettings?: NfoSettings
   ): UnifiedMediaItem {
     let mediaType: UnifiedMediaItem['type'] = 'folder';
     if (!item.isDirectory) {
       mediaType = item.mediaCategory === 'audio' ? 'audio' : 'video';
     }
 
+    const base = item.name.replace(/\.[^.]+$/, '').toLowerCase();
+
     // Match companion poster
     let posterUrl: string | undefined;
     if (imageMap) {
-      const base = item.name.replace(/\.[^.]+$/, '').toLowerCase();
       posterUrl = imageMap.get(base) || imageMap.get('__default_poster__');
+    }
+
+    // Match companion NFO
+    let title = item.name;
+    let overview: string | undefined;
+    let year: number | undefined;
+    let rating: number | undefined;
+    let backdropUrl: string | undefined;
+
+    const targetNfoItem = nfoMap?.get(base) || globalNfoItem;
+    const nfoMetadata = targetNfoItem ? parsedNfoMap?.get(targetNfoItem.href) : undefined;
+
+    if (nfoMetadata && nfoSettings?.enableNfoScraping) {
+      if (nfoSettings.preferNfoTitle && nfoMetadata.title) {
+        title = nfoMetadata.title;
+      }
+      overview = nfoMetadata.plot;
+      year = nfoMetadata.year;
+      rating = nfoMetadata.rating;
+      backdropUrl = nfoMetadata.fanart;
+      if (nfoSettings.preferNfoPoster && nfoMetadata.poster) {
+        posterUrl = nfoMetadata.poster;
+      }
     }
 
     return {
       id: item.href,
       sourceType: this.type,
       sourceId: this.id,
-      title: item.name,
+      title,
       type: mediaType,
       path: item.href,
       sizeBytes: item.sizeBytes,
       posterUrl,
+      backdropUrl,
+      overview,
+      year,
+      rating,
       isFolder: item.isDirectory,
     };
   }

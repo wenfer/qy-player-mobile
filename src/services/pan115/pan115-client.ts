@@ -6,6 +6,7 @@ import {
   secureClearCredentials,
 } from '../storage/credential-security';
 import { parseNfo, NfoMetadata } from '../../core/nfo/nfo-parser';
+import { NfoSettingsStorageService } from '../storage/nfo-settings';
 
 export interface Pan115User {
   userId: string;
@@ -376,8 +377,9 @@ export class Pan115Client {
       });
       const targetPoster = specificPoster || globalPoster;
 
+      const nfoSettings = NfoSettingsStorageService.getSettings();
       let nfoMetadata: NfoMetadata | undefined;
-      if (targetNfo) {
+      if (targetNfo && nfoSettings.enableNfoScraping) {
         try {
           const xml = await this.fetchNfoContent(targetNfo.pickcode);
           nfoMetadata = parseNfo(xml);
@@ -387,9 +389,13 @@ export class Pan115Client {
       }
 
       // Poster resolution
-      let posterUrl = nfoMetadata?.poster;
-      if (!posterUrl && targetPoster) {
+      let posterUrl: string | undefined;
+      if (nfoSettings.preferNfoPoster && nfoMetadata?.poster) {
+        posterUrl = nfoMetadata.poster;
+      } else if (targetPoster) {
         posterUrl = targetPoster.thumbUrl;
+      } else {
+        posterUrl = nfoMetadata?.poster;
       }
 
       let backdropUrl = nfoMetadata?.fanart;

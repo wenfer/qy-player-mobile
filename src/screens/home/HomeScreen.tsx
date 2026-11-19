@@ -27,12 +27,14 @@ interface HomeScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
   onOpenLibraries?: () => void;
   onAddNewServer?: () => void;
+  onOpenSourceCenter?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectMedia,
   onOpenLibraries,
   onAddNewServer,
+  onOpenSourceCenter,
 }) => {
   const { activeServer, logout, reconnect, reconnectStatus, isReconnecting } =
     useAuthStore();
@@ -42,7 +44,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
   const [continueWatching, setContinueWatching] = useState<JellyfinItem[]>([]);
   const [latestItems, setLatestItems] = useState<JellyfinItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(Boolean(activeServer));
   const [refreshing, setRefreshing] = useState(false);
   const [showServerSwitcher, setShowServerSwitcher] = useState(false);
 
@@ -177,20 +179,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Floating Media Source Switcher Button */}
           <TouchableOpacity
             style={styles.floatingSourceButton}
-            onPress={() => setShowServerSwitcher(true)}
+            onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
             activeOpacity={0.75}
           >
             <View
               style={[
                 styles.serverStatusDot,
                 {
-                  backgroundColor:
-                    reconnectStatus === 'connected' ? colors.success : colors.warning,
+                  backgroundColor: !activeServer
+                    ? colors.primary
+                    : reconnectStatus === 'connected'
+                    ? colors.success
+                    : colors.warning,
                 },
               ]}
             />
             <Text style={styles.sourcePillText} numberOfLines={1}>
-              {activeServer?.name || '媒体源'}
+              {activeServer?.name || '添加媒体源'}
             </Text>
             <MaterialCommunityIcons
               name="chevron-down"
@@ -201,7 +206,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         {/* Server Status Ribbon if offline or checking */}
-        {reconnectStatus !== 'connected' && (
+        {activeServer && reconnectStatus !== 'connected' && (
           <TouchableOpacity
             style={styles.statusRibbon}
             onPress={handleManualReconnect}
@@ -231,102 +236,181 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
         )}
 
-        {/* Section 1: Continue Watching (AC-MEDIA-01) */}
-        {continueWatching.length > 0 && (
-          <View style={styles.sectionContainer}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>继续观看</Text>
-              <Text style={styles.sectionCount}>{continueWatching.length} 部未完</Text>
-            </View>
+        {/* WELCOME HERO SECTION WHEN NO SERVER CONNECTED */}
+        {!activeServer ? (
+          <View style={styles.welcomeSection}>
+            <View style={styles.welcomeHeroCard}>
+              <View style={styles.welcomeBadge}>
+                <MaterialCommunityIcons name="play-box-multiple" size={15} color={colors.primary} />
+                <Text style={styles.welcomeBadgeText}>流媒体与私有网盘聚合</Text>
+              </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalScroll}
-            >
-              {continueWatching.map((item) => (
-                <MediaCard
-                  key={item.Id}
-                  item={item}
-                  variant="backdrop"
-                  onPress={onSelectMedia}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        )}
+              <Text style={styles.welcomeHeroTitle}>欢迎使用 QY Player</Text>
+              <Text style={styles.welcomeHeroSubtitle}>
+                随时随地连接您的私有影视库。无需单一绑定，支持 Emby、Jellyfin、115 云盘直链以及 WebDAV / AList 本地与网络挂载源。
+              </Text>
 
-        {/* Section 2: Latest Added (AC-MEDIA-01) */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>最新入库</Text>
-            {latestItems.length > 0 && (
-              <Text style={styles.sectionCount}>{latestItems.length} 部更新</Text>
-            )}
-          </View>
-
-          {isLoading && latestItems.length === 0 ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="small" color="#3B82F6" />
-              <Text style={styles.loadingText}>正在载入媒体海报墙...</Text>
-            </View>
-          ) : latestItems.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="filmstrip" size={32} color="#7a8296" />
-              <Text style={styles.emptyTitle}>暂无最新媒体</Text>
-            </View>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalScroll}
-            >
-              {latestItems.map((item) => (
-                <MediaCard
-                  key={item.Id}
-                  item={item}
-                  variant="poster"
-                  onPress={onSelectMedia}
-                />
-              ))}
-            </ScrollView>
-          )}
-        </View>
-
-        {/* Section 3: Media Libraries Classification */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>媒体库</Text>
-            <TouchableOpacity onPress={onOpenLibraries}>
-              <Text style={styles.sectionMore}>查看全部</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.libraryGrid}>
-            {libraries.map((lib) => (
               <TouchableOpacity
-                key={lib.Id}
-                style={styles.libraryCard}
-                activeOpacity={0.75}
-                onPress={onOpenLibraries}
+                style={styles.welcomePrimaryBtn}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.8}
               >
-                <View style={styles.libraryIconWrapper}>
-                  <MaterialCommunityIcons
-                    name={getLibraryIcon(lib.CollectionType)}
-                    size={22}
-                    color="#a3a9b8"
-                  />
-                </View>
-                <Text style={styles.libraryName} numberOfLines={1}>
-                  {lib.Name}
-                </Text>
-                <Text style={styles.libraryType}>
-                  {lib.CollectionType || 'mixed'}
-                </Text>
+                <MaterialCommunityIcons name="plus-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.welcomePrimaryBtnText}>添加与管理媒体源</Text>
               </TouchableOpacity>
-            ))}
+            </View>
+
+            <Text style={styles.guideSectionTitle}>支持的媒体源类型</Text>
+            <View style={styles.guideCardsGrid}>
+              <TouchableOpacity
+                style={styles.guideCard}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.guideIconTile, { backgroundColor: colors.primaryLight }]}>
+                  <MaterialCommunityIcons name="server-network" size={22} color={colors.primary} />
+                </View>
+                <Text style={styles.guideCardTitle}>Emby / Jellyfin</Text>
+                <Text style={styles.guideCardDesc}>个人媒体中心与海报墙同步</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.guideCard}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.guideIconTile, { backgroundColor: colors.indigoLight }]}>
+                  <MaterialCommunityIcons name="folder-network" size={22} color={colors.indigo} />
+                </View>
+                <Text style={styles.guideCardTitle}>WebDAV 挂载</Text>
+                <Text style={styles.guideCardDesc}>群晖 NAS 与 NFO 本地刮削</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.guideCard}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.guideIconTile, { backgroundColor: colors.purpleLight }]}>
+                  <MaterialCommunityIcons name="cloud" size={22} color={colors.purple} />
+                </View>
+                <Text style={styles.guideCardTitle}>115 云盘</Text>
+                <Text style={styles.guideCardDesc}>原画极速免下载直链播放</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.guideCard}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.guideIconTile, { backgroundColor: colors.warningLight }]}>
+                  <MaterialCommunityIcons name="cloud-sync" size={22} color={colors.warning} />
+                </View>
+                <Text style={styles.guideCardTitle}>AList 聚合挂载</Text>
+                <Text style={styles.guideCardDesc}>多网盘多存储一键访问</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        ) : (
+          <>
+            {/* Section 1: Continue Watching (AC-MEDIA-01) */}
+            {continueWatching.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>继续观看</Text>
+                  <Text style={styles.sectionCount}>{continueWatching.length} 部未完</Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {continueWatching.map((item) => (
+                    <MediaCard
+                      key={item.Id}
+                      item={item}
+                      variant="backdrop"
+                      onPress={onSelectMedia}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Section 2: Latest Added (AC-MEDIA-01) */}
+            <View style={styles.sectionContainer}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>最新入库</Text>
+                {latestItems.length > 0 && (
+                  <Text style={styles.sectionCount}>{latestItems.length} 部更新</Text>
+                )}
+              </View>
+
+              {isLoading && latestItems.length === 0 ? (
+                <View style={styles.loadingBox}>
+                  <ActivityIndicator size="small" color="#3B82F6" />
+                  <Text style={styles.loadingText}>正在载入媒体海报墙...</Text>
+                </View>
+              ) : latestItems.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <MaterialCommunityIcons name="filmstrip" size={32} color="#7a8296" />
+                  <Text style={styles.emptyTitle}>暂无最新媒体</Text>
+                </View>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {latestItems.map((item) => (
+                    <MediaCard
+                      key={item.Id}
+                      item={item}
+                      variant="poster"
+                      onPress={onSelectMedia}
+                    />
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+
+            {/* Section 3: Media Libraries Classification */}
+            <View style={styles.sectionContainer}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>媒体库</Text>
+                <TouchableOpacity onPress={onOpenLibraries}>
+                  <Text style={styles.sectionMore}>查看全部</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.libraryGrid}>
+                {libraries.map((lib) => (
+                  <TouchableOpacity
+                    key={lib.Id}
+                    style={styles.libraryCard}
+                    activeOpacity={0.75}
+                    onPress={onOpenLibraries}
+                  >
+                    <View style={styles.libraryIconWrapper}>
+                      <MaterialCommunityIcons
+                        name={getLibraryIcon(lib.CollectionType)}
+                        size={22}
+                        color="#a3a9b8"
+                      />
+                    </View>
+                    <Text style={styles.libraryName} numberOfLines={1}>
+                      {lib.Name}
+                    </Text>
+                    <Text style={styles.libraryType}>
+                      {lib.CollectionType || 'mixed'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
 
       {/* Server Switcher Modal */}
@@ -557,5 +641,114 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
     fontWeight: '500',
+  },
+  welcomeSection: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  welcomeHeroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
+    marginBottom: 24,
+  },
+  welcomeBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    gap: 5,
+    marginBottom: 12,
+  },
+  welcomeBadgeText: {
+    color: colors.primary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  welcomeHeroTitle: {
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    marginBottom: 8,
+  },
+  welcomeHeroSubtitle: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  welcomePrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 13,
+    borderRadius: 12,
+    gap: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  welcomePrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  guideSectionTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    marginBottom: 12,
+  },
+  guideCardsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  guideCard: {
+    width: '48%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  guideIconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  guideCardTitle: {
+    color: colors.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  guideCardDesc: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 15,
   },
 });

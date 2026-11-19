@@ -112,7 +112,7 @@ function extractArtworks(xml: string): { poster?: string; fanart?: string } {
   let poster: string | undefined;
   let fanart: string | undefined;
 
-  // 1. Poster thumb: <thumb aspect="poster">...</thumb> or standalone <poster>
+  // 1. Poster thumb: <thumb aspect="poster">...</thumb> or standalone <poster> or first <thumb>
   const posterTag = getTagContent(xml, 'poster');
   if (posterTag && posterTag.startsWith('http')) {
     poster = posterTag;
@@ -120,6 +120,11 @@ function extractArtworks(xml: string): { poster?: string; fanart?: string } {
     const posterMatch = xml.match(/<thumb[^>]*aspect=["']poster["'][^>]*>([\s\S]*?)<\/thumb>/i);
     if (posterMatch) {
       poster = cleanXmlText(posterMatch[1]);
+    } else {
+      const plainThumb = getTagContent(xml, 'thumb');
+      if (plainThumb && plainThumb.startsWith('http')) {
+        poster = plainThumb;
+      }
     }
   }
 

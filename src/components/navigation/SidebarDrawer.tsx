@@ -226,7 +226,13 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
             <View style={styles.serverCardLeft}>
               <View style={styles.serverAvatar}>
                 <MaterialCommunityIcons
-                  name={activeServer?.serverType === 'emby' ? 'server-network' : 'nas'}
+                  name={
+                    !activeServer
+                      ? 'plus-circle-outline'
+                      : activeServer.serverType === 'emby'
+                      ? 'server-network'
+                      : 'nas'
+                  }
                   size={20}
                   color={colors.primary}
                 />
@@ -234,20 +240,25 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
               <View style={styles.serverInfo}>
                 <View style={styles.serverNameRow}>
                   <Text style={styles.serverName} numberOfLines={1}>
-                    {activeServer?.name || '本地媒体服务'}
+                    {activeServer?.name || '未连接媒体服务'}
                   </Text>
                   <View
                     style={[
                       styles.statusDot,
                       {
-                        backgroundColor:
-                          reconnectStatus === 'connected' ? colors.success : colors.warning,
+                        backgroundColor: !activeServer
+                          ? colors.primary
+                          : reconnectStatus === 'connected'
+                          ? colors.success
+                          : colors.warning,
                       },
                     ]}
                   />
                 </View>
                 <Text style={styles.serverUser} numberOfLines={1}>
-                  账号: {activeServer?.username || 'admin'} · 点击切换媒体源
+                  {activeServer
+                    ? `账号: ${activeServer.username} · 点击切换媒体源`
+                    : '点击快速添加 Emby / 115 / WebDAV'}
                 </Text>
               </View>
             </View>
@@ -325,17 +336,21 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
-                <Text style={styles.sourceSwitcherActionText}>切换源</Text>
+                <Text style={styles.sourceSwitcherActionText}>
+                  {activeServer ? '媒体源中心' : '＋ 添加媒体源'}
+                </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.logoutAction}
-                onPress={handleConfirmLogout}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="power" size={18} color={colors.error} />
-                <Text style={styles.logoutActionText}>退出</Text>
-              </TouchableOpacity>
+              {activeServer && (
+                <TouchableOpacity
+                  style={styles.logoutAction}
+                  onPress={handleConfirmLogout}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="power" size={18} color={colors.error} />
+                  <Text style={styles.logoutActionText}>退出</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             <Text style={styles.versionText}>

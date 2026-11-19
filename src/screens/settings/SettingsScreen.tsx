@@ -8,11 +8,13 @@ import {
   Switch,
   StatusBar,
   Alert,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
+import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import {
   AuthStorageService,
   CustomSourceStorageService,
@@ -30,10 +32,22 @@ import { colors } from '../../theme';
 
 interface SettingsScreenProps {
   onAddNewServer?: () => void;
+  onOpenSourceCenter?: () => void;
 }
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }) => {
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+  onAddNewServer,
+  onOpenSourceCenter,
+}) => {
   const { activeServer, logout } = useAuthStore();
+  const {
+    enableNfoScraping,
+    preferNfoTitle,
+    preferNfoPoster,
+    setEnableNfoScraping,
+    setPreferNfoTitle,
+    setPreferNfoPoster,
+  } = useNfoSettingsStore();
   const { showSuccess } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
@@ -115,45 +129,56 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
         {/* Server Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>当前媒体服务器</Text>
-          <View style={styles.serverRow}>
-            <View style={styles.serverIconBox}>
-              <MaterialCommunityIcons name="server" size={24} color={colors.primary} />
-            </View>
-            <View style={styles.serverInfo}>
-              <Text style={styles.serverName}>{activeServer?.name}</Text>
-              <Text style={styles.serverUrl}>
-                {maskIpAddress(activeServer?.url || '')}
-              </Text>
-              <Text style={styles.serverUser}>
-                账户: {activeServer?.username} ·{' '}
-                {activeServer?.serverType?.toUpperCase()}
-                {activeServer?.version ? ` (v${activeServer.version})` : ''}
-              </Text>
-            </View>
-          </View>
+          {activeServer ? (
+            <>
+              <View style={styles.serverRow}>
+                <View style={styles.serverIconBox}>
+                  <MaterialCommunityIcons name="server" size={24} color={colors.primary} />
+                </View>
+                <View style={styles.serverInfo}>
+                  <Text style={styles.serverName}>{activeServer.name}</Text>
+                  <Text style={styles.serverUrl}>
+                    {maskIpAddress(activeServer.url || '')}
+                  </Text>
+                  <Text style={styles.serverUser}>
+                    账户: {activeServer.username} ·{' '}
+                    {activeServer.serverType?.toUpperCase()}
+                    {activeServer.version ? ` (v${activeServer.version})` : ''}
+                  </Text>
+                </View>
+              </View>
 
-          <TouchableOpacity
-            style={styles.switchServerBtn}
-            onPress={() => setShowServerSwitcher(true)}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
-            <Text style={styles.switchServerBtnText}>切换其他服务器</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.switchServerBtn}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
+                <Text style={styles.switchServerBtnText}>切换与管理服务器</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <View style={styles.noServerPromptBox}>
+              <Text style={styles.noServerPromptText}>尚未连接 Emby 或 Jellyfin 服务器</Text>
+              <TouchableOpacity
+                style={styles.connectServerBtn}
+                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons name="plus-circle" size={16} color="#FFFFFF" />
+                <Text style={styles.connectServerBtnText}>连接媒体服务器</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        {/* Multi-Source Aggregation Management */}
+        {/* Multi-Source Aggregation Management (Redesigned & Streamlined) */}
         <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>多源挂载管理 (WebDAV / OpenList)</Text>
-            <TouchableOpacity
-              style={styles.addSourceSmallBtn}
-              onPress={() => setShowAddCustomSource(true)}
-              activeOpacity={0.8}
-            >
-              <MaterialCommunityIcons name="plus" size={14} color={colors.primary} />
-              <Text style={styles.addSourceSmallBtnText}>添加挂载源</Text>
-            </TouchableOpacity>
+          <View style={styles.mountHeaderSection}>
+            <Text style={styles.cardTitle}>存储与挂载源</Text>
+            <Text style={styles.cardSubtitle}>
+              支持 WebDAV、AList 及 115 网盘外部存储，无需下载直接播放。
+            </Text>
           </View>
 
           {customSources.length === 0 ? (
@@ -161,44 +186,125 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onAddNewServer }
               <MaterialCommunityIcons
                 name="folder-network-outline"
                 size={28}
-                color="#4b5563"
+                color={colors.textMuted}
               />
               <Text style={styles.emptySourcesText}>
-                暂未添加外部挂载源，可点击上方按钮挂载 WebDAV 或 AList
+                暂未添加外部挂载源，可点击下方按钮配置 WebDAV 或 AList
               </Text>
             </View>
           ) : (
-            customSources.map((s) => (
-              <View key={s.id} style={styles.sourceItemRow}>
-                <View style={styles.sourceIconBox}>
-                  <MaterialCommunityIcons
-                    name={s.type === 'webdav' ? 'folder-network' : 'cloud'}
-                    size={20}
-                    color="#3B82F6"
-                  />
+            <View style={styles.sourceItemsList}>
+              {customSources.map((s) => (
+                <View key={s.id} style={styles.sourceItemRow}>
+                  <View style={styles.sourceIconBox}>
+                    <MaterialCommunityIcons
+                      name={s.type === 'webdav' ? 'folder-network' : 'cloud'}
+                      size={20}
+                      color={colors.primary}
+                    />
+                  </View>
+                  <View style={styles.sourceInfoCol}>
+                    <Text style={styles.sourceNameText} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={styles.sourceUrlText} numberOfLines={1}>
+                      {s.type.toUpperCase()} · {maskIpAddress(s.url)}
+                      {s.basePath ? ` (${s.basePath})` : ''}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.removeSourceBtn}
+                    onPress={() => handleRemoveCustomSource(s)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <MaterialCommunityIcons
+                      name="trash-can-outline"
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.sourceInfoCol}>
-                  <Text style={styles.sourceNameText} numberOfLines={1}>
-                    {s.name}
-                  </Text>
-                  <Text style={styles.sourceUrlText} numberOfLines={1}>
-                    {s.type.toUpperCase()} · {maskIpAddress(s.url)}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.removeSourceBtn}
-                  onPress={() => handleRemoveCustomSource(s)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialCommunityIcons
-                    name="trash-can-outline"
-                    size={18}
-                    color="#7a8296"
-                  />
-                </TouchableOpacity>
-              </View>
-            ))
+              ))}
+            </View>
           )}
+
+          {/* Full-width clean Apple button inside the card (zero overflow) */}
+          <TouchableOpacity
+            style={styles.addMountSourceBtn}
+            onPress={onOpenSourceCenter || (() => setShowAddCustomSource(true))}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="plus" size={17} color={colors.primary} />
+            <Text style={styles.addMountSourceBtnText}>添加与管理挂载源</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* NFO & Local Metadata Scraping Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>元数据与 NFO 刮削</Text>
+          <Text style={styles.cardSubtitle}>
+            针对 WebDAV 挂载与网盘，自动读取同级 .nfo 描述文件呈现影视海报与剧情。
+          </Text>
+
+          <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: colors.primaryLight }]}>
+              <MaterialCommunityIcons name="file-document-outline" size={18} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>读取本地 NFO 影视信息</Text>
+              <Text style={styles.settingDesc}>
+                自动解析同级同名及 movie.nfo、tvshow.nfo 中的剧情简介与年份
+              </Text>
+            </View>
+            <Switch
+              value={enableNfoScraping}
+              onValueChange={setEnableNfoScraping}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: colors.indigoLight }]}>
+              <MaterialCommunityIcons name="format-title" size={18} color={colors.indigo} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>优先使用 NFO 中文片名</Text>
+              <Text style={styles.settingDesc}>
+                以 NFO 内记录的标准影视片名替代原始视频文件名
+              </Text>
+            </View>
+            <Switch
+              value={preferNfoTitle}
+              onValueChange={setPreferNfoTitle}
+              disabled={!enableNfoScraping}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          <View style={styles.settingItem}>
+            <View style={[styles.sfIconTile, { backgroundColor: colors.purpleLight }]}>
+              <MaterialCommunityIcons name="image-outline" size={18} color={colors.purple} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>优先提取 NFO 海报与同级剧照</Text>
+              <Text style={styles.settingDesc}>
+                自动匹配同级 poster.jpg、fanart.jpg 或 NFO 指定海报链接
+              </Text>
+            </View>
+            <Switch
+              value={preferNfoPoster}
+              onValueChange={setPreferNfoPoster}
+              disabled={!enableNfoScraping}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
         </View>
 
         {/* Device Capabilities & Hardware Decoding Engine */}
@@ -610,27 +716,59 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 6,
   },
-  cardHeaderRow: {
+  noServerPromptBox: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  noServerPromptText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  connectServerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    gap: 6,
+  },
+  connectServerBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  mountHeaderSection: {
+    marginBottom: 10,
+  },
+  cardSubtitle: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 2,
     marginBottom: 12,
   },
-  addSourceSmallBtn: {
+  sourceItemsList: {
+    marginBottom: 12,
+  },
+  addMountSourceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.2)',
-    gap: 4,
+    borderColor: 'rgba(0, 113, 227, 0.15)',
+    gap: 6,
   },
-  addSourceSmallBtnText: {
+  addMountSourceBtnText: {
     color: colors.primary,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   emptySourcesBox: {
     paddingVertical: 20,

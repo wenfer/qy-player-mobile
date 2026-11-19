@@ -11,7 +11,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { MiniPlayer } from '../components/player/MiniPlayer';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { SidebarDrawer } from '../components/navigation/SidebarDrawer';
-import { ServerSwitcherModal } from '../components/auth/ServerSwitcherModal';
+import { UnifiedSourceManagerModal } from '../components/media-source/UnifiedSourceManagerModal';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
 import { colors } from '../theme';
@@ -73,6 +73,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           <HomeScreen
             onSelectMedia={onSelectMedia}
             onAddNewServer={onAddNewServer}
+            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
           />
         )}
       </Tab.Screen>
@@ -95,6 +96,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onSelectMedia={onSelectMedia}
             onPlayUnifiedMedia={onPlayUnifiedMedia}
             initialMode={librariesMode}
+            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
           />
         )}
       </Tab.Screen>
@@ -143,7 +145,12 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {() => <SettingsScreen onAddNewServer={onAddNewServer} />}
+        {() => (
+          <SettingsScreen
+            onAddNewServer={onAddNewServer}
+            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+          />
+        )}
       </Tab.Screen>
     </Tab.Navigator>
 
@@ -159,14 +166,10 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       onOpenLibrariesMode={(mode) => setLibrariesMode(mode)}
     />
 
-    {/* Global Media Source Switcher Modal */}
-    <ServerSwitcherModal
+    {/* Global Unified Media Source Center Modal (Emby, 115, WebDAV, AList & NFO) */}
+    <UnifiedSourceManagerModal
       visible={showSourceSwitcher}
       onClose={() => setShowSourceSwitcher(false)}
-      onAddNewServer={() => {
-        setShowSourceSwitcher(false);
-        onAddNewServer?.();
-      }}
     />
   </View>
   );
