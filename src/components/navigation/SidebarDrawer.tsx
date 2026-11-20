@@ -16,6 +16,7 @@ import { useDrawerStore } from '../../stores/drawer-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { navigateTab } from '../../navigation/navigation-service';
 import { colors } from '../../theme';
+import { APP_NAME, APP_VERSION } from '../../core/constants/version';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(320, SCREEN_WIDTH * 0.82);
@@ -354,7 +355,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
             </View>
 
             <Text style={styles.versionText}>
-              QY Player v1.0.0
+              {APP_NAME} v{APP_VERSION}
             </Text>
           </View>
         </SafeAreaView>

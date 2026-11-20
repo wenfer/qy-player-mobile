@@ -29,6 +29,7 @@ import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { useToast } from '../../components/common/Toast';
 import { colors } from '../../theme';
+import { APP_VERSION, APP_SDK_INFO } from '../../core/constants/version';
 
 interface SettingsScreenProps {
   onAddNewServer?: () => void;
@@ -498,7 +499,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={styles.cardTitle}>关于应用</Text>
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>版本</Text>
-            <Text style={styles.aboutVal}>v1.0.0 (Expo SDK 57)</Text>
+            <Text style={styles.aboutVal}>v{APP_VERSION} ({APP_SDK_INFO})</Text>
           </View>
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>架构体系</Text>

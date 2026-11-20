@@ -1,6 +1,7 @@
 import { create, AxiosInstance } from 'axios';
 import { ApiError } from './errors';
 import { maskSensitiveData } from './url-helper';
+import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
 
 export interface JellyfinServerInfo {
   Id: string;
@@ -130,7 +131,7 @@ export class JellyfinClient {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       'X-Emby-Authorization':
-        'MediaBrowser Client="QY-Player-Mobile", Device="Mobile", DeviceId="qy-player-mobile", Version="1.0.0"',
+        `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
     };
     if (this.accessToken) {
       headers['X-Emby-Token'] = this.accessToken;

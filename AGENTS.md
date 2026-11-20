@@ -29,6 +29,31 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## 版本号规范（Versioning Rules）
+
+本项目版本号统一采用 **“年(两位)周(两位)自增编号(两位)”** 规则，后续所有发版、构建打包必须严格遵守如下规范：
+
+### 1. 结构定义：`YY.WW.NN`
+- **年 (YY, 2位)**：公历年份后两位（例如 2026 年为 `26`）。
+- **周 (WW, 2位)**：ISO-8601 标准自然周序号，固定两位，不足两位前缀补零（`01` ~ `53`，例如第 47 周为 `47`，第 5 周为 `05`）。
+- **自增编号 (NN, 2位)**：当周发版序号，固定两位，从 `01` 开始自增（`01` ~ `99`，跨周自动重置为 `01`）。
+
+### 2. 各配置文件映射关系
+- **应用展示版本号 (`version`)**：格式为 `YY.WW.NN`（例如：`26.47.01`）。
+  - 同步写入：`app.json` (`expo.version`)、`package.json` (`version`)、`src/core/constants/version.ts` (`APP_VERSION`)。
+- **Android 构建版本号 (`versionCode`)**：格式为纯数字整数 `YYWWNN`（例如：`264701`）。
+  - 写入：`app.json` (`expo.android.versionCode`)。
+  - 说明：符合 Android `versionCode` 必须为单调递增 32 位整型的要求（上限 21 亿，`YYWWNN` 约为 26 万，极其安全且天然单调递增）。
+- **iOS 构建版本号 (`buildNumber`)**：格式为字符串 `"YYWWNN"`（例如：`"264701"`）。
+  - 写入：`app.json` (`expo.ios.buildNumber`)。
+- **EAS 配置**：`eas.json` 的 `cli.appVersionSource` 必须设为 `"local"`，确保 EAS 云端构建严格遵从代码仓库 `app.json` 中的本地版本配置。
+
+### 3. 发版操作规范
+后续每次发版、构建安装包前，必须执行：
+1. **自动推进版本号**：运行 `pnpm run bump-version`（或 `node scripts/bump-version.js`），脚本会自动获取当前 ISO 年周并递增当周序号，同步刷新所有版本配置。
+2. **完整校验**：运行 `pnpm typecheck` 与 `pnpm test`，确保 0 错误、0 警告。
+3. **打包指令**：再行执行 `eas build` 或本地构建。
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ServerType } from '../storage/types';
 import { determineServerType } from '../api/server-detector';
 import { normalizeServerUrl } from '../api/url-helper';
+import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
 
 export interface DiscoveredServer {
   id: string;
@@ -59,7 +60,7 @@ export class LanDiscoveryService {
             headers: {
               Accept: 'application/json',
               'X-Emby-Authorization':
-                'MediaBrowser Client="QY-Player-Mobile", Device="Mobile", DeviceId="qy-player-mobile", Version="1.0.0"',
+                `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
             },
           });
           if (response.data && (response.data.Id || response.data.ServerName)) {
