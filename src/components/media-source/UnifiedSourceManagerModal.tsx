@@ -337,9 +337,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           {/* Modal Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>媒体源管理中心</Text>
+              <Text style={styles.title}>媒体源</Text>
               <Text style={styles.subtitle}>
-                统一聚合 Emby、Jellyfin、115网盘与 WebDAV 挂载
+                管理与切换当前播放源
               </Text>
             </View>
 
@@ -370,7 +370,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   activeTab === 'sources' && styles.segmentBtnTextActive,
                 ]}
               >
-                已连媒体源 ({servers.length + customSources.length + (is115LoggedIn ? 1 : 0)})
+                已连接 ({servers.length + customSources.length + (is115LoggedIn ? 1 : 0)})
               </Text>
             </TouchableOpacity>
 
@@ -387,7 +387,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               <Text
                 style={[styles.segmentBtnText, activeTab === 'add' && styles.segmentBtnTextActive]}
               >
-                添加新媒体源
+                添加
               </Text>
             </TouchableOpacity>
 
@@ -404,7 +404,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               <Text
                 style={[styles.segmentBtnText, activeTab === 'nfo' && styles.segmentBtnTextActive]}
               >
-                NFO 与刮削
+                刮削设置
               </Text>
             </TouchableOpacity>
           </View>
@@ -415,7 +415,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Emby / Jellyfin Server Section */}
               <View style={styles.sourceSection}>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>Emby / Jellyfin 媒体服务器</Text>
+                  <Text style={styles.sectionTitle}>Emby / Jellyfin</Text>
                   <TouchableOpacity
                     onPress={() => {
                       setAddType('emby');
@@ -423,14 +423,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.sectionActionText}>＋ 新增服务器</Text>
+                    <Text style={styles.sectionActionText}>＋ 添加</Text>
                   </TouchableOpacity>
                 </View>
 
                 {servers.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <MaterialCommunityIcons name="server-network-off" size={24} color={colors.textMuted} />
-                    <Text style={styles.emptyCardText}>尚未添加 Emby 或 Jellyfin 服务器</Text>
+                    <Text style={styles.emptyCardText}>暂无服务器</Text>
                   </View>
                 ) : (
                   servers.map((server) => {
@@ -459,7 +459,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                               {isActive && (
                                 <View style={styles.activePill}>
                                   <View style={styles.activeDot} />
-                                  <Text style={styles.activePillText}>当前活跃</Text>
+                                  <Text style={styles.activePillText}>当前使用</Text>
                                 </View>
                               )}
                             </View>
@@ -496,7 +496,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* WebDAV & AList Custom Mounts Section */}
               <View style={styles.sourceSection}>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>网络挂载源 (WebDAV / AList)</Text>
+                  <Text style={styles.sectionTitle}>WebDAV / AList</Text>
                   <TouchableOpacity
                     onPress={() => {
                       setAddType('webdav');
@@ -504,14 +504,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.sectionActionText}>＋ 挂载新源</Text>
+                    <Text style={styles.sectionActionText}>＋ 挂载</Text>
                   </TouchableOpacity>
                 </View>
 
                 {customSources.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <MaterialCommunityIcons name="folder-network-outline" size={24} color={colors.textMuted} />
-                    <Text style={styles.emptyCardText}>尚未挂载外部 WebDAV 或 AList</Text>
+                    <Text style={styles.emptyCardText}>暂无挂载源</Text>
                   </View>
                 ) : (
                   customSources.map((source) => (
@@ -548,7 +548,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* 115 Cloud Drive Section */}
               <View style={styles.sourceSection}>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>115 云盘服务</Text>
+                  <Text style={styles.sectionTitle}>115 网盘</Text>
                   <TouchableOpacity
                     onPress={() => {
                       setAddType('pan115');
@@ -557,7 +557,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <Text style={styles.sectionActionText}>
-                      {is115LoggedIn ? '重新配置' : '＋ 绑定云盘'}
+                      {is115LoggedIn ? '重新配置' : '＋ 绑定'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -569,7 +569,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     </View>
                     <View style={styles.sourceDetailsCol}>
                       <View style={styles.sourceNameRow}>
-                        <Text style={styles.sourceName}>115 个人云盘</Text>
+                        <Text style={styles.sourceName}>115 网盘</Text>
                         <View
                           style={[
                             styles.statusBadge,
@@ -582,12 +582,12 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                               is115LoggedIn && styles.statusBadgeTextSuccess,
                             ]}
                           >
-                            {is115LoggedIn ? '已授权连接' : '未绑定'}
+                            {is115LoggedIn ? '已连接' : '未连接'}
                           </Text>
                         </View>
                       </View>
                       <Text style={styles.sourceMeta}>
-                        {is115LoggedIn ? '支持扫库直链解析与 NFO 智能刮削' : '输入 Cookie 即可直接播放网盘音视频'}
+                        {is115LoggedIn ? '已连接个人网盘' : '未绑定凭证'}
                       </Text>
                     </View>
                   </View>
@@ -600,7 +600,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           {activeTab === 'add' && (
             <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
               {/* Type Switcher Pills */}
-              <Text style={styles.fieldSectionLabel}>选择媒体源类型</Text>
+              <Text style={styles.fieldSectionLabel}>类型</Text>
               <View style={styles.typeSelectorRow}>
                 <TouchableOpacity
                   style={[styles.typeOptionCard, addType === 'emby' && styles.typeOptionCardActive]}
@@ -638,7 +638,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                       addType === 'webdav' && styles.typeOptionCardTitleActive,
                     ]}
                   >
-                    WebDAV 挂载
+                    WebDAV
                   </Text>
                 </TouchableOpacity>
 
@@ -658,7 +658,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                       addType === 'openlist' && styles.typeOptionCardTitleActive,
                     ]}
                   >
-                    AList 挂载
+                    AList
                   </Text>
                 </TouchableOpacity>
 
@@ -678,7 +678,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                       addType === 'pan115' && styles.typeOptionCardTitleActive,
                     ]}
                   >
-                    115 云盘
+                    115 网盘
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -686,11 +686,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 1: Emby / Jellyfin Server */}
               {addType === 'emby' && (
                 <View style={styles.formContainer}>
-                  <Text style={styles.formDescription}>
-                    支持主流自建 Emby 或 Jellyfin 个人媒体中心，自动探测版本并同步片库海报与播放历史。
-                  </Text>
-
-                  <Text style={styles.inputLabel}>服务器地址 (URL)</Text>
+                  <Text style={styles.inputLabel}>服务器地址</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="http://192.168.1.100:8096"
@@ -704,24 +700,24 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   <Text style={styles.inputLabel}>用户名</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="例如: admin"
+                    placeholder="admin"
                     placeholderTextColor={colors.textMuted}
                     value={embyUser}
                     onChangeText={setEmbyUser}
                     autoCapitalize="none"
                   />
 
-                  <Text style={styles.inputLabel}>密码 (若无留空)</Text>
+                  <Text style={styles.inputLabel}>密码</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="••••••••"
+                    placeholder="•••••••• (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={embyPass}
                     onChangeText={setEmbyPass}
                     secureTextEntry
                   />
 
-                  <Text style={styles.inputLabel}>服务器协议类型</Text>
+                  <Text style={styles.inputLabel}>协议类型</Text>
                   <View style={styles.typeToggleRow}>
                     {(['auto', 'emby', 'jellyfin'] as const).map((t) => (
                       <TouchableOpacity
@@ -735,7 +731,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                             embyType === t && styles.typeToggleBtnTextActive,
                           ]}
                         >
-                          {t === 'auto' ? '自动探测' : t.toUpperCase()}
+                          {t === 'auto' ? '自动' : t.toUpperCase()}
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -752,7 +748,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="server-network" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>测试并连接服务器</Text>
+                        <Text style={styles.primarySubmitBtnText}>连接服务器</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -762,20 +758,16 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 2: WebDAV Mount */}
               {addType === 'webdav' && (
                 <View style={styles.formContainer}>
-                  <Text style={styles.formDescription}>
-                    支持群晖 NAS、坚果云及各类标准 WebDAV 服务器，影视原画直链秒开并支持同级 NFO 自动刮削。
-                  </Text>
-
-                  <Text style={styles.inputLabel}>挂载源名称</Text>
+                  <Text style={styles.inputLabel}>名称</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="例如: 群晖 WebDAV"
+                    placeholder="群晖 WebDAV (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountName}
                     onChangeText={setMountName}
                   />
 
-                  <Text style={styles.inputLabel}>WebDAV 服务地址</Text>
+                  <Text style={styles.inputLabel}>服务地址</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="http://192.168.1.5:5005"
@@ -786,30 +778,30 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     autoCorrect={false}
                   />
 
-                  <Text style={styles.inputLabel}>根目录路径 (默认为 /)</Text>
+                  <Text style={styles.inputLabel}>根路径</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="/video"
+                    placeholder="/ (默认为根目录)"
                     placeholderTextColor={colors.textMuted}
                     value={mountPath}
                     onChangeText={setMountPath}
                     autoCapitalize="none"
                   />
 
-                  <Text style={styles.inputLabel}>账号 (若公开可留空)</Text>
+                  <Text style={styles.inputLabel}>账号</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="admin"
+                    placeholder="admin (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountUser}
                     onChangeText={setMountUser}
                     autoCapitalize="none"
                   />
 
-                  <Text style={styles.inputLabel}>密码 (若无留空)</Text>
+                  <Text style={styles.inputLabel}>密码</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="••••••••"
+                    placeholder="•••••••• (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountPass}
                     onChangeText={setMountPass}
@@ -827,7 +819,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="folder-network" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>测试并挂载 WebDAV</Text>
+                        <Text style={styles.primarySubmitBtnText}>添加挂载</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -837,20 +829,16 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 3: AList / OpenList Mount */}
               {addType === 'openlist' && (
                 <View style={styles.formContainer}>
-                  <Text style={styles.formDescription}>
-                    支持 AList 聚合网盘服务，通过统一接口读取各类网盘与本地存储视频目录并获取播放直链。
-                  </Text>
-
-                  <Text style={styles.inputLabel}>挂载源名称</Text>
+                  <Text style={styles.inputLabel}>名称</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="例如: AList 网盘聚合"
+                    placeholder="AList (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountName}
                     onChangeText={setMountName}
                   />
 
-                  <Text style={styles.inputLabel}>AList 服务地址</Text>
+                  <Text style={styles.inputLabel}>服务地址</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="http://192.168.1.20:5244"
@@ -861,30 +849,30 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     autoCorrect={false}
                   />
 
-                  <Text style={styles.inputLabel}>根目录路径 (默认为 /)</Text>
+                  <Text style={styles.inputLabel}>根路径</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="/"
+                    placeholder="/ (默认为根目录)"
                     placeholderTextColor={colors.textMuted}
                     value={mountPath}
                     onChangeText={setMountPath}
                     autoCapitalize="none"
                   />
 
-                  <Text style={styles.inputLabel}>管理员或访客账号 (公开免登可留空)</Text>
+                  <Text style={styles.inputLabel}>账号</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="admin"
+                    placeholder="admin (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountUser}
                     onChangeText={setMountUser}
                     autoCapitalize="none"
                   />
 
-                  <Text style={styles.inputLabel}>密码 (若无留空)</Text>
+                  <Text style={styles.inputLabel}>密码</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="••••••••"
+                    placeholder="•••••••• (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountPass}
                     onChangeText={setMountPass}
@@ -902,7 +890,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="cloud" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>测试并挂载 AList</Text>
+                        <Text style={styles.primarySubmitBtnText}>添加挂载</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -912,25 +900,21 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 4: 115 Cloud Drive */}
               {addType === 'pan115' && (
                 <View style={styles.formContainer}>
-                  <Text style={styles.formDescription}>
-                    绑定 115 个人网盘凭证，直接读取网盘影视目录并获取原画直链播放，免去下载等待。
-                  </Text>
-
-                  <Text style={styles.inputLabel}>115 账号 Cookie 字符串</Text>
+                  <Text style={styles.inputLabel}>Cookie</Text>
                   <TextInput
                     style={[styles.input, styles.textArea]}
-                    placeholder="粘贴包含 UID、CID、SEID 的完整 115 网页端 Cookie"
+                    placeholder="粘贴包含 UID、CID、SEID 的完整 115 Cookie"
                     placeholderTextColor={colors.textMuted}
                     value={cookie115}
                     onChangeText={setCookie115}
                     multiline
-                    numberOfLines={4}
+                    numberOfLines={3}
                     autoCapitalize="none"
                     autoCorrect={false}
                   />
 
                   <Text style={styles.cookieHint}>
-                    提示：在浏览器登录 115 网盘后，F12 打开控制台查看任意请求头中的 Cookie 并复制粘贴于此。凭证经过本地动态密钥加密存储，安全可靠。
+                    在网页端登录 115 后，从开发者工具网络请求中复制完整 Cookie 粘贴于此。
                   </Text>
 
                   <TouchableOpacity
@@ -944,7 +928,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="check-circle-outline" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>校验并绑定 115 网盘</Text>
+                        <Text style={styles.primarySubmitBtnText}>绑定网盘</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -956,20 +940,12 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           {/* Tab 3: NFO & METADATA SETTINGS */}
           {activeTab === 'nfo' && (
             <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
-              <View style={styles.nfoHeaderBox}>
-                <MaterialCommunityIcons name="movie-filter-outline" size={32} color={colors.primary} />
-                <Text style={styles.nfoHeaderTitle}>本地 NFO 与影视元数据设置</Text>
-                <Text style={styles.nfoHeaderDesc}>
-                  针对 WebDAV 挂载源与 115 网盘，QY Player 可直接读取视频同级目录下的 .nfo 描述文件，自动呈现电影简介、年份与影院海报。
-                </Text>
-              </View>
-
               <View style={styles.settingsGroupCard}>
                 <View style={styles.settingRow}>
                   <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>读取本地 NFO 影视信息</Text>
+                    <Text style={styles.settingLabel}>读取本地 NFO</Text>
                     <Text style={styles.settingDesc}>
-                      启用后在浏览 WebDAV 或网盘时，自动解析同级同名及 movie.nfo、tvshow.nfo 中的剧情与元数据。
+                      自动解析同级目录下的 .nfo 影视元数据
                     </Text>
                   </View>
                   <Switch
@@ -984,9 +960,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
                 <View style={styles.settingRow}>
                   <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>优先使用 NFO 中文片名</Text>
+                    <Text style={styles.settingLabel}>优先使用 NFO 片名</Text>
                     <Text style={styles.settingDesc}>
-                      提取 NFO 文件内标注的标准影视中文译名，替代繁杂的原始视频文件名。
+                      以 NFO 标题替换原始视频文件名
                     </Text>
                   </View>
                   <Switch
@@ -1002,9 +978,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
                 <View style={styles.settingRow}>
                   <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>优先提取 NFO 海报与同级剧照</Text>
+                    <Text style={styles.settingLabel}>优先提取 NFO 海报</Text>
                     <Text style={styles.settingDesc}>
-                      优先加载 NFO 中填写的海报链接，或同级目录下的 poster.jpg / fanart.jpg。
+                      优先使用 NFO 海报或同级 poster.jpg / fanart.jpg
                     </Text>
                   </View>
                   <Switch
@@ -1286,18 +1262,18 @@ const styles = StyleSheet.create({
   typeSelectorRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   typeOptionCard: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     backgroundColor: colors.surfaceSub,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.04)',
-    gap: 6,
+    gap: 4,
   },
   typeOptionCardActive: {
     backgroundColor: colors.primaryLight,
@@ -1315,53 +1291,47 @@ const styles = StyleSheet.create({
   },
   formContainer: {
     backgroundColor: colors.surfaceSub,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 14,
+    padding: 14,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.04)',
   },
-  formDescription: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 16,
-  },
   inputLabel: {
     color: colors.textPrimary,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
-    borderRadius: 10,
+    borderRadius: 9,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     fontSize: 13.5,
     color: colors.textPrimary,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   textArea: {
-    height: 80,
+    height: 64,
     textAlignVertical: 'top',
   },
   cookieHint: {
     color: colors.textMuted,
     fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 16,
+    lineHeight: 15,
+    marginBottom: 12,
   },
   typeToggleRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 18,
+    marginBottom: 14,
   },
   typeToggleBtn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 8,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -1385,9 +1355,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: 13,
-    borderRadius: 12,
-    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 10,
+    gap: 6,
+    marginTop: 4,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
@@ -1396,31 +1367,13 @@ const styles = StyleSheet.create({
   },
   primarySubmitBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-  },
-  nfoHeaderBox: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-  },
-  nfoHeaderTitle: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '800',
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  nfoHeaderDesc: {
-    color: colors.textSecondary,
-    fontSize: 12.5,
-    lineHeight: 18,
-    textAlign: 'center',
   },
   settingsGroupCard: {
     backgroundColor: colors.surfaceSub,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 14,
+    padding: 14,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.04)',
   },

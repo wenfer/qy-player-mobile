@@ -338,7 +338,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
               >
                 <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
                 <Text style={styles.sourceSwitcherActionText}>
-                  {activeServer ? '媒体源中心' : '＋ 添加媒体源'}
+                  {activeServer ? '切换媒体源' : '＋ 添加媒体源'}
                 </Text>
               </TouchableOpacity>
 

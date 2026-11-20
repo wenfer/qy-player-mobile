@@ -71,9 +71,9 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>服务器管理</Text>
+              <Text style={styles.title}>切换服务器</Text>
               <Text style={styles.subtitle}>
-                共保存 {servers.length} 个服务器，点击可快速切换活跃源
+                已连接 {servers.length} 个服务器，点击切换
               </Text>
             </View>
 
@@ -93,7 +93,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
             contentContainerStyle={styles.listContent}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>暂无已保存的服务器</Text>
+                <Text style={styles.emptyText}>暂无服务器</Text>
               </View>
             }
             renderItem={({ item }) => {
@@ -178,7 +178,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
               }}
             >
               <MaterialCommunityIcons name="plus" size={18} color="#FFFFFF" />
-              <Text style={styles.addBtnText}>添加新服务器</Text>
+              <Text style={styles.addBtnText}>添加服务器</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
