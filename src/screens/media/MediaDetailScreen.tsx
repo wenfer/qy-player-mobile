@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   StatusBar,
   Dimensions,
   BackHandler,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -53,6 +54,35 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<JellyfinItem[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
+
+  // User request: Default to reverse order (倒序), optimized layout without preview images
+  const [isDescending, setIsDescending] = useState(true);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  const { width: windowWidth } = useWindowDimensions();
+  const numGridCols = windowWidth >= 600 ? 6 : 4;
+  const gridGap = 8;
+  const contentPadding = 20;
+  const gridCardWidth = Math.floor(
+    (windowWidth - contentPadding * 2 - (numGridCols - 1) * gridGap) / numGridCols
+  );
+
+  const chronologicalEpisodes = useMemo(() => {
+    return [...episodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
+  }, [episodes]);
+
+  const displayedEpisodes = useMemo(() => {
+    return isDescending
+      ? [...episodes].sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))
+      : [...episodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
+  }, [episodes, isDescending]);
+
+  const handleEpisodePress = (ep: JellyfinItem) => {
+    if (!item) return;
+    const chronoIdx = chronologicalEpisodes.findIndex((e) => e.Id === ep.Id);
+    const nextEp = chronoIdx >= 0 ? chronologicalEpisodes[chronoIdx + 1] : undefined;
+    onPlay(item, ep, nextEp, chronologicalEpisodes);
+  };
 
   // Hardware back button support on Android
   useEffect(() => {
@@ -175,12 +205,12 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   }
 
   const handleMainPlayPress = () => {
-    if (item.Type === 'Series' && episodes.length > 0) {
-      const targetIdx = episodes.findIndex((ep) => !ep.UserData?.Played);
+    if (item.Type === 'Series' && chronologicalEpisodes.length > 0) {
+      const targetIdx = chronologicalEpisodes.findIndex((ep) => !ep.UserData?.Played);
       const chosenIdx = targetIdx >= 0 ? targetIdx : 0;
-      const targetEp = episodes[chosenIdx];
-      const nextEp = episodes[chosenIdx + 1];
-      onPlay(item, targetEp, nextEp, episodes);
+      const targetEp = chronologicalEpisodes[chosenIdx];
+      const nextEp = chronologicalEpisodes[chosenIdx + 1];
+      onPlay(item, targetEp, nextEp, chronologicalEpisodes);
     } else {
       onPlay(item);
     }
@@ -357,38 +387,88 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           {/* Series: Seasons and Episodes */}
           {item.Type === 'Series' && (
             <View style={styles.seriesSection}>
-              <Text style={styles.sectionHeader}>剧集分季</Text>
+              {/* Header with Title and Sorting/View Controls */}
+              <View style={styles.seriesSectionHeaderRow}>
+                <View style={styles.seriesTitleCol}>
+                  <Text style={styles.sectionHeader}>剧集选集</Text>
+                  {episodes.length > 0 && (
+                    <Text style={styles.episodesMetaCount}>
+                      共 {episodes.length} 集 · {isDescending ? '倒序' : '正序'}
+                    </Text>
+                  )}
+                </View>
 
-              {/* Season selection pills */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.seasonsScroll}
-              >
-                {seasons.map((season) => {
-                  const isSelected = season.Id === selectedSeasonId;
-                  return (
+                {episodes.length > 0 && (
+                  <View style={styles.seriesActionControls}>
+                    {/* Sort Order Button (倒序/正序) */}
                     <TouchableOpacity
-                      key={season.Id}
-                      style={[
-                        styles.seasonPill,
-                        isSelected && styles.seasonPillActive,
-                      ]}
-                      onPress={() => setSelectedSeasonId(season.Id)}
-                      activeOpacity={0.8}
+                      style={styles.controlPillBtn}
+                      onPress={() => setIsDescending((prev) => !prev)}
+                      activeOpacity={0.75}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Text
-                        style={[
-                          styles.seasonPillText,
-                          isSelected && styles.seasonPillTextActive,
-                        ]}
-                      >
-                        {season.Name}
+                      <MaterialCommunityIcons
+                        name={isDescending ? 'sort-numeric-descending' : 'sort-numeric-ascending'}
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.controlPillBtnText}>
+                        {isDescending ? '倒序' : '正序'}
                       </Text>
                     </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+
+                    {/* View Mode Button (网格/列表) */}
+                    <TouchableOpacity
+                      style={styles.controlPillBtn}
+                      onPress={() => setViewMode((prev) => (prev === 'grid' ? 'list' : 'grid'))}
+                      activeOpacity={0.75}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <MaterialCommunityIcons
+                        name={viewMode === 'grid' ? 'view-list-outline' : 'view-grid-outline'}
+                        size={15}
+                        color={colors.textSecondary}
+                      />
+                      <Text style={styles.controlPillBtnText}>
+                        {viewMode === 'grid' ? '列表' : '网格'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              {/* Season selection pills */}
+              {seasons.length > 1 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.seasonsScroll}
+                >
+                  {seasons.map((season) => {
+                    const isSelected = season.Id === selectedSeasonId;
+                    return (
+                      <TouchableOpacity
+                        key={season.Id}
+                        style={[
+                          styles.seasonPill,
+                          isSelected && styles.seasonPillActive,
+                        ]}
+                        onPress={() => setSelectedSeasonId(season.Id)}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={[
+                            styles.seasonPillText,
+                            isSelected && styles.seasonPillTextActive,
+                          ]}
+                        >
+                          {season.Name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
 
               {/* Episode list */}
               {isLoadingEpisodes ? (
@@ -396,47 +476,164 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                   <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.episodesLoadingText}>正在加载分集...</Text>
                 </View>
-              ) : (
-                <View style={styles.episodesList}>
-                  {episodes.map((ep, idx) => {
-                    const epThumb = client
-                        ? client.getImageUrl(ep.Id, 'Primary', 180)
-                      : undefined;
-                    const nextEp = episodes[idx + 1];
+              ) : episodes.length === 0 ? (
+                <View style={styles.emptyEpisodesBox}>
+                  <MaterialCommunityIcons
+                    name="filmstrip-off"
+                    size={28}
+                    color={colors.textMuted}
+                  />
+                  <Text style={styles.emptyEpisodesText}>暂无分集数据</Text>
+                </View>
+              ) : viewMode === 'grid' ? (
+                /* 1. OPTIMIZED GRID MODE (4-columns squircle buttons, no preview images) */
+                <View style={[styles.episodesGridContainer, { gap: gridGap }]}>
+                  {displayedEpisodes.map((ep, idx) => {
+                    const isWatched = Boolean(ep.UserData?.Played);
+                    const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
+                    const runTimeTicks = ep.RunTimeTicks || 0;
+                    const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
+                    const progressPercent = hasProgress
+                      ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
+                      : 0;
+
+                    const cleanSub = ep.Name
+                      ? ep.Name.replace(/^第\s*\d+\s*集[:：\s]*/, '').trim()
+                      : '';
+                    const showSub = cleanSub && cleanSub !== `${ep.IndexNumber}`;
+
                     return (
                       <TouchableOpacity
                         key={ep.Id}
-                        style={styles.episodeItem}
-                        onPress={() => onPlay(item, ep, nextEp, episodes)}
+                        style={[
+                          styles.episodeGridCard,
+                          { width: gridCardWidth },
+                          isWatched && styles.episodeGridCardWatched,
+                        ]}
+                        onPress={() => handleEpisodePress(ep)}
+                        activeOpacity={0.75}
+                      >
+                        <View style={styles.gridCardContent}>
+                          <Text
+                            style={[
+                              styles.gridCardNumber,
+                              isWatched && styles.gridCardNumberWatched,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {ep.IndexNumber ?? idx + 1}
+                          </Text>
+
+                          {showSub ? (
+                            <Text
+                              style={[
+                                styles.gridCardTitle,
+                                isWatched && styles.gridCardTitleWatched,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {cleanSub}
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        {/* Watched subtle checkmark */}
+                        {isWatched && (
+                          <View style={styles.gridWatchedBadge}>
+                            <MaterialCommunityIcons
+                              name="check"
+                              size={10}
+                              color={colors.success}
+                            />
+                          </View>
+                        )}
+
+                        {/* Progress Bar (no preview image) */}
+                        {progressPercent > 0 && !isWatched && (
+                          <View style={styles.gridProgressBarTrack}>
+                            <View
+                              style={[
+                                styles.gridProgressBarFill,
+                                { width: `${progressPercent}%` },
+                              ]}
+                            />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ) : (
+                /* 2. OPTIMIZED COMPACT LIST MODE (single column, no preview images) */
+                <View style={styles.episodesListContainer}>
+                  {displayedEpisodes.map((ep, idx) => {
+                    const isWatched = Boolean(ep.UserData?.Played);
+                    const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
+                    const runTimeTicks = ep.RunTimeTicks || 0;
+                    const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
+                    const progressPercent = hasProgress
+                      ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
+                      : 0;
+
+                    return (
+                      <TouchableOpacity
+                        key={ep.Id}
+                        style={[
+                          styles.episodeListItem,
+                          isWatched && styles.episodeListItemWatched,
+                        ]}
+                        onPress={() => handleEpisodePress(ep)}
                         activeOpacity={0.7}
                       >
-                        <View style={styles.epThumbBox}>
-                          {epThumb ? (
-                            <Image
-                              source={{ uri: epThumb }}
-                              style={styles.epThumb}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <MaterialCommunityIcons name="play-circle-outline" size={24} color="#6B7280" />
-                          )}
+                        {/* Number Badge */}
+                        <View
+                          style={[
+                            styles.listIndexBadge,
+                            isWatched && styles.listIndexBadgeWatched,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.listIndexBadgeText,
+                              isWatched && styles.listIndexBadgeTextWatched,
+                            ]}
+                          >
+                            {ep.IndexNumber ?? idx + 1}
+                          </Text>
                         </View>
 
-                        <View style={styles.epInfoBox}>
-                          <Text style={styles.epIndex}>
-                            第 {ep.IndexNumber ?? 1} 集
+                        {/* Episode Info */}
+                        <View style={styles.listInfoCol}>
+                          <Text style={styles.listTitle} numberOfLines={1}>
+                            {ep.Name || `第 ${ep.IndexNumber ?? idx + 1} 集`}
                           </Text>
-                          <Text style={styles.epName} numberOfLines={1}>
-                            {ep.Name}
-                          </Text>
-                          {ep.RunTimeTicks && (
-                            <Text style={styles.epRuntime}>
-                              {formatRuntime(ep.RunTimeTicks)}
-                            </Text>
-                          )}
+                          <View style={styles.listMetaRow}>
+                            {ep.RunTimeTicks && (
+                              <Text style={styles.listMetaText}>
+                                {formatRuntime(ep.RunTimeTicks)}
+                              </Text>
+                            )}
+                            {hasProgress && !isWatched && (
+                              <Text style={styles.listProgressText}>
+                                · 已看至 {Math.round(progressPercent)}%
+                              </Text>
+                            )}
+                            {isWatched && (
+                              <Text style={styles.listWatchedText}>
+                                · 已看完
+                              </Text>
+                            )}
+                          </View>
                         </View>
 
-                        <MaterialCommunityIcons name="play" size={20} color={colors.primary} />
+                        {/* Play Action */}
+                        <View style={styles.listActionBtn}>
+                          <MaterialCommunityIcons
+                            name={isWatched ? 'replay' : 'play'}
+                            size={16}
+                            color={isWatched ? colors.textMuted : colors.primary}
+                          />
+                        </View>
                       </TouchableOpacity>
                     );
                   })}
@@ -685,10 +882,47 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   seriesSection: {
-    marginTop: 24,
+    marginTop: 26,
+  },
+  seriesSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  seriesTitleCol: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  episodesMetaCount: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  seriesActionControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  controlPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceSub,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    gap: 4,
+  },
+  controlPillBtnText: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   seasonsScroll: {
-    marginBottom: 12,
+    marginBottom: 14,
   },
   seasonPill: {
     paddingHorizontal: 16,
@@ -721,55 +955,155 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 8,
   },
-  episodesList: {
-    marginTop: 4,
-  },
-  episodeItem: {
-    flexDirection: 'row',
+  emptyEpisodesBox: {
     alignItems: 'center',
+    paddingVertical: 28,
     backgroundColor: colors.surface,
-    padding: 10,
     borderRadius: 14,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.04)',
+    gap: 6,
+  },
+  emptyEpisodesText: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  episodesGridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  episodeGridCard: {
+    height: 52,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.06)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
     shadowRadius: 4,
     elevation: 1,
   },
-  epThumbBox: {
-    width: 86,
-    height: 50,
-    borderRadius: 9,
+  episodeGridCardWatched: {
+    backgroundColor: 'rgba(241, 245, 249, 0.6)',
+    borderColor: 'rgba(0, 0, 0, 0.04)',
+  },
+  gridCardContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  gridCardNumber: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  gridCardNumberWatched: {
+    color: colors.textMuted,
+  },
+  gridCardTitle: {
+    fontSize: 9.5,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  gridCardTitleWatched: {
+    color: colors.textMuted,
+  },
+  gridWatchedBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+  },
+  gridProgressBarTrack: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: 'rgba(0, 0, 0, 0.06)',
+  },
+  gridProgressBarFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
+  },
+  episodesListContainer: {
+    gap: 8,
+  },
+  episodeListItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  episodeListItemWatched: {
+    backgroundColor: 'rgba(248, 250, 252, 0.8)',
+  },
+  listIndexBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: colors.surfaceSub,
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  epThumb: {
-    width: '100%',
-    height: '100%',
+  listIndexBadgeWatched: {
+    backgroundColor: 'rgba(226, 232, 240, 0.6)',
   },
-  epInfoBox: {
+  listIndexBadgeText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  listIndexBadgeTextWatched: {
+    color: colors.textMuted,
+  },
+  listInfoCol: {
     flex: 1,
   },
-  epIndex: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  epName: {
+  listTitle: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    marginTop: 2,
   },
-  epRuntime: {
+  listMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 3,
+    gap: 4,
+  },
+  listMetaText: {
     color: colors.textSecondary,
     fontSize: 11,
-    marginTop: 2,
+  },
+  listProgressText: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  listWatchedText: {
+    color: colors.textMuted,
+    fontSize: 11,
+  },
+  listActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceSub,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
