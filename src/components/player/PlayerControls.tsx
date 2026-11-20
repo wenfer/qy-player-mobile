@@ -13,12 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../services/playback/video-playback-service';
 import { colors } from '../../theme';
+import { SubtitleTrackOption } from '../../services/playback/subtitle-helper';
 
-export interface SubtitleTrackOption {
-  index: number;
-  title: string;
-  language?: string;
-}
+export type { SubtitleTrackOption };
 
 export interface PlayerControlsProps {
   title: string;
@@ -435,8 +432,18 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                           ]}
                           numberOfLines={1}
                         >
-                          {track.title || track.language || `字幕轨 #${track.index}`}
+                          {track.title || track.language || `字幕轨 #${track.index + 1}`}
                         </Text>
+                        {track.isDefault && (
+                          <View style={styles.trackBadge}>
+                            <Text style={styles.trackBadgeText}>默认</Text>
+                          </View>
+                        )}
+                        {track.isForced && (
+                          <View style={styles.trackBadge}>
+                            <Text style={styles.trackBadgeText}>强制</Text>
+                          </View>
+                        )}
                       </TouchableOpacity>
                     );
                   })
@@ -701,6 +708,18 @@ const styles = StyleSheet.create({
   subtitleEmptyText: {
     color: '#6b7280',
     fontSize: 12,
+  },
+  trackBadge: {
+    marginLeft: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    backgroundColor: 'rgba(96, 165, 250, 0.16)',
+  },
+  trackBadgeText: {
+    color: '#93c5fd',
+    fontSize: 10,
+    fontWeight: '600',
   },
   strategyPill: {
     backgroundColor: 'rgba(59, 130, 246, 0.12)',

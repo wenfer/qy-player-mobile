@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
+import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import {
   AuthStorageService,
   CustomSourceStorageService,
@@ -49,6 +50,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setPreferNfoTitle,
     setPreferNfoPoster,
   } = useNfoSettingsStore();
+  const {
+    autoLoadSubtitles,
+    preferChinese,
+    preferBilingual,
+    setAutoLoadSubtitles,
+    setPreferChinese,
+    setPreferBilingual,
+  } = useSubtitleSettingsStore();
   const { showSuccess } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
@@ -302,6 +311,74 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               value={preferNfoPoster}
               onValueChange={setPreferNfoPoster}
               disabled={!enableNfoScraping}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+        </View>
+
+        {/* Subtitles & Default Language Preference Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>字幕偏好与默认轨道</Text>
+          <Text style={styles.cardSubtitle}>
+            开启播放时自动匹配并选定最适合的字幕轨，避免繁琐手动切换。
+          </Text>
+
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="subtitles-outline" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>默认自动加载字幕</Text>
+              <Text style={styles.settingDesc}>
+                播放视频时自动识别可用字幕并选择最佳字幕轨
+              </Text>
+            </View>
+            <Switch
+              value={autoLoadSubtitles}
+              onValueChange={setAutoLoadSubtitles}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="translate" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>优先中文字幕轨</Text>
+              <Text style={styles.settingDesc}>
+                自动优先匹配简中、繁中或中文国配字幕
+              </Text>
+            </View>
+            <Switch
+              value={preferChinese}
+              onValueChange={setPreferChinese}
+              disabled={!autoLoadSubtitles}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="format-list-bulleted-type" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>优先中英双语字幕</Text>
+              <Text style={styles.settingDesc}>
+                存在双语字幕时优先展示双语轨
+              </Text>
+            </View>
+            <Switch
+              value={preferBilingual}
+              onValueChange={setPreferBilingual}
+              disabled={!autoLoadSubtitles}
               trackColor={{ false: '#E5E7EB', true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />

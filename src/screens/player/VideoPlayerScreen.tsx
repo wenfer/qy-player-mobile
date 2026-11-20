@@ -24,6 +24,12 @@ import { PlaybackStrategyEngine } from '../../services/playback/playback-strateg
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { clientManager } from '../../services/api/client-manager';
 import { PlayerControls, SubtitleTrackOption } from '../../components/player/PlayerControls';
+import {
+  extractSubtitlesFromMediaItem,
+  resolveDefaultSubtitleIndex,
+  mergeTextTracks,
+} from '../../services/playback/subtitle-helper';
+import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import { GestureOverlay } from '../../components/player/GestureOverlay';
 import { AutoNextOverlay } from '../../components/player/AutoNextOverlay';
 import { useToast } from '../../components/common/Toast';
@@ -99,31 +105,49 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // Stable deterministic playSessionId per item
   const playSessionId = `qy_session_${itemId}`;
 
-  // Subtitle track extraction (T-16)
-  const subtitles: SubtitleTrackOption[] = useMemo(() => {
-    if ('MediaStreams' in item && item.MediaStreams) {
-      return item.MediaStreams
-        .filter((s) => s.Type === 'Subtitle')
-        .map((s, idx) => {
-          const trackIdx = s.Index !== undefined ? s.Index : idx;
-          return {
-            index: trackIdx,
-            title: s.DisplayTitle || s.Language || `字幕轨 #${trackIdx}`,
-            language: s.Language,
-          };
-        });
-    }
-    if ('streamInfo' in item && item.streamInfo?.subtitles) {
-      return item.streamInfo.subtitles.map((s, idx) => ({
-        index: s.index !== undefined ? s.index : idx,
-        title: s.title || s.language || `字幕轨 #${s.index !== undefined ? s.index : idx}`,
-        language: s.language,
-      }));
-    }
-    return [];
+  // Subtitle settings & auto-selection (T-16 & Default Subtitle)
+  const { autoLoadSubtitles, preferChinese, preferBilingual } = useSubtitleSettingsStore();
+  const subtitleSettings = useMemo(
+    () => ({ autoLoadSubtitles, preferChinese, preferBilingual }),
+    [autoLoadSubtitles, preferChinese, preferBilingual]
+  );
+
+  // Subtitle track extraction from item metadata
+  const itemSubtitles: SubtitleTrackOption[] = useMemo(() => {
+    return extractSubtitlesFromMediaItem(item);
   }, [item]);
 
-  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState<number>(-1);
+  // Dynamic text tracks reported by player engine (e.g. embedded container tracks)
+  const [dynamicTextTracks, setDynamicTextTracks] = useState<SubtitleTrackOption[]>([]);
+
+  // Effective available subtitles
+  const subtitles: SubtitleTrackOption[] = useMemo(() => {
+    return dynamicTextTracks.length > 0 ? dynamicTextTracks : itemSubtitles;
+  }, [dynamicTextTracks, itemSubtitles]);
+
+  // Default subtitle track index resolution
+  const userSelectedSubtitleRef = useRef(false);
+  const lastItemIdRef = useRef(itemId);
+
+  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState<number>(() => {
+    return resolveDefaultSubtitleIndex(itemSubtitles, subtitleSettings);
+  });
+
+  // Re-resolve default subtitle when active media item changes (e.g. next episode)
+  useEffect(() => {
+    if (lastItemIdRef.current !== itemId) {
+      lastItemIdRef.current = itemId;
+      userSelectedSubtitleRef.current = false;
+      setDynamicTextTracks([]);
+      const defaultIdx = resolveDefaultSubtitleIndex(itemSubtitles, subtitleSettings);
+      setSelectedSubtitleIndex(defaultIdx);
+    }
+  }, [itemId, itemSubtitles, subtitleSettings]);
+
+  const handleSelectSubtitle = useCallback((index: number) => {
+    userSelectedSubtitleRef.current = true;
+    setSelectedSubtitleIndex(index);
+  }, []);
 
   // 1. Calculate Resume position using pure business logic (AC-VIDEO-01)
   const calculateInitialSeekPosition = useCallback((): number => {
@@ -241,6 +265,18 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     setDuration(data.duration);
     setIsBuffering(false);
     playbackMetrics.recordFirstFrame(playSessionId);
+
+    // Auto-discover embedded text tracks from playback engine if available
+    if (data.textTracks && data.textTracks.length > 0) {
+      const merged = mergeTextTracks(data.textTracks, itemSubtitles);
+      setDynamicTextTracks(merged);
+      if (!userSelectedSubtitleRef.current) {
+        const bestIdx = resolveDefaultSubtitleIndex(merged, subtitleSettings);
+        if (bestIdx >= 0) {
+          setSelectedSubtitleIndex(bestIdx);
+        }
+      }
+    }
 
     // Apply resume position if > 0 (AC-VIDEO-01)
     const initialSeekSec = calculateInitialSeekPosition();
@@ -478,7 +514,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             strategyBadge={strategyBadge}
             subtitles={subtitles}
             selectedSubtitleIndex={selectedSubtitleIndex}
-            onSelectSubtitle={setSelectedSubtitleIndex}
+            onSelectSubtitle={handleSelectSubtitle}
             brightnessHud={brightnessHud}
             volumeHud={volumeHud}
             seekHud={seekHud}

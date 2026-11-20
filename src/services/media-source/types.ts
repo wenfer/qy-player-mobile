@@ -29,6 +29,8 @@ export interface UnifiedStreamInfo {
     language?: string;
     url?: string;
     format?: 'srt' | 'vtt' | 'ass';
+    isDefault?: boolean;
+    isForced?: boolean;
   }[];
 }
 

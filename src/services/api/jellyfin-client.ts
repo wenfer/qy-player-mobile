@@ -32,6 +32,7 @@ export interface JellyfinMediaStream {
   DisplayTitle?: string;
   Language?: string;
   IsDefault?: boolean;
+  IsForced?: boolean;
   DeliveryUrl?: string;
 }
 
