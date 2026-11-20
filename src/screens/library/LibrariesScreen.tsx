@@ -43,6 +43,7 @@ interface LibrariesScreenProps {
     headers?: Record<string, string>
   ) => void;
   initialMode?: 'server' | 'custom';
+  initialLibraryId?: string | null;
   onOpenSourceCenter?: () => void;
 }
 
@@ -50,6 +51,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   onSelectMedia,
   onPlayUnifiedMedia,
   initialMode = 'server',
+  initialLibraryId = null,
   onOpenSourceCenter,
 }) => {
   const { showError, showInfo } = useToast();
@@ -77,7 +79,17 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
   // Server state
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
-  const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(null);
+  const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(initialLibraryId);
+  const [prevInitialLibraryId, setPrevInitialLibraryId] = useState(initialLibraryId);
+
+  if (prevInitialLibraryId !== initialLibraryId) {
+    setPrevInitialLibraryId(initialLibraryId);
+    if (initialLibraryId) {
+      setSelectedLibraryId(initialLibraryId);
+      setUserTabMode('server');
+    }
+  }
+
   const [items, setItems] = useState<JellyfinItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -104,7 +116,13 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
           if (isMounted) {
             setLibraries(views);
             if (views.length > 0) {
-              setSelectedLibraryId(views[0].Id);
+              setSelectedLibraryId((current) => {
+                const targetId = current || initialLibraryId;
+                if (targetId && views.some((v) => v.Id === targetId)) {
+                  return targetId;
+                }
+                return views[0].Id;
+              });
             }
           }
         })
@@ -113,7 +131,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [client]);
+  }, [client, initialLibraryId]);
 
   // Load server library items
   useEffect(() => {
@@ -122,13 +140,32 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
       Promise.resolve().then(() => {
         if (!isMounted) return;
         setIsLoading(true);
+
+        const currentLib = libraries.find((l) => l.Id === selectedLibraryId);
+        const colType = currentLib?.CollectionType?.toLowerCase();
+        let includeItemTypes: string | undefined = 'Movie,Series';
+
+        if (colType === 'music' || colType === 'audio') {
+          includeItemTypes = 'MusicAlbum,Audio';
+        } else if (colType === 'photos') {
+          includeItemTypes = 'Photo,Video';
+        } else if (colType === 'books') {
+          includeItemTypes = 'Book';
+        } else if (colType === 'boxsets') {
+          includeItemTypes = 'BoxSet';
+        } else if (colType === 'homevideos') {
+          includeItemTypes = 'Video';
+        } else if (!colType || colType === 'mixed' || colType === 'folders') {
+          includeItemTypes = undefined;
+        }
+
         client
           .getItems(selectedLibraryId, {
             recursive: true,
-            includeItemTypes: 'Movie,Series',
+            includeItemTypes,
             sortBy: 'SortName',
             sortOrder: 'Ascending',
-            limit: 30,
+            limit: 60,
           })
           .then((fetchedItems) => {
             if (isMounted) {
@@ -148,7 +185,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [client, selectedLibraryId, tabMode, showError]);
+  }, [client, selectedLibraryId, tabMode, libraries, showError]);
 
   // Load custom source directory items
   const loadCustomDirectory = useCallback(

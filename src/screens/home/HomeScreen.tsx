@@ -20,12 +20,15 @@ import {
 } from '../../services/api/jellyfin-client';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { MediaCard } from '../../components/media/MediaCard';
+import { CustomSourceStorageService } from '../../services/storage/storage-service';
 import { useToast } from '../../components/common/Toast';
 import { colors } from '../../theme';
 
 interface HomeScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
-  onOpenLibraries?: () => void;
+  onOpenLibraries?: (library?: JellyfinLibrary) => void;
+  onOpenLibrariesMode?: (mode: 'server' | 'custom') => void;
+  onNavigateToTab?: (tab: string) => void;
   onAddNewServer?: () => void;
   onOpenSourceCenter?: () => void;
 }
@@ -33,6 +36,8 @@ interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectMedia,
   onOpenLibraries,
+  onOpenLibrariesMode,
+  onNavigateToTab,
   onAddNewServer,
   onOpenSourceCenter,
 }) => {
@@ -271,7 +276,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               <TouchableOpacity
                 style={styles.guideCard}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={() => {
+                  const customList = CustomSourceStorageService.getCustomSources();
+                  if (customList.some((s) => s.type === 'webdav')) {
+                    onOpenLibrariesMode?.('custom');
+                  } else {
+                    onOpenSourceCenter?.();
+                  }
+                }}
                 activeOpacity={0.75}
               >
                 <View style={styles.guideIconTile}>
@@ -283,7 +295,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               <TouchableOpacity
                 style={styles.guideCard}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={() => {
+                  if (onNavigateToTab) {
+                    onNavigateToTab('Pan115Tab');
+                  } else {
+                    onOpenSourceCenter?.();
+                  }
+                }}
                 activeOpacity={0.75}
               >
                 <View style={styles.guideIconTile}>
@@ -295,7 +313,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               <TouchableOpacity
                 style={styles.guideCard}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={() => {
+                  const customList = CustomSourceStorageService.getCustomSources();
+                  if (customList.some((s) => s.type === 'openlist')) {
+                    onOpenLibrariesMode?.('custom');
+                  } else {
+                    onOpenSourceCenter?.();
+                  }
+                }}
                 activeOpacity={0.75}
               >
                 <View style={styles.guideIconTile}>
@@ -374,35 +399,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <View style={styles.sectionContainer}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>媒体库</Text>
-                <TouchableOpacity onPress={onOpenLibraries}>
+                <TouchableOpacity
+                  onPress={() => onOpenLibraries?.()}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  activeOpacity={0.7}
+                >
                   <Text style={styles.sectionMore}>查看全部</Text>
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.libraryGrid}>
-                {libraries.map((lib) => (
+              {libraries.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <MaterialCommunityIcons name="folder-outline" size={32} color="#7a8296" />
+                  <Text style={styles.emptyTitle}>暂无媒体库分类</Text>
                   <TouchableOpacity
-                    key={lib.Id}
-                    style={styles.libraryCard}
-                    activeOpacity={0.75}
-                    onPress={onOpenLibraries}
+                    style={styles.emptyActionBtn}
+                    onPress={() => onOpenLibraries?.()}
+                    activeOpacity={0.8}
                   >
-                    <View style={styles.libraryIconWrapper}>
-                      <MaterialCommunityIcons
-                        name={getLibraryIcon(lib.CollectionType)}
-                        size={22}
-                        color="#a3a9b8"
-                      />
-                    </View>
-                    <Text style={styles.libraryName} numberOfLines={1}>
-                      {lib.Name}
-                    </Text>
-                    <Text style={styles.libraryType}>
-                      {lib.CollectionType || 'mixed'}
-                    </Text>
+                    <Text style={styles.emptyActionBtnText}>前往片库中心</Text>
                   </TouchableOpacity>
-                ))}
-              </View>
+                </View>
+              ) : (
+                <View style={styles.libraryGrid}>
+                  {libraries.map((lib) => (
+                    <TouchableOpacity
+                      key={lib.Id}
+                      style={styles.libraryCard}
+                      activeOpacity={0.75}
+                      onPress={() => onOpenLibraries?.(lib)}
+                    >
+                      <View style={styles.libraryIconWrapper}>
+                        <MaterialCommunityIcons
+                          name={getLibraryIcon(lib.CollectionType)}
+                          size={22}
+                          color={colors.primary}
+                        />
+                      </View>
+                      <Text style={styles.libraryName} numberOfLines={1}>
+                        {lib.Name}
+                      </Text>
+                      <Text style={styles.libraryType}>
+                        {lib.CollectionType || 'mixed'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
           </>
         )}
@@ -593,6 +636,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 6,
     fontWeight: '500',
+  },
+  emptyActionBtn: {
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.primaryLight,
+  },
+  emptyActionBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
   },
   libraryGrid: {
     flexDirection: 'row',

@@ -37,6 +37,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
 }) => {
   const [showSourceSwitcher, setShowSourceSwitcher] = useState(false);
   const [librariesMode, setLibrariesMode] = useState<'server' | 'custom'>('server');
+  const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(null);
 
   return (
     <View style={styles.container}>
@@ -69,11 +70,29 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {() => (
+        {({ navigation }) => (
           <HomeScreen
             onSelectMedia={onSelectMedia}
             onAddNewServer={onAddNewServer}
             onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+            onOpenLibraries={(lib) => {
+              if (lib?.CollectionType?.toLowerCase() === 'music') {
+                (navigation as any).navigate('MusicTab');
+                return;
+              }
+              setLibrariesMode('server');
+              if (lib?.Id) {
+                setSelectedLibraryId(lib.Id);
+              }
+              (navigation as any).navigate('LibrariesTab');
+            }}
+            onOpenLibrariesMode={(mode) => {
+              setLibrariesMode(mode);
+              (navigation as any).navigate('LibrariesTab');
+            }}
+            onNavigateToTab={(tab) => {
+              (navigation as any).navigate(tab);
+            }}
           />
         )}
       </Tab.Screen>
@@ -96,6 +115,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onSelectMedia={onSelectMedia}
             onPlayUnifiedMedia={onPlayUnifiedMedia}
             initialMode={librariesMode}
+            initialLibraryId={selectedLibraryId}
             onOpenSourceCenter={() => setShowSourceSwitcher(true)}
           />
         )}
