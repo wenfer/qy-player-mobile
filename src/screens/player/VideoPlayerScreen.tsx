@@ -294,7 +294,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     const initialSeekSec = calculateInitialSeekPosition();
     if (initialSeekSec > 0 && videoRef.current) {
       videoRef.current.seek(initialSeekSec);
-      showInfo(`已自动续播至 ${Math.floor(initialSeekSec / 60)} 分钟处`);
+      showInfo(`已续播至 ${Math.floor(initialSeekSec / 60)} 分钟`);
     }
   };
 
@@ -361,13 +361,13 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
 
     if (streamMode === 'direct' && client && 'MediaSources' in item) {
-      showInfo('直链播放受限，正在自动切换转码流 (HLS)...');
+      showInfo('正在切换兼容播放模式...');
       setStreamMode('transcode');
       if (playbackServiceRef.current) {
         playbackServiceRef.current.setMode('transcode');
       }
     } else {
-      showError(`播放提示: ${errorMsg || '媒体流暂时无法播放，请稍后重试'}`);
+      showError(errorMsg || '视频暂时无法播放，请稍后重试');
       setIsPlaying(false);
     }
   };
@@ -464,7 +464,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     if (playbackServiceRef.current) {
       playbackServiceRef.current.setMode(nextMode);
     }
-    showInfo(nextMode === 'direct' ? '已切换至原始直链播放' : '已切换至服务端 HLS 转码流');
+    showInfo(nextMode === 'direct' ? '已切换至直链播放' : '已切换至转码播放');
   };
 
   const handleToggleResizeMode = () => {

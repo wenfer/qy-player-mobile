@@ -587,7 +587,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                         </View>
                       </View>
                       <Text style={styles.sourceMeta}>
-                        {is115LoggedIn ? '已连接个人网盘' : '未绑定凭证'}
+                        {is115LoggedIn ? '已登录个人网盘' : '未登录'}
                       </Text>
                     </View>
                   </View>

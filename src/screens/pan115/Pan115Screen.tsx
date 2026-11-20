@@ -194,7 +194,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
             {isLoadingFiles ? (
               <View style={styles.loadingBox}>
                 <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.loadingText}>正在扫描目录元数据...</Text>
+                <Text style={styles.loadingText}>正在加载目录...</Text>
               </View>
             ) : errorMessage ? (
               <View style={styles.errorBox}>
@@ -236,7 +236,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                 {mediaItems.length > 0 && (
                   <View style={styles.section}>
                     <Text style={styles.sectionTitle}>
-                      影视媒体 ({mediaItems.length})
+                      视频 ({mediaItems.length})
                     </Text>
                     <View style={styles.mediaGrid}>
                       {mediaItems.map((item: Pan115MediaItem) => {
@@ -322,7 +322,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                 {folders.length === 0 && mediaItems.length === 0 && (
                   <View style={styles.emptyFolderBox}>
                     <MaterialCommunityIcons name="folder-open-outline" size={48} color="#4B5563" />
-                    <Text style={styles.emptyFolderText}>当前目录下没有媒体文件或子目录</Text>
+                    <Text style={styles.emptyFolderText}>当前目录暂无内容</Text>
                   </View>
                 )}
               </ScrollView>

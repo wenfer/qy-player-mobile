@@ -378,7 +378,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* Device Capabilities & Hardware Decoding Engine */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>播放策略与设备能力</Text>
+          <Text style={styles.cardTitle}>解码与设备能力</Text>
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>HEVC 10-bit 硬解</Text>
@@ -400,7 +400,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
 
             <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>HDR10 / HLG 呈现</Text>
+              <Text style={styles.capLabel}>HDR10 / HLG</Text>
               <View
                 style={[
                   styles.capBadge,
@@ -413,7 +413,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     capabilities.supportsHdr10 && styles.capBadgeTextSuccess,
                   ]}
                 >
-                  {capabilities.supportsHdr10 ? '高动态直通' : 'SDR 映射'}
+                  {capabilities.supportsHdr10 ? '支持 HDR' : 'SDR 映射'}
                 </Text>
               </View>
             </View>
@@ -432,7 +432,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     capabilities.supportsDolbyVision && styles.capBadgeTextSuccess,
                   ]}
                 >
-                  {capabilities.supportsDolbyVision ? 'XDR 原生呈现' : '兼容映射'}
+                  {capabilities.supportsDolbyVision ? '支持' : 'SDR 映射'}
                 </Text>
               </View>
             </View>
@@ -451,7 +451,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     capabilities.supportsDolbyAtmos && styles.capBadgeTextSuccess,
                   ]}
                 >
-                  {capabilities.supportsDolbyAtmos ? '全景声透传' : '双声道混音'}
+                  {capabilities.supportsDolbyAtmos ? '支持' : '立体声'}
                 </Text>
               </View>
             </View>
@@ -460,7 +460,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* QoS Metrics Diagnostics Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>播放指标 (QoS)</Text>
+          <Text style={styles.cardTitle}>播放统计 (QoS)</Text>
           <View style={styles.metricsRow}>
             <View style={styles.metricCol}>
               <Text style={styles.metricVal}>
@@ -473,7 +473,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
             <View style={styles.metricCol}>
               <Text style={styles.metricVal}>
-                {metricsSummary.totalSessions > 0
+                {metricsSummary.p95TtffMs > 0
                   ? `${metricsSummary.p95TtffMs}ms`
                   : '--'}
               </Text>
@@ -491,23 +491,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <Text style={styles.metricVal}>
                 {metricsSummary.totalSessions}
               </Text>
-              <Text style={styles.metricLabel}>会话总数</Text>
+              <Text style={styles.metricLabel}>播放次数</Text>
             </View>
           </View>
         </View>
 
         {/* Preferences Section */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>连接与存储偏好</Text>
+          <Text style={styles.cardTitle}>连接设置</Text>
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
               <MaterialCommunityIcons name="flash" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>冷启动自动重连</Text>
+              <Text style={styles.settingLabel}>启动时自动重连</Text>
               <Text style={styles.settingDesc}>
-                启动应用时自动读取已保存凭据恢复连接
+                启动应用时自动连接上次服务器
               </Text>
             </View>
             <Switch
@@ -526,9 +526,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="signal-cellular-3" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>移动蜂窝播放提醒</Text>
+              <Text style={styles.settingLabel}>移动网络流量提醒</Text>
               <Text style={styles.settingDesc}>
-                在 4G/5G 蜂窝数据网络下起播视频前弹出流量消耗提醒
+                使用移动网络播放时弹出流量提醒
               </Text>
             </View>
             <Switch
@@ -547,9 +547,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="broom" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>本地磁盘与图片缓存</Text>
+              <Text style={styles.settingLabel}>图片与临时缓存</Text>
               <Text style={styles.settingDesc}>
-                清理海报墙、背景大图及临时离线缓存文件
+                清理海报与临时缓存文件
               </Text>
             </View>
             <TouchableOpacity
@@ -570,7 +570,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <Text style={styles.aboutVal}>v{APP_VERSION} ({APP_SDK_INFO})</Text>
           </View>
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>架构体系</Text>
+            <Text style={styles.aboutLabel}>技术栈</Text>
             <Text style={styles.aboutVal}>React Native + Zustand + MMKV</Text>
           </View>
           <View style={styles.aboutRow}>

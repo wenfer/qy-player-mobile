@@ -96,28 +96,28 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 
   const menuSections = [
     {
-      title: '流媒体与发现',
+      title: '媒体',
       items: [
         {
           id: 'HomeTab',
-          label: '首页发现',
-          subtitle: '精选轮播与最近更新',
+          label: '首页',
+          subtitle: '最近更新与继续观看',
           icon: 'home-variant-outline' as const,
           activeIcon: 'home-variant' as const,
           onPress: () => handleNavigate('HomeTab'),
         },
         {
           id: 'LibrariesTab',
-          label: '影视片库',
-          subtitle: '电影、电视剧集与动漫分类',
+          label: '媒体库',
+          subtitle: '电影与电视剧集',
           icon: 'movie-open-outline' as const,
           activeIcon: 'movie-open' as const,
           onPress: () => handleNavigate('LibrariesTab', 'server'),
         },
         {
           id: 'MusicTab',
-          label: '音乐大厅',
-          subtitle: '无损专辑与流媒体音频',
+          label: '音乐',
+          subtitle: '专辑与歌曲',
           icon: 'music-circle-outline' as const,
           activeIcon: 'music-circle' as const,
           onPress: () => handleNavigate('MusicTab'),
@@ -125,12 +125,12 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
       ],
     },
     {
-      title: '个人播放记录',
+      title: '播放记录',
       items: [
         {
           id: 'History',
-          label: '继续观看与历史',
-          subtitle: '上次未看完的影视记录',
+          label: '继续观看',
+          subtitle: '未看完的视频',
           icon: 'history' as const,
           activeIcon: 'history' as const,
           onPress: () => handleNavigate('HomeTab'),
@@ -138,20 +138,20 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
       ],
     },
     {
-      title: '网盘与网络挂载',
+      title: '网盘与挂载',
       items: [
         {
           id: 'Pan115Tab',
-          label: '115 云盘',
-          subtitle: '直链播放与扫库转码',
+          label: '115 网盘',
+          subtitle: '个人网盘直链播放',
           icon: 'cloud-outline' as const,
           activeIcon: 'cloud' as const,
           onPress: () => handleNavigate('Pan115Tab'),
         },
         {
           id: 'CustomMounts',
-          label: '网络挂载源 (WebDAV / AList)',
-          subtitle: '多源聚合私有挂载',
+          label: '网络挂载',
+          subtitle: 'WebDAV 与 AList 存储',
           icon: 'folder-network-outline' as const,
           activeIcon: 'folder-network' as const,
           onPress: () => handleNavigate('LibrariesTab', 'custom'),
@@ -159,12 +159,12 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
       ],
     },
     {
-      title: '系统与偏好',
+      title: '系统',
       items: [
         {
           id: 'SettingsTab',
-          label: '偏好设置',
-          subtitle: '画质解码、网络与缓存配置',
+          label: '设置',
+          subtitle: '播放与常规设置',
           icon: 'cog-outline' as const,
           activeIcon: 'cog' as const,
           onPress: () => handleNavigate('SettingsTab'),
@@ -201,7 +201,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
               </View>
               <View>
                 <Text style={styles.brandTitle}>QY Player</Text>
-                <Text style={styles.brandTag}>影音播放器</Text>
+                <Text style={styles.brandTag}>播放器</Text>
               </View>
             </View>
 
@@ -241,7 +241,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
               <View style={styles.serverInfo}>
                 <View style={styles.serverNameRow}>
                   <Text style={styles.serverName} numberOfLines={1}>
-                    {activeServer?.name || '未连接媒体服务'}
+                    {activeServer?.name || '未连接服务'}
                   </Text>
                   <View
                     style={[
@@ -259,7 +259,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                 <Text style={styles.serverUser} numberOfLines={1}>
                   {activeServer
                     ? `账号: ${activeServer.username} · 点击切换媒体源`
-                    : '点击快速添加 Emby / 115 / WebDAV'}
+                    : '点击添加媒体源'}
                 </Text>
               </View>
             </View>

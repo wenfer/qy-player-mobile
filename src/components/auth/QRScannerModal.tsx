@@ -148,7 +148,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
               onPress={handleManualSubmit}
               activeOpacity={0.8}
             >
-              <Text style={styles.primaryButtonText}>确认填充</Text>
+              <Text style={styles.primaryButtonText}>使用该地址</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.secondaryButton}
@@ -179,7 +179,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                 <View style={[styles.corner, styles.cornerBR]} />
               </View>
 
-              <Text style={styles.tipText}>将二维码放入框内即可自动识别</Text>
+              <Text style={styles.tipText}>对准二维码即可自动扫描</Text>
             </View>
 
             {/* Bottom Actions */}
@@ -189,7 +189,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                 onPress={() => setShowManualFallback(true)}
               >
                 <MaterialCommunityIcons name="keyboard-outline" size={16} color="#8a90a0" />
-                <Text style={styles.bottomActionText}>手动输入二维码内容</Text>
+                <Text style={styles.bottomActionText}>手动输入地址</Text>
               </TouchableOpacity>
             </View>
           </View>

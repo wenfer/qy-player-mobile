@@ -97,7 +97,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>局域网服务器探测</Text>
+              <Text style={styles.title}>搜索局域网服务器</Text>
               <Text style={styles.subtitle}>
                 {isScanning ? '正在扫描局域网常见节点...' : `发现 ${servers.length} 个可用服务`}
               </Text>
@@ -116,14 +116,14 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
           {isScanning && servers.length === 0 ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.loadingText}>正在探测局域网内的媒体服务...</Text>
+              <Text style={styles.loadingText}>正在搜索局域网内的服务器...</Text>
             </View>
           ) : servers.length === 0 ? (
             <View style={styles.emptyContainer}>
               <MaterialCommunityIcons name="server-network-off" size={44} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>未发现局域网服务器</Text>
               <Text style={styles.emptyDesc}>
-                请确保手机与服务器处于同一 Wi-Fi 局域网，或者通过上方输入框手动输入 IP 地址。
+                请确保手机与服务器处于同一局域网，或手动输入服务器地址。
               </Text>
               <TouchableOpacity
                 style={styles.rescanBtn}
@@ -131,7 +131,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="refresh" size={16} color="#FFFFFF" />
-                <Text style={styles.rescanBtnText}>重新探测</Text>
+                <Text style={styles.rescanBtnText}>重新搜索</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -182,7 +182,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="refresh" size={16} color={colors.primary} />
-                <Text style={styles.footerRescanText}>刷新探测</Text>
+                <Text style={styles.footerRescanText}>重新搜索</Text>
               </TouchableOpacity>
             </View>
           )}

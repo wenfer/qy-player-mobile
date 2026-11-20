@@ -169,7 +169,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       <SafeAreaView style={styles.loadingContainer}>
         <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>正在载入媒体详情...</Text>
+        <Text style={styles.loadingText}>加载中...</Text>
       </SafeAreaView>
     );
   }
@@ -336,7 +336,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           {/* Overview */}
           {item.Overview && (
             <View style={styles.overviewSection}>
-              <Text style={styles.sectionHeader}>剧情梗概</Text>
+              <Text style={styles.sectionHeader}>剧情简介</Text>
               <Text style={styles.overviewText}>{item.Overview}</Text>
             </View>
           )}
@@ -390,7 +390,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               {/* Header with Title and Sorting/View Controls */}
               <View style={styles.seriesSectionHeaderRow}>
                 <View style={styles.seriesTitleCol}>
-                  <Text style={styles.sectionHeader}>剧集选集</Text>
+                  <Text style={styles.sectionHeader}>选集</Text>
                   {episodes.length > 0 && (
                     <Text style={styles.episodesMetaCount}>
                       共 {episodes.length} 集 · {isDescending ? '倒序' : '正序'}
@@ -483,7 +483,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                     size={28}
                     color={colors.textMuted}
                   />
-                  <Text style={styles.emptyEpisodesText}>暂无分集数据</Text>
+                  <Text style={styles.emptyEpisodesText}>暂无分集</Text>
                 </View>
               ) : viewMode === 'grid' ? (
                 /* 1. OPTIMIZED GRID MODE (4-columns squircle buttons, no preview images) */

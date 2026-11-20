@@ -116,7 +116,7 @@ export const LoginScreen: React.FC = () => {
               <View style={styles.savedServersLeft}>
                 <MaterialCommunityIcons name="server-network" size={20} color={colors.primary} />
                 <Text style={styles.savedServersText}>
-                  已有 {servers.length} 个保存的服务器，点击快速切换
+                  已保存 {servers.length} 个服务器，点击切换
                 </Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
@@ -136,7 +136,7 @@ export const LoginScreen: React.FC = () => {
                     activeOpacity={0.7}
                   >
                     <MaterialCommunityIcons name="radar" size={15} color={colors.primary} />
-                    <Text style={styles.toolBtnText}>探测</Text>
+                    <Text style={styles.toolBtnText}>搜索</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -177,7 +177,7 @@ export const LoginScreen: React.FC = () => {
                 )}
               </View>
               <Text style={styles.inputTip}>
-                支持包含端口与子路径 (如 /emby)，可直接扫码或局域网探测
+                可包含端口或路径，支持扫码与局域网搜索
               </Text>
             </View>
 
@@ -276,7 +276,7 @@ export const LoginScreen: React.FC = () => {
                 size={20}
                 color={rememberMe ? colors.primary : colors.textMuted}
               />
-              <Text style={styles.rememberText}>下次启动免密登录 (自动重连与 Token 持久化)</Text>
+              <Text style={styles.rememberText}>记住登录状态</Text>
             </TouchableOpacity>
 
             {/* Submit Button */}
@@ -292,7 +292,7 @@ export const LoginScreen: React.FC = () => {
                   <Text style={styles.submitButtonText}>正在连接服务器...</Text>
                 </View>
               ) : (
-                <Text style={styles.submitButtonText}>连接并登录</Text>
+                <Text style={styles.submitButtonText}>登录</Text>
               )}
             </TouchableOpacity>
           </View>

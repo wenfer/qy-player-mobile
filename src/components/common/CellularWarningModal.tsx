@@ -47,9 +47,9 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
             <MaterialCommunityIcons name="signal-cellular-3" size={24} color="#f59e0b" />
           </View>
 
-          <Text style={styles.title}>蜂窝流量播放提醒</Text>
+          <Text style={styles.title}>移动网络流量提醒</Text>
           <Text style={styles.message}>
-            当前处于移动数据网络，继续播放将消耗移动流量。
+            当前正在使用移动网络，继续播放将消耗流量。
           </Text>
 
           <View style={styles.actionsColumn}>
@@ -58,7 +58,7 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
               onPress={handleAllowOnce}
               activeOpacity={0.8}
             >
-              <Text style={styles.confirmBtnText}>本次允许播放</Text>
+              <Text style={styles.confirmBtnText}>继续播放</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -66,7 +66,7 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
               onPress={handleNeverRemind}
               activeOpacity={0.8}
             >
-              <Text style={styles.secondaryBtnText}>不再提醒（永久允许）</Text>
+              <Text style={styles.secondaryBtnText}>不再提醒</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -74,7 +74,7 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
               onPress={onCancel}
               activeOpacity={0.8}
             >
-              <Text style={styles.cancelBtnText}>取消播放</Text>
+              <Text style={styles.cancelBtnText}>取消</Text>
             </TouchableOpacity>
           </View>
         </View>

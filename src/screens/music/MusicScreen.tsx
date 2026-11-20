@@ -288,8 +288,8 @@ export const MusicScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="music-note-off" size={48} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>暂无音乐音轨</Text>
-              <Text style={styles.emptySubtitle}>请确认服务端已配置音乐媒体库</Text>
+              <Text style={styles.emptyTitle}>暂无歌曲</Text>
+              <Text style={styles.emptySubtitle}>服务器未配置音乐库</Text>
             </View>
           }
           renderItem={({ item, index }) => {
@@ -430,7 +430,7 @@ export const MusicScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="account-music" size={48} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>暂无歌手分类</Text>
+              <Text style={styles.emptyTitle}>暂无歌手</Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -459,7 +459,7 @@ export const MusicScreen: React.FC = () => {
 
                 <View style={styles.artistInfo}>
                   <Text style={styles.artistNameText}>{item.Name}</Text>
-                  <Text style={styles.artistSubtitle}>点击点播歌手所有歌曲</Text>
+                  <Text style={styles.artistSubtitle}>播放全部歌曲</Text>
                 </View>
 
                 <MaterialCommunityIcons name="chevron-right" size={20} color="#4B5563" />

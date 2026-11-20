@@ -229,7 +229,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
           >
             {/* Name Input */}
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>挂载源名称（可选）</Text>
+              <Text style={styles.inputLabel}>名称（可选）</Text>
               <TextInput
                 style={styles.textInput}
                 placeholder={sourceType === 'webdav' ? '例如: 家用 NAS WebDAV' : '例如: AList 聚合盘'}
@@ -294,7 +294,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
             {sourceType === 'openlist' && (
               <>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>访问 Token（公开目录可不填）</Text>
+                  <Text style={styles.inputLabel}>Token（可选）</Text>
                   <TextInput
                     style={styles.textInput}
                     placeholder="alist-eyJhbGciOi..."
@@ -306,7 +306,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
                   />
                 </View>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>挂载起始路径</Text>
+                  <Text style={styles.inputLabel}>根路径</Text>
                   <TextInput
                     style={styles.textInput}
                     placeholder="/"
@@ -349,10 +349,10 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               {isTesting ? (
                 <>
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.submitButtonText}>验证连接中...</Text>
+                  <Text style={styles.submitButtonText}>正在连接...</Text>
                 </>
               ) : (
-                <Text style={styles.submitButtonText}>测试并连接</Text>
+                <Text style={styles.submitButtonText}>连接</Text>
               )}
             </TouchableOpacity>
           </View>
