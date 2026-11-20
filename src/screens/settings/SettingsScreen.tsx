@@ -530,9 +530,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           {updateStatus === 'available' && releaseInfo && (
             <View style={styles.newVersionBox}>
               <View style={styles.newVersionHeader}>
-                <View style={styles.newVersionTag}>
-                  <Text style={styles.newVersionTagText}>NEW</Text>
-                </View>
                 <Text style={styles.newVersionTitle}>发现新版本 v{releaseInfo.version}</Text>
                 <Text style={styles.newVersionMeta}>
                   {releaseInfo.publishDate} · {releaseInfo.fileSize || '24.6 MB'}
@@ -1123,19 +1120,6 @@ const styles = StyleSheet.create({
   },
   newVersionHeader: {
     marginBottom: 10,
-  },
-  newVersionTag: {
-    backgroundColor: colors.primary,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginBottom: 4,
-  },
-  newVersionTagText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
   },
   newVersionTitle: {
     color: colors.textPrimary,
