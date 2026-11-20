@@ -164,19 +164,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
-                <Text style={styles.switchServerBtnText}>切换与管理服务器</Text>
+                <Text style={styles.switchServerBtnText}>切换服务器</Text>
               </TouchableOpacity>
             </>
           ) : (
             <View style={styles.noServerPromptBox}>
-              <Text style={styles.noServerPromptText}>尚未连接 Emby 或 Jellyfin 服务器</Text>
+              <Text style={styles.noServerPromptText}>未连接服务器</Text>
               <TouchableOpacity
                 style={styles.connectServerBtn}
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="plus-circle" size={16} color="#FFFFFF" />
-                <Text style={styles.connectServerBtnText}>连接媒体服务器</Text>
+                <Text style={styles.connectServerBtnText}>连接服务器</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -186,9 +186,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         <View style={styles.card}>
           <View style={styles.mountHeaderSection}>
             <Text style={styles.cardTitle}>存储与挂载源</Text>
-            <Text style={styles.cardSubtitle}>
-              支持 WebDAV、AList 及 115 网盘外部存储，无需下载直接播放。
-            </Text>
           </View>
 
           {customSources.length === 0 ? (
@@ -199,7 +196,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 color={colors.textMuted}
               />
               <Text style={styles.emptySourcesText}>
-                暂未添加外部挂载源，可点击下方按钮配置 WebDAV 或 AList
+                暂无挂载源
               </Text>
             </View>
           ) : (
@@ -245,16 +242,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             activeOpacity={0.8}
           >
             <MaterialCommunityIcons name="plus" size={17} color={colors.primary} />
-            <Text style={styles.addMountSourceBtnText}>添加与管理挂载源</Text>
+            <Text style={styles.addMountSourceBtnText}>添加挂载</Text>
           </TouchableOpacity>
         </View>
 
         {/* NFO & Local Metadata Scraping Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>元数据与 NFO 刮削</Text>
-          <Text style={styles.cardSubtitle}>
-            针对 WebDAV 挂载与网盘，自动读取同级 .nfo 描述文件呈现影视海报与剧情。
-          </Text>
+          <Text style={styles.cardTitle}>元数据与 NFO</Text>
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
@@ -319,10 +313,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* Subtitles & Default Language Preference Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>字幕偏好与默认轨道</Text>
-          <Text style={styles.cardSubtitle}>
-            开启播放时自动匹配并选定最适合的字幕轨，避免繁琐手动切换。
-          </Text>
+          <Text style={styles.cardTitle}>字幕偏好</Text>
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
@@ -469,7 +460,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* QoS Metrics Diagnostics Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>播放体验指标诊断 (QoS)</Text>
+          <Text style={styles.cardTitle}>播放指标 (QoS)</Text>
           <View style={styles.metricsRow}>
             <View style={styles.metricCol}>
               <Text style={styles.metricVal}>
@@ -516,7 +507,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>冷启动自动重连</Text>
               <Text style={styles.settingDesc}>
-                启动应用时自动读取已持久化的凭据恢复登录 (&lt;500ms)
+                启动应用时自动读取已保存凭据恢复连接
               </Text>
             </View>
             <Switch

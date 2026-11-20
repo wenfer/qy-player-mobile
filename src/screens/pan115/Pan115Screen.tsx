@@ -96,7 +96,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <MaterialCommunityIcons name="cloud" size={26} color={colors.primary} />
-            <Text style={styles.headerTitle}>115 网盘影视</Text>
+            <Text style={styles.headerTitle}>115 网盘</Text>
           </View>
 
           {isLoggedIn ? (
@@ -133,14 +133,14 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
         </View>
 
         {!isLoggedIn ? (
-          /* Not Logged In Promo State */
+          /* Not Logged In State */
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
               <MaterialCommunityIcons name="folder-sync-outline" size={44} color={colors.textMuted} />
             </View>
-            <Text style={styles.emptyHeading}>115 网盘直连</Text>
+            <Text style={styles.emptyHeading}>未连接 115 网盘</Text>
             <Text style={styles.emptySub}>
-              支持 115 扫码授权与 Cookie 导入，自动读取目录 NFO 与剧照海报进行原画播放
+              登录后直接浏览目录并播放
             </Text>
             <TouchableOpacity
               style={styles.bigLoginBtn}
@@ -148,7 +148,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
               activeOpacity={0.8}
             >
               <MaterialCommunityIcons name="qrcode-scan" size={18} color="#FFFFFF" />
-              <Text style={styles.bigLoginBtnText}>扫码或导入 Cookie</Text>
+              <Text style={styles.bigLoginBtnText}>登录 115</Text>
             </TouchableOpacity>
           </View>
         ) : (

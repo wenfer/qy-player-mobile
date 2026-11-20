@@ -218,13 +218,13 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
 
               <Text style={styles.qrStatus}>{qrStatusText}</Text>
               <Text style={styles.qrTip}>
-                打开 115 手机 App 首页扫一扫，确认后自动同步目录与刮削 NFO
+                使用 115 App 扫码确认登录
               </Text>
             </View>
           ) : (
             <View style={styles.cookieContainer}>
               <Text style={styles.cookieLabel}>
-                请输入从浏览器抓取的 115 Cookie（包含 UID、CID、SEID）：
+                Cookie（需包含 UID、CID、SEID）：
               </Text>
               <TextInput
                 style={styles.cookieInput}
@@ -246,7 +246,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 {isSubmitting ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.submitBtnText}>验证并登录</Text>
+                  <Text style={styles.submitBtnText}>登录</Text>
                 )}
               </TouchableOpacity>
             </View>

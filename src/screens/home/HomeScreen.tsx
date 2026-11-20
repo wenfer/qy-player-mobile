@@ -245,9 +245,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {!activeServer ? (
           <View style={styles.welcomeSection}>
             <View style={styles.welcomeHeroCard}>
-              <Text style={styles.welcomeHeroTitle}>欢迎使用 QY Player</Text>
+              <Text style={styles.welcomeHeroTitle}>未连接媒体源</Text>
               <Text style={styles.welcomeHeroSubtitle}>
-                连接 Emby 或 Jellyfin 媒体服务，或挂载 115 网盘、WebDAV 与 AList 存储目录直接播放。
+                连接媒体服务器或挂载网盘开始播放
               </Text>
 
               <TouchableOpacity
@@ -260,18 +260,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.guideSectionTitle}>支持的媒体源</Text>
+            <Text style={styles.guideSectionTitle}>支持的源类型</Text>
             <View style={styles.guideCardsGrid}>
               <TouchableOpacity
                 style={styles.guideCard}
                 onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
                 activeOpacity={0.75}
               >
-                <View style={styles.guideIconTile}>
-                  <MaterialCommunityIcons name="server-network" size={22} color={colors.primary} />
-                </View>
+                <MaterialCommunityIcons name="server-network" size={24} color={colors.primary} style={styles.guideIcon} />
                 <Text style={styles.guideCardTitle}>Emby / Jellyfin</Text>
-                <Text style={styles.guideCardDesc}>媒体库分类与海报墙同步</Text>
+                <Text style={styles.guideCardDesc}>媒体服务器</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -286,11 +284,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 }}
                 activeOpacity={0.75}
               >
-                <View style={styles.guideIconTile}>
-                  <MaterialCommunityIcons name="folder-network" size={22} color={colors.primary} />
-                </View>
-                <Text style={styles.guideCardTitle}>WebDAV 挂载</Text>
-                <Text style={styles.guideCardDesc}>群晖 NAS 与 NFO 本地刮削</Text>
+                <MaterialCommunityIcons name="folder-network" size={24} color={colors.primary} style={styles.guideIcon} />
+                <Text style={styles.guideCardTitle}>WebDAV</Text>
+                <Text style={styles.guideCardDesc}>网络挂载与本地刮削</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -304,11 +300,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 }}
                 activeOpacity={0.75}
               >
-                <View style={styles.guideIconTile}>
-                  <MaterialCommunityIcons name="cloud" size={22} color={colors.primary} />
-                </View>
+                <MaterialCommunityIcons name="cloud" size={24} color={colors.primary} style={styles.guideIcon} />
                 <Text style={styles.guideCardTitle}>115 网盘</Text>
-                <Text style={styles.guideCardDesc}>扫码或 Cookie 原画直链播放</Text>
+                <Text style={styles.guideCardDesc}>个人网盘直链播放</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -323,11 +317,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 }}
                 activeOpacity={0.75}
               >
-                <View style={styles.guideIconTile}>
-                  <MaterialCommunityIcons name="cloud-sync" size={22} color={colors.primary} />
-                </View>
-                <Text style={styles.guideCardTitle}>AList 挂载</Text>
-                <Text style={styles.guideCardDesc}>多网盘与本地存储聚合访问</Text>
+                <MaterialCommunityIcons name="cloud-sync" size={24} color={colors.primary} style={styles.guideIcon} />
+                <Text style={styles.guideCardTitle}>AList</Text>
+                <Text style={styles.guideCardDesc}>聚合网盘挂载</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -766,14 +758,8 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  guideIconTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceSub,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
+  guideIcon: {
+    marginBottom: 8,
   },
   guideCardTitle: {
     color: colors.textPrimary,

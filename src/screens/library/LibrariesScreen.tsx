@@ -461,9 +461,9 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     color={colors.textMuted}
                   />
                 </View>
-                <Text style={styles.emptySourcesTitle}>尚未添加网络挂载源</Text>
+                <Text style={styles.emptySourcesTitle}>暂无挂载源</Text>
                 <Text style={styles.emptySourcesSubtitle}>
-                  支持接入 WebDAV 私有存储与 OpenList / AList 目录聚合
+                  可添加 WebDAV 或 AList 媒体源
                 </Text>
                 <TouchableOpacity
                   style={styles.emptyAddButton}
@@ -471,7 +471,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
-                  <Text style={styles.emptyAddButtonText}>立即挂载媒体源</Text>
+                  <Text style={styles.emptyAddButtonText}>添加挂载</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -501,7 +501,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 {isCustomLoading ? (
                   <View style={styles.loadingBox}>
                     <ActivityIndicator size="small" color={colors.primary} />
-                    <Text style={styles.loadingText}>正在检索目录结构...</Text>
+                    <Text style={styles.loadingText}>加载中...</Text>
                   </View>
                 ) : customItems.length === 0 ? (
                   <View style={styles.emptyBox}>
@@ -510,7 +510,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       size={40}
                       color={colors.textMuted}
                     />
-                    <Text style={styles.emptyTitle}>此目录下未检索到可用媒体</Text>
+                    <Text style={styles.emptyTitle}>此目录暂无媒体内容</Text>
                   </View>
                 ) : (
                   <FlatList
