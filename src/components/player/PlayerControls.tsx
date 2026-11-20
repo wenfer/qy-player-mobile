@@ -283,15 +283,31 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         <View style={styles.seekHudBox}>
           <MaterialCommunityIcons
             name={seekHud.delta >= 0 ? 'fast-forward' : 'rewind'}
-            size={32}
+            size={30}
             color={colors.primary}
           />
           <Text style={styles.seekHudTarget}>
-            {formatTime(seekHud.targetTime)} / {formatTime(duration)}
+            <Text style={styles.seekHudTargetCurrent}>
+              {formatTime(seekHud.targetTime)}
+            </Text>
+            {' / '}
+            <Text style={styles.seekHudTargetTotal}>
+              {formatTime(duration)}
+            </Text>
           </Text>
           <Text style={styles.seekHudDelta}>
-            {seekHud.delta >= 0 ? `+${Math.round(seekHud.delta)}s` : `${Math.round(seekHud.delta)}s`}
+            [ {seekHud.delta >= 0 ? `+${Math.round(seekHud.delta)}s` : `${Math.round(seekHud.delta)}s`} ]
           </Text>
+          <View style={styles.seekHudBarBg}>
+            <View
+              style={[
+                styles.seekHudBarFill,
+                {
+                  width: `${duration > 0 ? Math.max(0, Math.min(100, (seekHud.targetTime / duration) * 100)) : 0}%`,
+                },
+              ]}
+            />
+          </View>
         </View>
       )}
 
@@ -992,27 +1008,54 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '35%',
     alignSelf: 'center',
-    backgroundColor: 'rgba(11, 13, 20, 0.92)',
-    borderRadius: 10,
+    backgroundColor: 'rgba(11, 13, 20, 0.94)',
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(238, 240, 245, 0.16)',
     paddingVertical: 14,
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
     alignItems: 'center',
     zIndex: 90,
+    minWidth: 175,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 8,
   },
   seekHudTarget: {
-    color: '#eef0f5',
     fontSize: 15,
     fontWeight: '500',
     fontVariant: ['tabular-nums'],
     marginTop: 6,
+    color: '#9ca3af',
+  },
+  seekHudTargetCurrent: {
+    color: '#ffffff',
+    fontWeight: '600',
+  },
+  seekHudTargetTotal: {
+    color: '#9ca3af',
   },
   seekHudDelta: {
     color: colors.primary,
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 3,
+    marginBottom: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  seekHudBarBg: {
+    width: '100%',
+    height: 3.5,
+    backgroundColor: 'rgba(238, 240, 245, 0.14)',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  seekHudBarFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
+    borderRadius: 2,
   },
   fastForwardHud: {
     position: 'absolute',

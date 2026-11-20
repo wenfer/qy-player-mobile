@@ -99,6 +99,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const controlsRef = useRef<PlayerControlsRef>(null);
   const brightnessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const volumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [brightnessHud, setBrightnessHud] = useState<number | null>(null);
   const [volumeHud, setVolumeHud] = useState<number | null>(null);
@@ -186,6 +187,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleExit = useCallback(() => {
     if (brightnessTimerRef.current) clearTimeout(brightnessTimerRef.current);
     if (volumeTimerRef.current) clearTimeout(volumeTimerRef.current);
+    if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
     playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.destroy();
@@ -404,12 +406,28 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   }, []);
 
-  const handleSeekCommit = (targetTime: number) => {
+  const handleSeekPreview = useCallback((data: { targetTime: number; delta: number } | null) => {
+    if (seekTimerRef.current) {
+      clearTimeout(seekTimerRef.current);
+      seekTimerRef.current = null;
+    }
+    if (data !== null) {
+      setSeekHud(data);
+    } else {
+      // Retain Seek HUD for 400ms after release for feedback
+      seekTimerRef.current = setTimeout(() => {
+        setSeekHud(null);
+      }, 400);
+    }
+  }, []);
+
+  const handleSeekCommit = useCallback((targetTime: number) => {
     if (videoRef.current) {
       videoRef.current.seek(targetTime);
       setCurrentTime(targetTime);
+      currentTimeRef.current = targetTime;
     }
-  };
+  }, []);
 
   const handleSeekRelative = (delta: number) => {
     const target = Math.max(0, Math.min(duration, currentTime + delta));
@@ -518,7 +536,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           duration={duration}
           onBrightnessChange={handleBrightnessChange}
           onVolumeChange={handleVolumeChange}
-          onSeekPreview={setSeekHud}
+          onSeekPreview={handleSeekPreview}
           onSeekCommit={handleSeekCommit}
           onDoubleTapRewind={() => handleSeekRelative(-10)}
           onDoubleTapForward={() => handleSeekRelative(10)}
