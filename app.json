@@ -2,7 +2,7 @@
   "expo": {
     "name": "qy-player-mobile",
     "slug": "qy-player-mobile",
-    "version": "26.47.01",
+    "version": "26.47.02",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,11 +15,11 @@
           "audio"
         ]
       },
-      "buildNumber": "264701"
+      "buildNumber": "264702"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264701,
+      "versionCode": 264702,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",
