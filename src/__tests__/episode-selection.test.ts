@@ -114,4 +114,90 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
     const progressPercent = Math.min(100, Math.max(0, (playedTicks / runTimeTicks) * 100));
     expect(progressPercent).toBe(50);
   });
+
+  describe('Previous & Next Episode Navigation Controls in Player', () => {
+    const resolveEpisodeNavigation = (
+      currentId: string,
+      episodes: JellyfinItem[]
+    ) => {
+      const idx = episodes.findIndex((e) => e.Id === currentId);
+      const isSeries = Boolean(episodes && episodes.length > 0);
+      const prevEpisode = idx > 0 ? episodes[idx - 1] : undefined;
+      const nextEpisode = idx >= 0 && idx + 1 < episodes.length ? episodes[idx + 1] : undefined;
+      return {
+        isSeries,
+        currentIndex: idx,
+        hasPreviousEpisode: Boolean(prevEpisode),
+        hasNextEpisode: Boolean(nextEpisode),
+        prevEpisode,
+        nextEpisode,
+      };
+    };
+
+    it('should disable "上一集" and enable "下一集" when playing the first episode', () => {
+      const nav = resolveEpisodeNavigation('ep_1', sampleEpisodes);
+      expect(nav.isSeries).toBe(true);
+      expect(nav.currentIndex).toBe(0);
+      expect(nav.hasPreviousEpisode).toBe(false);
+      expect(nav.prevEpisode).toBeUndefined();
+      expect(nav.hasNextEpisode).toBe(true);
+      expect(nav.nextEpisode?.IndexNumber).toBe(2);
+    });
+
+    it('should enable both "上一集" and "下一集" when playing a middle episode', () => {
+      const nav = resolveEpisodeNavigation('ep_2', sampleEpisodes);
+      expect(nav.isSeries).toBe(true);
+      expect(nav.currentIndex).toBe(1);
+      expect(nav.hasPreviousEpisode).toBe(true);
+      expect(nav.prevEpisode?.IndexNumber).toBe(1);
+      expect(nav.hasNextEpisode).toBe(true);
+      expect(nav.nextEpisode?.IndexNumber).toBe(3);
+    });
+
+    it('should enable "上一集" and disable "下一集" when playing the final episode', () => {
+      const nav = resolveEpisodeNavigation('ep_4', sampleEpisodes);
+      expect(nav.isSeries).toBe(true);
+      expect(nav.currentIndex).toBe(3);
+      expect(nav.hasPreviousEpisode).toBe(true);
+      expect(nav.prevEpisode?.IndexNumber).toBe(3);
+      expect(nav.hasNextEpisode).toBe(false);
+      expect(nav.nextEpisode).toBeUndefined();
+    });
+
+    it('should correctly transition playback state when clicking "下一集"', () => {
+      let activeEp = sampleEpisodes[1]; // Ep 2
+      let nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
+
+      expect(activeEp.IndexNumber).toBe(2);
+      expect(nav.nextEpisode?.IndexNumber).toBe(3);
+
+      // User clicks "下一集"
+      if (nav.hasNextEpisode && nav.nextEpisode) {
+        activeEp = nav.nextEpisode;
+      }
+
+      nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
+      expect(activeEp.IndexNumber).toBe(3);
+      expect(nav.prevEpisode?.IndexNumber).toBe(2);
+      expect(nav.nextEpisode?.IndexNumber).toBe(4);
+    });
+
+    it('should correctly transition playback state when clicking "上一集"', () => {
+      let activeEp = sampleEpisodes[2]; // Ep 3
+      let nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
+
+      expect(activeEp.IndexNumber).toBe(3);
+      expect(nav.prevEpisode?.IndexNumber).toBe(2);
+
+      // User clicks "上一集"
+      if (nav.hasPreviousEpisode && nav.prevEpisode) {
+        activeEp = nav.prevEpisode;
+      }
+
+      nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
+      expect(activeEp.IndexNumber).toBe(2);
+      expect(nav.prevEpisode?.IndexNumber).toBe(1);
+      expect(nav.nextEpisode?.IndexNumber).toBe(3);
+    });
+  });
 });

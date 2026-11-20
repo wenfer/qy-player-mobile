@@ -42,6 +42,13 @@ export interface PlayerControlsProps {
   selectedSubtitleIndex?: number; // -1 for disabled
   onSelectSubtitle?: (index: number) => void;
 
+  // Series / Episode navigation support
+  isSeries?: boolean;
+  hasPreviousEpisode?: boolean;
+  hasNextEpisode?: boolean;
+  onPlayPreviousEpisode?: () => void;
+  onPlayNextEpisode?: () => void;
+
   // HUD states from gestures
   brightnessHud?: number | null; // 0..1
   volumeHud?: number | null; // 0..1
@@ -75,6 +82,11 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   subtitles,
   selectedSubtitleIndex,
   onSelectSubtitle,
+  isSeries = false,
+  hasPreviousEpisode = false,
+  hasNextEpisode = false,
+  onPlayPreviousEpisode,
+  onPlayNextEpisode,
   brightnessHud,
   volumeHud,
   seekHud,
@@ -537,6 +549,31 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </View>
             ) : (
               <View style={styles.playbackButtonsRow}>
+                {/* Previous Episode (上一集) */}
+                {isSeries && (
+                  <TouchableOpacity
+                    style={[
+                      styles.episodeSkipBtn,
+                      !hasPreviousEpisode && styles.episodeSkipBtnDisabled,
+                    ]}
+                    onPress={() => {
+                      if (hasPreviousEpisode && onPlayPreviousEpisode) {
+                        resetHideTimer();
+                        onPlayPreviousEpisode();
+                      }
+                    }}
+                    disabled={!hasPreviousEpisode}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  >
+                    <MaterialCommunityIcons
+                      name="skip-previous"
+                      size={32}
+                      color={hasPreviousEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
+                    />
+                  </TouchableOpacity>
+                )}
+
                 {/* 10s Rewind */}
                 <TouchableOpacity
                   style={styles.skipButton}
@@ -576,6 +613,31 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                 >
                   <MaterialCommunityIcons name="fast-forward-10" size={32} color="#F3F4F6" />
                 </TouchableOpacity>
+
+                {/* Next Episode (下一集) */}
+                {isSeries && (
+                  <TouchableOpacity
+                    style={[
+                      styles.episodeSkipBtn,
+                      !hasNextEpisode && styles.episodeSkipBtnDisabled,
+                    ]}
+                    onPress={() => {
+                      if (hasNextEpisode && onPlayNextEpisode) {
+                        resetHideTimer();
+                        onPlayNextEpisode();
+                      }
+                    }}
+                    disabled={!hasNextEpisode}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  >
+                    <MaterialCommunityIcons
+                      name="skip-next"
+                      size={32}
+                      color={hasNextEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
+                    />
+                  </TouchableOpacity>
+                )}
               </View>
             )}
           </View>
@@ -618,6 +680,22 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </Text>
 
               <View style={styles.bottomRightActions}>
+                {/* Quick next episode pill button in bottom bar */}
+                {isSeries && hasNextEpisode && onPlayNextEpisode && (
+                  <TouchableOpacity
+                    style={styles.bottomNextEpBtn}
+                    onPress={() => {
+                      resetHideTimer();
+                      onPlayNextEpisode();
+                    }}
+                    activeOpacity={0.8}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  >
+                    <MaterialCommunityIcons name="skip-next" size={15} color="#FFFFFF" />
+                    <Text style={styles.bottomNextEpText}>下一集</Text>
+                  </TouchableOpacity>
+                )}
+
                 {/* Speed selector */}
                 <TouchableOpacity
                   style={styles.speedBtn}
@@ -828,8 +906,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   skipButton: {
-    padding: 12,
-    marginHorizontal: 16,
+    padding: 10,
+    marginHorizontal: 12,
+  },
+  episodeSkipBtn: {
+    padding: 10,
+    marginHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  episodeSkipBtnDisabled: {
+    opacity: 0.35,
   },
   playPauseCircle: {
     width: 64,
@@ -892,6 +979,21 @@ const styles = StyleSheet.create({
   bottomRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  bottomNextEpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginRight: 10,
+    gap: 3,
+  },
+  bottomNextEpText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   speedBtn: {
     paddingHorizontal: 8,

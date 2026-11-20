@@ -40,7 +40,8 @@ interface LibrariesScreenProps {
   onPlayUnifiedMedia?: (
     item: UnifiedMediaItem,
     streamUrl?: string,
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    seriesEpisodes?: UnifiedMediaItem[]
   ) => void;
   initialMode?: 'server' | 'custom';
   initialLibraryId?: string | null;
@@ -252,7 +253,10 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
         mediaItem.id,
         mediaItem.path
       );
-      onPlayUnifiedMedia?.(mediaItem, streamInfo.url, streamInfo.headers);
+      const videoSiblings = customItems.filter(
+        (it) => it.type === 'video' || it.type === 'episode'
+      );
+      onPlayUnifiedMedia?.(mediaItem, streamInfo.url, streamInfo.headers, videoSiblings);
     } catch (err: any) {
       showError(`解析播放直链失败: ${err?.message || '未知错误'}`);
     }

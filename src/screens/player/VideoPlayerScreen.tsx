@@ -42,8 +42,11 @@ export interface VideoPlayerScreenProps {
   item: JellyfinItem | UnifiedMediaItem;
   customStreamUrl?: string;
   customHeaders?: Record<string, string>;
+  previousEpisode?: JellyfinItem | UnifiedMediaItem;
   nextEpisode?: JellyfinItem | UnifiedMediaItem;
+  seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
   onClose: () => void;
+  onPlayPreviousEpisode?: (prevEp: JellyfinItem | UnifiedMediaItem) => void;
   onPlayNextEpisode?: (nextEp: JellyfinItem | UnifiedMediaItem) => void;
 }
 
@@ -51,8 +54,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   item,
   customStreamUrl,
   customHeaders,
+  previousEpisode,
   nextEpisode,
+  seriesEpisodes,
   onClose,
+  onPlayPreviousEpisode,
   onPlayNextEpisode,
 }) => {
   const { showError, showInfo } = useToast();
@@ -77,6 +83,69 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [isInPiP, setIsInPiP] = useState(false);
 
   const itemId = 'Id' in item ? item.Id : item.id;
+
+  // Series / Episode navigation resolution
+  const currentEpisodeIndex = useMemo(() => {
+    if (!seriesEpisodes || seriesEpisodes.length === 0) return -1;
+    return seriesEpisodes.findIndex((e) => {
+      const eId = 'Id' in e ? e.Id : e.id;
+      return eId === itemId;
+    });
+  }, [seriesEpisodes, itemId]);
+
+  const resolvedPrevEpisode = useMemo(() => {
+    if (previousEpisode) return previousEpisode;
+    if (currentEpisodeIndex > 0 && seriesEpisodes) {
+      return seriesEpisodes[currentEpisodeIndex - 1];
+    }
+    return undefined;
+  }, [previousEpisode, currentEpisodeIndex, seriesEpisodes]);
+
+  const resolvedNextEpisode = useMemo(() => {
+    if (nextEpisode) return nextEpisode;
+    if (
+      currentEpisodeIndex >= 0 &&
+      seriesEpisodes &&
+      currentEpisodeIndex + 1 < seriesEpisodes.length
+    ) {
+      return seriesEpisodes[currentEpisodeIndex + 1];
+    }
+    return undefined;
+  }, [nextEpisode, currentEpisodeIndex, seriesEpisodes]);
+
+  const isSeries = Boolean(
+    ('Type' in item && item.Type === 'Episode') ||
+    ('SeriesName' in item && Boolean(item.SeriesName)) ||
+    ('type' in item && item.type === 'episode') ||
+    Boolean(seriesEpisodes && seriesEpisodes.length > 0) ||
+    Boolean(previousEpisode) ||
+    Boolean(nextEpisode)
+  );
+
+  const hasPreviousEpisode = Boolean(resolvedPrevEpisode);
+  const hasNextEpisode = Boolean(resolvedNextEpisode);
+
+  const handlePlayPrevious = useCallback(() => {
+    if (resolvedPrevEpisode && onPlayPreviousEpisode) {
+      const epLabel =
+        'IndexNumber' in resolvedPrevEpisode && resolvedPrevEpisode.IndexNumber
+          ? `第 ${resolvedPrevEpisode.IndexNumber} 集`
+          : ('Name' in resolvedPrevEpisode ? resolvedPrevEpisode.Name : resolvedPrevEpisode.title);
+      showInfo(`正在播放上一集: ${epLabel}`);
+      onPlayPreviousEpisode(resolvedPrevEpisode);
+    }
+  }, [resolvedPrevEpisode, onPlayPreviousEpisode, showInfo]);
+
+  const handlePlayNext = useCallback(() => {
+    if (resolvedNextEpisode && onPlayNextEpisode) {
+      const epLabel =
+        'IndexNumber' in resolvedNextEpisode && resolvedNextEpisode.IndexNumber
+          ? `第 ${resolvedNextEpisode.IndexNumber} 集`
+          : ('Name' in resolvedNextEpisode ? resolvedNextEpisode.Name : resolvedNextEpisode.title);
+      showInfo(`正在播放下一集: ${epLabel}`);
+      onPlayNextEpisode(resolvedNextEpisode);
+    }
+  }, [resolvedNextEpisode, onPlayNextEpisode, showInfo]);
 
   // Compute hardware decode & HDR capability badge
   const strategyBadge = useMemo(() => {
@@ -310,9 +379,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       );
     }
 
-    // Trigger auto-next overlay 5 seconds before end if nextEpisode exists (AC-VIDEO-04)
+    // Trigger auto-next overlay 5 seconds before end if resolvedNextEpisode exists (AC-VIDEO-04)
     if (
-      nextEpisode &&
+      resolvedNextEpisode &&
       totalDuration > 10 &&
       totalDuration - data.currentTime <= 5 &&
       !showAutoNext &&
@@ -337,7 +406,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     if (playbackServiceRef.current) {
       playbackServiceRef.current.handlePlaybackFinished();
     }
-    if (nextEpisode && !autoNextDismissedRef.current) {
+    if (resolvedNextEpisode && !autoNextDismissedRef.current) {
       if (!showAutoNext) {
         setAutoNextActiveForId(itemId);
       }
@@ -564,6 +633,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             subtitles={subtitles}
             selectedSubtitleIndex={selectedSubtitleIndex}
             onSelectSubtitle={handleSelectSubtitle}
+            isSeries={isSeries}
+            hasPreviousEpisode={hasPreviousEpisode}
+            hasNextEpisode={hasNextEpisode}
+            onPlayPreviousEpisode={handlePlayPrevious}
+            onPlayNextEpisode={handlePlayNext}
             brightnessHud={brightnessHud}
             volumeHud={volumeHud}
             seekHud={seekHud}
@@ -583,12 +657,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           />
 
           {/* AutoNext Countdown Overlay (AC-VIDEO-04) */}
-          {showAutoNext && nextEpisode && (
+          {showAutoNext && resolvedNextEpisode && (
             <AutoNextOverlay
-              nextEpisode={nextEpisode}
+              nextEpisode={resolvedNextEpisode}
               onPlayNext={() => {
                 setAutoNextActiveForId(null);
-                onPlayNextEpisode?.(nextEpisode);
+                handlePlayNext();
               }}
               onCancel={() => {
                 autoNextDismissedRef.current = true;

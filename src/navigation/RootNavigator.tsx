@@ -25,6 +25,7 @@ export const RootNavigator: React.FC = () => {
   const [playingMedia, setPlayingMedia] = useState<{
     item: JellyfinItem | UnifiedMediaItem;
     episode?: JellyfinItem | UnifiedMediaItem;
+    previousEpisode?: JellyfinItem | UnifiedMediaItem;
     nextEpisode?: JellyfinItem | UnifiedMediaItem;
     seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
     customStreamUrl?: string;
@@ -33,6 +34,7 @@ export const RootNavigator: React.FC = () => {
   const [pendingPlayMedia, setPendingPlayMedia] = useState<{
     item: JellyfinItem | UnifiedMediaItem;
     episode?: JellyfinItem | UnifiedMediaItem;
+    previousEpisode?: JellyfinItem | UnifiedMediaItem;
     nextEpisode?: JellyfinItem | UnifiedMediaItem;
     seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
     customStreamUrl?: string;
@@ -58,7 +60,14 @@ export const RootNavigator: React.FC = () => {
     nextEpisode?: JellyfinItem,
     seriesEpisodes?: JellyfinItem[]
   ) => {
-    const playData = { item, episode, nextEpisode, seriesEpisodes };
+    let previousEpisode: JellyfinItem | undefined;
+    if (episode && seriesEpisodes && seriesEpisodes.length > 0) {
+      const idx = seriesEpisodes.findIndex((e) => e.Id === episode.Id);
+      if (idx > 0) {
+        previousEpisode = seriesEpisodes[idx - 1];
+      }
+    }
+    const playData = { item, episode, previousEpisode, nextEpisode, seriesEpisodes };
     const shouldWarn = await networkService.shouldWarnForCellular();
     if (shouldWarn) {
       setPendingPlayMedia(playData);
@@ -96,10 +105,21 @@ export const RootNavigator: React.FC = () => {
   const handlePlayUnifiedMedia = async (
     item: UnifiedMediaItem,
     customStreamUrl?: string,
-    customHeaders?: Record<string, string>
+    customHeaders?: Record<string, string>,
+    seriesEpisodes?: UnifiedMediaItem[]
   ) => {
+    let previousEpisode: UnifiedMediaItem | undefined;
+    let nextEpisode: UnifiedMediaItem | undefined;
+    if (seriesEpisodes && seriesEpisodes.length > 0) {
+      const idx = seriesEpisodes.findIndex((e) => e.id === item.id);
+      if (idx > 0) previousEpisode = seriesEpisodes[idx - 1];
+      if (idx >= 0 && idx + 1 < seriesEpisodes.length) nextEpisode = seriesEpisodes[idx + 1];
+    }
     const playData = {
       item,
+      previousEpisode,
+      nextEpisode,
+      seriesEpisodes,
       customStreamUrl,
       customHeaders,
     };
@@ -131,30 +151,83 @@ export const RootNavigator: React.FC = () => {
   if (playingMedia) {
     const activeItem = playingMedia.episode || playingMedia.item;
     const activeKey = 'Id' in activeItem ? activeItem.Id : activeItem.id;
+
+    // Calculate previous & next episodes from seriesEpisodes if available
+    let calculatedPrevEpisode = playingMedia.previousEpisode;
+    let calculatedNextEpisode = playingMedia.nextEpisode;
+
+    if (playingMedia.seriesEpisodes && playingMedia.seriesEpisodes.length > 0) {
+      const currentIdx = playingMedia.seriesEpisodes.findIndex((e) => {
+        const eId = 'Id' in e ? e.Id : e.id;
+        return eId === activeKey;
+      });
+      if (currentIdx >= 0) {
+        calculatedPrevEpisode =
+          currentIdx > 0 ? playingMedia.seriesEpisodes[currentIdx - 1] : undefined;
+        calculatedNextEpisode =
+          currentIdx + 1 < playingMedia.seriesEpisodes.length
+            ? playingMedia.seriesEpisodes[currentIdx + 1]
+            : undefined;
+      }
+    }
+
     return (
       <VideoPlayerScreen
         key={activeKey}
         item={activeItem}
         customStreamUrl={playingMedia.customStreamUrl}
         customHeaders={playingMedia.customHeaders}
-        nextEpisode={playingMedia.nextEpisode}
+        previousEpisode={calculatedPrevEpisode}
+        nextEpisode={calculatedNextEpisode}
+        seriesEpisodes={playingMedia.seriesEpisodes}
         onClose={() => setPlayingMedia(null)}
+        onPlayPreviousEpisode={(prevEp) => {
+          let upcomingPrev: JellyfinItem | UnifiedMediaItem | undefined;
+          let upcomingNext: JellyfinItem | UnifiedMediaItem | undefined = activeItem;
+          const prevEpId = 'Id' in prevEp ? prevEp.Id : prevEp.id;
+          if (playingMedia.seriesEpisodes) {
+            const idx = playingMedia.seriesEpisodes.findIndex((e) => {
+              const eId = 'Id' in e ? e.Id : e.id;
+              return eId === prevEpId;
+            });
+            if (idx > 0) {
+              upcomingPrev = playingMedia.seriesEpisodes[idx - 1];
+            }
+            if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
+              upcomingNext = playingMedia.seriesEpisodes[idx + 1];
+            }
+          }
+          setPlayingMedia({
+            item: playingMedia.item,
+            episode: prevEp,
+            previousEpisode: upcomingPrev,
+            nextEpisode: upcomingNext,
+            seriesEpisodes: playingMedia.seriesEpisodes,
+            customStreamUrl: playingMedia.customStreamUrl,
+            customHeaders: playingMedia.customHeaders,
+          });
+        }}
         onPlayNextEpisode={(nextEp) => {
-          let upcomingEp: JellyfinItem | UnifiedMediaItem | undefined;
+          let upcomingPrev: JellyfinItem | UnifiedMediaItem | undefined = activeItem;
+          let upcomingNext: JellyfinItem | UnifiedMediaItem | undefined;
           const nextEpId = 'Id' in nextEp ? nextEp.Id : nextEp.id;
           if (playingMedia.seriesEpisodes) {
             const idx = playingMedia.seriesEpisodes.findIndex((e) => {
               const eId = 'Id' in e ? e.Id : e.id;
               return eId === nextEpId;
             });
+            if (idx > 0) {
+              upcomingPrev = playingMedia.seriesEpisodes[idx - 1];
+            }
             if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
-              upcomingEp = playingMedia.seriesEpisodes[idx + 1];
+              upcomingNext = playingMedia.seriesEpisodes[idx + 1];
             }
           }
           setPlayingMedia({
             item: playingMedia.item,
             episode: nextEp,
-            nextEpisode: upcomingEp,
+            previousEpisode: upcomingPrev,
+            nextEpisode: upcomingNext,
             seriesEpisodes: playingMedia.seriesEpisodes,
             customStreamUrl: playingMedia.customStreamUrl,
             customHeaders: playingMedia.customHeaders,

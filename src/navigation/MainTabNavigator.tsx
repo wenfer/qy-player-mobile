@@ -21,7 +21,8 @@ interface MainTabNavigatorProps {
   onPlayUnifiedMedia?: (
     item: UnifiedMediaItem,
     streamUrl?: string,
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    seriesEpisodes?: UnifiedMediaItem[]
   ) => void;
 }
 
