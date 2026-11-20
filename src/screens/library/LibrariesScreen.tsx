@@ -114,14 +114,19 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
         .getViews()
         .then((views) => {
           if (isMounted) {
-            setLibraries(views);
-            if (views.length > 0) {
+            const videoViews = views.filter(
+              (v) =>
+                v.CollectionType?.toLowerCase() !== 'music' &&
+                v.CollectionType?.toLowerCase() !== 'audio'
+            );
+            setLibraries(videoViews);
+            if (videoViews.length > 0) {
               setSelectedLibraryId((current) => {
                 const targetId = current || initialLibraryId;
-                if (targetId && views.some((v) => v.Id === targetId)) {
+                if (targetId && videoViews.some((v) => v.Id === targetId)) {
                   return targetId;
                 }
-                return views[0].Id;
+                return videoViews[0].Id;
               });
             }
           }

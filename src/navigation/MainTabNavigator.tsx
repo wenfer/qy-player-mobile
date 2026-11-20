@@ -6,11 +6,7 @@ import { BlurView } from 'expo-blur';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { LibrariesScreen } from '../screens/library/LibrariesScreen';
 import { Pan115Screen, Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
-import { MusicScreen } from '../screens/music/MusicScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
-import { MiniPlayer } from '../components/player/MiniPlayer';
-import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
-import { SidebarDrawer } from '../components/navigation/SidebarDrawer';
 import { UnifiedSourceManagerModal } from '../components/media-source/UnifiedSourceManagerModal';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
@@ -76,14 +72,12 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onAddNewServer={onAddNewServer}
             onOpenSourceCenter={() => setShowSourceSwitcher(true)}
             onOpenLibraries={(lib) => {
-              if (lib?.CollectionType?.toLowerCase() === 'music') {
-                (navigation as any).navigate('MusicTab');
-                return;
-              }
-              setLibrariesMode('server');
               if (lib?.Id) {
                 setSelectedLibraryId(lib.Id);
+              } else {
+                setSelectedLibraryId(null);
               }
+              setLibrariesMode('server');
               (navigation as any).navigate('LibrariesTab');
             }}
             onOpenLibrariesMode={(mode) => {
@@ -138,21 +132,6 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       </Tab.Screen>
 
       <Tab.Screen
-        name="MusicTab"
-        component={MusicScreen}
-        options={{
-          tabBarLabel: '音乐',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'music' : 'music-note'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
-
-      <Tab.Screen
         name="SettingsTab"
         options={{
           tabBarLabel: '设置',
@@ -173,18 +152,6 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         )}
       </Tab.Screen>
     </Tab.Navigator>
-
-    {/* Global Floating MiniPlayer (AC-AUDIO-01, AC-AUDIO-02) */}
-    <MiniPlayer />
-
-    {/* Fullscreen Vinyl & Lyrics Music Player Modal (AC-AUDIO-02, AC-AUDIO-03) */}
-    <MusicPlayerScreen />
-
-    {/* Global Left Sidebar Navigation Drawer (Apple HIG Sheet Drawer) */}
-    <SidebarDrawer
-      onOpenSourceSwitcher={() => setShowSourceSwitcher(true)}
-      onOpenLibrariesMode={(mode) => setLibrariesMode(mode)}
-    />
 
     {/* Global Unified Media Source Center Modal (Emby, 115, WebDAV, AList & NFO) */}
     <UnifiedSourceManagerModal

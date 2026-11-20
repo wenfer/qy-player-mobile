@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
-import { useDrawerStore } from '../../stores/drawer-store';
 import { clientManager } from '../../services/api/client-manager';
 import {
   JellyfinLibrary,
@@ -43,7 +42,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const { activeServer, logout, reconnect, reconnectStatus, isReconnecting } =
     useAuthStore();
-  const { openDrawer } = useDrawerStore();
   const { showSuccess, showError, showInfo } = useToast();
 
   const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
@@ -67,7 +65,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ]);
 
       if (viewsResult.status === 'fulfilled') {
-        setLibraries(viewsResult.value);
+        setLibraries(
+          viewsResult.value.filter(
+            (v) =>
+              v.CollectionType?.toLowerCase() !== 'music' &&
+              v.CollectionType?.toLowerCase() !== 'audio'
+          )
+        );
       }
       if (continueResult.status === 'fulfilled') {
         setContinueWatching(continueResult.value);
@@ -96,7 +100,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           client.getLatestMedia(undefined, 16),
         ]).then(([viewsRes, continueRes, latestRes]) => {
           if (isMounted) {
-            if (viewsRes.status === 'fulfilled') setLibraries(viewsRes.value);
+            if (viewsRes.status === 'fulfilled') {
+              setLibraries(
+                viewsRes.value.filter(
+                  (v) =>
+                    v.CollectionType?.toLowerCase() !== 'music' &&
+                    v.CollectionType?.toLowerCase() !== 'audio'
+                )
+              );
+            }
             if (continueRes.status === 'fulfilled') setContinueWatching(continueRes.value);
             if (latestRes.status === 'fulfilled') setLatestItems(latestRes.value);
             setIsLoading(false);
@@ -159,24 +171,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {/* Top Header Bar (Drawer Menu + Title + Floating Source Switcher) */}
+        {/* Top Header Bar (Title + Floating Source Switcher) */}
         <View style={styles.topBar}>
           <View style={styles.topBarLeft}>
-            <TouchableOpacity
-              style={styles.menuButton}
-              onPress={openDrawer}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons name="menu" size={22} color={colors.textPrimary} />
-            </TouchableOpacity>
-
             <View style={styles.titleColumn}>
               <Text style={styles.appTitle} numberOfLines={1}>
                 QY Player
               </Text>
               <Text style={styles.headerSubtitle} numberOfLines={1}>
-                影音播放器
+                播放器
               </Text>
             </View>
           </View>
