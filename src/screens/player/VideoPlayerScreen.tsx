@@ -23,7 +23,11 @@ import { UnifiedMediaItem } from '../../services/media-source/types';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { clientManager } from '../../services/api/client-manager';
-import { PlayerControls, SubtitleTrackOption } from '../../components/player/PlayerControls';
+import {
+  PlayerControls,
+  PlayerControlsRef,
+  SubtitleTrackOption,
+} from '../../components/player/PlayerControls';
 import {
   extractSubtitlesFromMediaItem,
   resolveDefaultSubtitleIndex,
@@ -92,6 +96,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, [item]);
 
   // Gesture HUD states
+  const controlsRef = useRef<PlayerControlsRef>(null);
+  const brightnessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const volumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [brightnessHud, setBrightnessHud] = useState<number | null>(null);
   const [volumeHud, setVolumeHud] = useState<number | null>(null);
   const [seekHud, setSeekHud] = useState<{ targetTime: number; delta: number } | null>(null);
@@ -176,6 +184,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, [item]);
 
   const handleExit = useCallback(() => {
+    if (brightnessTimerRef.current) clearTimeout(brightnessTimerRef.current);
+    if (volumeTimerRef.current) clearTimeout(volumeTimerRef.current);
     playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
     if (playbackServiceRef.current) {
       playbackServiceRef.current.destroy();
@@ -361,20 +371,38 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   };
 
   // Gesture handlers
-  const handleBrightnessChange = (val: number | null) => {
-    setBrightnessHud(val);
+  const handleBrightnessChange = useCallback((val: number | null) => {
+    if (brightnessTimerRef.current) {
+      clearTimeout(brightnessTimerRef.current);
+      brightnessTimerRef.current = null;
+    }
     if (val !== null) {
+      setBrightnessHud(val);
       setBrightness(val);
       VideoPlaybackService.setBrightness(val);
+    } else {
+      // Retain HUD for 500ms after release for feedback
+      brightnessTimerRef.current = setTimeout(() => {
+        setBrightnessHud(null);
+      }, 500);
     }
-  };
+  }, []);
 
-  const handleVolumeChange = (val: number | null) => {
-    setVolumeHud(val);
-    if (val !== null) {
-      setVolume(val);
+  const handleVolumeChange = useCallback((val: number | null) => {
+    if (volumeTimerRef.current) {
+      clearTimeout(volumeTimerRef.current);
+      volumeTimerRef.current = null;
     }
-  };
+    if (val !== null) {
+      setVolumeHud(val);
+      setVolume(val);
+    } else {
+      // Retain HUD for 500ms after release for feedback
+      volumeTimerRef.current = setTimeout(() => {
+        setVolumeHud(null);
+      }, 500);
+    }
+  }, []);
 
   const handleSeekCommit = (targetTime: number) => {
     if (videoRef.current) {
@@ -497,10 +525,13 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           onDoubleTapCenter={() => setIsPlaying((p) => !p)}
           onLongPressStart={handleLongPressStart}
           onLongPressEnd={handleLongPressEnd}
-          onSingleTap={() => {}}
+          onSingleTap={() => {
+            controlsRef.current?.toggleVisibility();
+          }}
         >
           {/* Player Controls & HUD */}
           <PlayerControls
+            ref={controlsRef}
             title={titleText}
             subtitle={subtitleText}
             isPlaying={isPlaying}

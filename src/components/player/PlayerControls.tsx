@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useImperativeHandle } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,13 @@ import { colors } from '../../theme';
 import { SubtitleTrackOption } from '../../services/playback/subtitle-helper';
 
 export type { SubtitleTrackOption };
+
+export interface PlayerControlsRef {
+  toggleVisibility: () => void;
+  showControls: () => void;
+  hideControls: () => void;
+  isVisible: () => boolean;
+}
 
 export interface PlayerControlsProps {
   title: string;
@@ -53,7 +60,7 @@ export interface PlayerControlsProps {
   onBack: () => void;
 }
 
-export const PlayerControls: React.FC<PlayerControlsProps> = ({
+export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControlsProps>(({
   title,
   subtitle,
   isPlaying,
@@ -81,7 +88,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   onSelectRate,
   onEnterPictureInPicture,
   onBack,
-}) => {
+}, ref) => {
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -133,6 +140,32 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
     }
   }, [controlsOpacity, resetHideTimer, visible]);
 
+  useImperativeHandle(ref, () => ({
+    toggleVisibility,
+    showControls: () => {
+      setVisible(true);
+      Animated.timing(controlsOpacity, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: true,
+      }).start(() => {
+        resetHideTimer();
+      });
+    },
+    hideControls: () => {
+      Animated.timing(controlsOpacity, {
+        toValue: 0,
+        duration: 250,
+        useNativeDriver: true,
+      }).start(() => {
+        setVisible(false);
+        setShowSpeedMenu(false);
+        setShowSubtitleMenu(false);
+      });
+    },
+    isVisible: () => visible,
+  }), [toggleVisibility, controlsOpacity, resetHideTimer, visible]);
+
   useEffect(() => {
     if (visible) {
       resetHideTimer();
@@ -175,27 +208,58 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* HUD Floating Overlays (Always visible even if controls are hidden) */}
-      {/* 1. Brightness HUD */}
+      {/* 1. Brightness HUD (Left side) */}
       {brightnessHud !== null && brightnessHud !== undefined && (
-        <View style={styles.hudBox}>
-          <MaterialCommunityIcons name="brightness-6" size={28} color="#FBBF24" />
+        <View
+          style={[
+            styles.brightnessHudBox,
+            { left: Math.max(insets.left, 20) + 16 },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name={
+              brightnessHud >= 0.7
+                ? 'brightness-7'
+                : brightnessHud >= 0.3
+                ? 'brightness-6'
+                : 'brightness-5'
+            }
+            size={28}
+            color="#FBBF24"
+          />
           <Text style={styles.hudTitle}>亮度 {Math.round(brightnessHud * 100)}%</Text>
           <View style={styles.hudBarBg}>
             <View
               style={[
                 styles.hudBarFill,
-                { width: `${Math.round(brightnessHud * 100)}%` },
+                {
+                  width: `${Math.round(brightnessHud * 100)}%`,
+                  backgroundColor: '#FBBF24',
+                },
               ]}
             />
           </View>
         </View>
       )}
 
-      {/* 2. Volume HUD */}
+      {/* 2. Volume HUD (Right side) */}
       {volumeHud !== null && volumeHud !== undefined && (
-        <View style={styles.hudBox}>
+        <View
+          style={[
+            styles.volumeHudBox,
+            { right: Math.max(insets.right, 20) + 16 },
+          ]}
+        >
           <MaterialCommunityIcons
-            name={volumeHud === 0 ? 'volume-mute' : 'volume-high'}
+            name={
+              volumeHud === 0
+                ? 'volume-mute'
+                : volumeHud < 0.35
+                ? 'volume-low'
+                : volumeHud < 0.7
+                ? 'volume-medium'
+                : 'volume-high'
+            }
             size={28}
             color="#60A5FA"
           />
@@ -204,7 +268,10 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
             <View
               style={[
                 styles.hudBarFill,
-                { width: `${Math.round(volumeHud * 100)}%` },
+                {
+                  width: `${Math.round(volumeHud * 100)}%`,
+                  backgroundColor: '#60A5FA',
+                },
               ]}
             />
           </View>
@@ -235,13 +302,6 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
           <Text style={styles.fastForwardText}>2.0X 倍速快进中</Text>
         </View>
       )}
-
-      {/* Tap overlay to toggle controls */}
-      <TouchableOpacity
-        style={StyleSheet.absoluteFill}
-        activeOpacity={1}
-        onPress={toggleVisibility}
-      />
 
       {/* Controls Container */}
       {visible && (
@@ -604,7 +664,9 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
       )}
     </View>
   );
-};
+});
+
+PlayerControls.displayName = 'PlayerControls';
 
 const styles = StyleSheet.create({
   controlsOverlay: {
@@ -857,6 +919,42 @@ const styles = StyleSheet.create({
   speedMenuItemTextActive: {
     color: colors.primary,
     fontWeight: '500',
+  },
+  brightnessHudBox: {
+    position: 'absolute',
+    top: '35%',
+    backgroundColor: 'rgba(11, 13, 20, 0.92)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.14)',
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    zIndex: 90,
+    width: 130,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  volumeHudBox: {
+    position: 'absolute',
+    top: '35%',
+    backgroundColor: 'rgba(11, 13, 20, 0.92)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(238, 240, 245, 0.14)',
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    zIndex: 90,
+    width: 130,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 8,
   },
   hudBox: {
     position: 'absolute',
