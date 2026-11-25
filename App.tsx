@@ -1,9 +1,11 @@
 import React, { Component, ReactNode, ErrorInfo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastProvider } from './src/components/common/Toast';
 import { RootNavigator } from './src/navigation';
+import { useAppTheme } from './src/theme';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -56,19 +58,26 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 }
 
 export default function App() {
+  const { isDark } = useAppTheme();
+
   return (
-    <SafeAreaProvider>
-      <ErrorBoundary>
-        <ToastProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </ToastProvider>
-      </ErrorBoundary>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <ErrorBoundary>
+          <ToastProvider>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+            <RootNavigator />
+          </ToastProvider>
+        </ErrorBoundary>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   errorContainer: {
     flex: 1,
     backgroundColor: '#F8FAFC',

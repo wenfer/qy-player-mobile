@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   StatusBar,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -16,7 +17,7 @@ import { usePan115Store } from '../../stores/pan115-store';
 import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115/pan115-client';
 import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
 import { useToast } from '../../components/common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -32,9 +33,15 @@ export interface Pan115PlayPayload {
 
 interface Pan115ScreenProps {
   onPlayVideo: (payload: Pan115PlayPayload) => void;
+  embedded?: boolean;
 }
 
-export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
+export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
+  onPlayVideo,
+  embedded = false,
+}) => {
+  const { colors, isDark } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { showError } = useToast();
   const {
     isLoggedIn,
@@ -88,49 +95,50 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <View style={styles.container}>
-        {/* Top Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <MaterialCommunityIcons name="cloud" size={26} color={colors.primary} />
-            <Text style={styles.headerTitle}>115 网盘</Text>
-          </View>
+  const handleLogoutPress = () => {
+    Alert.alert('退出 115 网盘', '确定要退出当前 115 网盘账号登录吗？', [
+      { text: '取消', style: 'cancel' },
+      { text: '退出登录', style: 'destructive', onPress: logout },
+    ]);
+  };
 
-          {isLoggedIn ? (
-            <View style={styles.headerRight}>
-              <TouchableOpacity
-                style={styles.iconAction}
-                onPress={refreshCurrentFolder}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <MaterialCommunityIcons name="refresh" size={20} color={colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.userBadge}
-                onPress={logout}
-                activeOpacity={0.7}
-              >
-                <MaterialCommunityIcons name="account-circle" size={16} color={colors.primary} />
-                <Text style={styles.userNameText} numberOfLines={1}>
-                  {user?.userName || '已登录'}
-                </Text>
-                <MaterialCommunityIcons name="logout" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.loginBtn}
-              onPress={() => setShowLoginModal(true)}
-              activeOpacity={0.8}
-            >
-              <MaterialCommunityIcons name="login" size={16} color="#FFFFFF" />
-              <Text style={styles.loginBtnText}>登录网盘</Text>
-            </TouchableOpacity>
-          )}
+  const headerBar = (
+    <View style={[styles.header, embedded && styles.embeddedHeader]}>
+      <View style={styles.headerLeft}>
+        <MaterialCommunityIcons name="cloud" size={embedded ? 20 : 26} color={colors.primary} />
+        <Text style={[styles.headerTitle, embedded && styles.embeddedHeaderTitle]}>
+          115 网盘
+        </Text>
+      </View>
+
+      {isLoggedIn && (
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.iconAction}
+            onPress={refreshCurrentFolder}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <MaterialCommunityIcons name="refresh" size={20} color={colors.textSecondary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.userBadge}
+            onPress={handleLogoutPress}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="account-circle" size={16} color={colors.primary} />
+            <Text style={styles.userNameText} numberOfLines={1}>
+              {user?.userName || '已登录'}
+            </Text>
+            <MaterialCommunityIcons name="logout" size={14} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
+      )}
+    </View>
+  );
+
+  const mainContent = (
+    <View style={styles.container}>
+      {headerBar}
 
         {!isLoggedIn ? (
           /* Not Logged In State */
@@ -139,11 +147,8 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
               <MaterialCommunityIcons name="folder-sync-outline" size={44} color={colors.textMuted} />
             </View>
             <Text style={styles.emptyHeading}>未连接 115 网盘</Text>
-            <Text style={styles.emptySub}>
-              登录后直接浏览目录并播放
-            </Text>
             <TouchableOpacity
-              style={styles.bigLoginBtn}
+              style={[styles.bigLoginBtn, { marginTop: 12 }]}
               onPress={() => setShowLoginModal(true)}
               activeOpacity={0.8}
             >
@@ -194,7 +199,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
             {isLoadingFiles ? (
               <View style={styles.loadingBox}>
                 <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.loadingText}>正在加载目录...</Text>
+                <Text style={styles.loadingText}>加载中...</Text>
               </View>
             ) : errorMessage ? (
               <View style={styles.errorBox}>
@@ -322,7 +327,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
                 {folders.length === 0 && mediaItems.length === 0 && (
                   <View style={styles.emptyFolderBox}>
                     <MaterialCommunityIcons name="folder-open-outline" size={48} color="#4B5563" />
-                    <Text style={styles.emptyFolderText}>当前目录暂无内容</Text>
+                    <Text style={styles.emptyFolderText}>空目录</Text>
                   </View>
                 )}
               </ScrollView>
@@ -339,12 +344,25 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({ onPlayVideo }) => {
             refreshCurrentFolder();
           }}
         />
-      </View>
+    </View>
+  );
+
+  if (embedded) {
+    return mainContent;
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
+      {mainContent}
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -362,6 +380,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     backgroundColor: colors.surface,
   },
+  embeddedHeader: {
+    paddingVertical: 6,
+    backgroundColor: colors.background,
+  },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -372,6 +394,10 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.3,
+  },
+  embeddedHeaderTitle: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   headerRight: {
     flexDirection: 'row',
@@ -398,20 +424,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     maxWidth: 90,
   },
-  loginBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
-    gap: 6,
-  },
-  loginBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
   emptyContainer: {
     flex: 1,
     alignItems: 'center',
@@ -435,13 +447,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
     marginBottom: 8,
-  },
-  emptySub: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
   },
   bigLoginBtn: {
     flexDirection: 'row',
@@ -469,7 +474,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     backgroundColor: colors.surfaceSub,
@@ -534,7 +539,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 40,
+    paddingBottom: 110,
   },
   section: {
     marginBottom: 24,
@@ -544,11 +549,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     marginBottom: 12,
-  },
-  sectionSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '400',
   },
   foldersGrid: {
     flexDirection: 'row',

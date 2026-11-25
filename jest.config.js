@@ -17,5 +17,8 @@ module.exports = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^react-native$': '<rootDir>/src/__mocks__/react-native.ts',
+    '^expo-file-system$': '<rootDir>/src/__mocks__/expo-file-system.ts',
+    '^expo-file-system/(.*)$': '<rootDir>/src/__mocks__/expo-file-system.ts',
+    '^expo-document-picker$': '<rootDir>/src/__mocks__/expo-document-picker.ts',
   },
 };

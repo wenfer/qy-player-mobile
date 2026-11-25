@@ -75,6 +75,16 @@ export class JellyfinSourceProvider implements IMediaSourceProvider {
     );
   }
 
+  public async search(query: string): Promise<UnifiedMediaItem[]> {
+    const rawItems = await this.client.getItems(undefined, {
+      searchTerm: query,
+      recursive: true,
+      includeItemTypes: 'Movie,Series,Episode,Video',
+      limit: 40,
+    });
+    return rawItems.map((jItem) => this.toUnifiedItem(jItem));
+  }
+
   public toUnifiedItem(jItem: JellyfinItem): UnifiedMediaItem {
     let mediaType: UnifiedMediaItem['type'] = 'video';
     if (jItem.Type === 'Folder' || jItem.Type === 'CollectionType') {

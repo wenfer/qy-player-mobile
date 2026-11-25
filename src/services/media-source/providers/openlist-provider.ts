@@ -120,6 +120,15 @@ export class OpenListSourceProvider implements IMediaSourceProvider {
     };
   }
 
+  public async search(query: string): Promise<UnifiedMediaItem[]> {
+    try {
+      const items = await this.client.search(query);
+      return items.map((file) => this.toUnifiedItem(file));
+    } catch {
+      return [];
+    }
+  }
+
   public toUnifiedItem(
     file: OpenListFileItem,
     imageMap?: Map<string, string>,

@@ -140,9 +140,49 @@ describe('Player Gesture Control & Seek HUD Engine', () => {
       });
       expect(forwardClamp.targetTime).toBe(2400);
     });
+
+    it('scales seek delta according to sensitivity parameter', () => {
+      const standard = calculateSeekTarget({
+        currentTime: 500,
+        duration: 2400,
+        translationX: 200,
+        screenWidth: SCREEN_WIDTH,
+        sensitivity: 1.0,
+      });
+
+      const fine = calculateSeekTarget({
+        currentTime: 500,
+        duration: 2400,
+        translationX: 200,
+        screenWidth: SCREEN_WIDTH,
+        sensitivity: 0.5,
+      });
+
+      const agile = calculateSeekTarget({
+        currentTime: 500,
+        duration: 2400,
+        translationX: 200,
+        screenWidth: SCREEN_WIDTH,
+        sensitivity: 2.0,
+      });
+
+      expect(fine.deltaSec).toBeCloseTo(standard.deltaSec * 0.5, 4);
+      expect(agile.deltaSec).toBeCloseTo(standard.deltaSec * 2.0, 4);
+    });
+
+    it('suppresses seek drag resolution when enableSwipeSeek is false', () => {
+      const type = resolveDragType({
+        startX: 422,
+        screenWidth: SCREEN_WIDTH,
+        translationX: 50,
+        translationY: 2,
+        enableSwipeSeek: false,
+      });
+      expect(type).toBeNull();
+    });
   });
 
-  describe('Vertical Drag: Left = Brightness, Right = Volume', () => {
+  describe('Vertical Drag: Left = Brightness, Right = Volume (and Inverted Mode)', () => {
     const SCREEN_WIDTH = 844;
 
     it('triggers brightness when swiping vertically on the left half', () => {
@@ -163,6 +203,26 @@ describe('Player Gesture Control & Seek HUD Engine', () => {
         translationY: -40,
       });
       expect(type).toBe('volume');
+    });
+
+    it('inverts controls when invertEdgeGestures is true (Left = Volume, Right = Brightness)', () => {
+      const leftType = resolveDragType({
+        startX: 200,
+        screenWidth: SCREEN_WIDTH,
+        translationX: 2,
+        translationY: -30,
+        invertEdgeGestures: true,
+      });
+      expect(leftType).toBe('volume');
+
+      const rightType = resolveDragType({
+        startX: 650,
+        screenWidth: SCREEN_WIDTH,
+        translationX: 3,
+        translationY: -40,
+        invertEdgeGestures: true,
+      });
+      expect(rightType).toBe('brightness');
     });
   });
 
@@ -187,21 +247,83 @@ describe('Player Gesture Control & Seek HUD Engine', () => {
     });
   });
 
-  describe('Double-Tap Partitioning', () => {
-    const SCREEN_WIDTH = 900;
+  describe('Double-Tap Partitioning (35% left, 35% right, 30% center)', () => {
+    const SCREEN_WIDTH = 1000;
 
-    it('rewinds 10s on left 1/3', () => {
-      expect(resolveDoubleTapAction(100, SCREEN_WIDTH)).toBe('rewind');
-      expect(resolveDoubleTapAction(290, SCREEN_WIDTH)).toBe('rewind');
+    it('rewinds 10s on left 35% (x < 350)', () => {
+      expect(resolveDoubleTapAction(50, SCREEN_WIDTH)).toBe('rewind');
+      expect(resolveDoubleTapAction(200, SCREEN_WIDTH)).toBe('rewind');
+      expect(resolveDoubleTapAction(349, SCREEN_WIDTH)).toBe('rewind');
     });
 
-    it('forwards 10s on right 1/3', () => {
-      expect(resolveDoubleTapAction(650, SCREEN_WIDTH)).toBe('forward');
-      expect(resolveDoubleTapAction(880, SCREEN_WIDTH)).toBe('forward');
+    it('forwards 10s on right 35% (x > 650)', () => {
+      expect(resolveDoubleTapAction(651, SCREEN_WIDTH)).toBe('forward');
+      expect(resolveDoubleTapAction(800, SCREEN_WIDTH)).toBe('forward');
+      expect(resolveDoubleTapAction(999, SCREEN_WIDTH)).toBe('forward');
     });
 
-    it('toggles play/pause in center 1/3', () => {
-      expect(resolveDoubleTapAction(450, SCREEN_WIDTH)).toBe('togglePlay');
+    it('toggles play/pause in center 30% (350 <= x <= 650)', () => {
+      expect(resolveDoubleTapAction(350, SCREEN_WIDTH)).toBe('togglePlay');
+      expect(resolveDoubleTapAction(500, SCREEN_WIDTH)).toBe('togglePlay');
+      expect(resolveDoubleTapAction(650, SCREEN_WIDTH)).toBe('togglePlay');
+    });
+  });
+
+  describe('Micro-jitter / Deadzone behavior in resolveDragType', () => {
+    const SCREEN_WIDTH = 1000;
+
+    it('returns null when translation does not exceed deadzone threshold', () => {
+      // Micro movements <= 10px on X and <= 8px on Y
+      expect(
+        resolveDragType({
+          startX: 200,
+          screenWidth: SCREEN_WIDTH,
+          translationX: 5,
+          translationY: 3,
+        })
+      ).toBeNull();
+
+      expect(
+        resolveDragType({
+          startX: 800,
+          screenWidth: SCREEN_WIDTH,
+          translationX: -8,
+          translationY: 6,
+        })
+      ).toBeNull();
+    });
+
+    it('locks horizontal seek if absX > 10 and absX > absY', () => {
+      expect(
+        resolveDragType({
+          startX: 200,
+          screenWidth: SCREEN_WIDTH,
+          translationX: 16,
+          translationY: 8,
+        })
+      ).toBe('seek');
+    });
+
+    it('locks vertical brightness if absY > 8 and absY >= absX on left half', () => {
+      expect(
+        resolveDragType({
+          startX: 200,
+          screenWidth: SCREEN_WIDTH,
+          translationX: 8,
+          translationY: -16,
+        })
+      ).toBe('brightness');
+    });
+
+    it('locks vertical volume if absY > 8 and absY >= absX on right half', () => {
+      expect(
+        resolveDragType({
+          startX: 700,
+          screenWidth: SCREEN_WIDTH,
+          translationX: 8,
+          translationY: -16,
+        })
+      ).toBe('volume');
     });
   });
 });

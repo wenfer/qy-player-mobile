@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,12 +9,16 @@ import {
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 
 export const MiniPlayer: React.FC = () => {
+  const { colors, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     currentTrack,
     isPlaying,
@@ -38,16 +42,18 @@ export const MiniPlayer: React.FC = () => {
   const artistName =
     currentTrack.Artists?.join(', ') || currentTrack.AlbumArtist || '未知歌手';
 
+  const bottomOffset = Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 14) + 74;
+
   return (
-    <View style={styles.outerContainer}>
+    <View style={[styles.outerContainer, { bottom: bottomOffset }]}>
       <TouchableOpacity
         style={styles.container}
         onPress={openPlayerModal}
         activeOpacity={0.9}
       >
         <BlurView
-          intensity={90}
-          tint="systemThinMaterialLight"
+          intensity={isDark ? 72 : 90}
+          tint={isDark ? 'dark' : 'systemThinMaterialLight'}
           style={StyleSheet.absoluteFill}
         />
 
@@ -93,6 +99,7 @@ export const MiniPlayer: React.FC = () => {
               }}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
+              accessibilityLabel={isPlaying ? '暂停音乐' : '播放音乐'}
             >
               <MaterialCommunityIcons
                 name={isPlaying ? 'pause' : 'play'}
@@ -109,6 +116,7 @@ export const MiniPlayer: React.FC = () => {
               }}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
+              accessibilityLabel="下一首"
             >
               <MaterialCommunityIcons
                 name="skip-next"
@@ -123,7 +131,8 @@ export const MiniPlayer: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   outerContainer: {
     position: 'absolute',
     bottom: Platform.OS === 'ios' ? 96 : 88,
@@ -132,21 +141,21 @@ const styles = StyleSheet.create({
     zIndex: 90,
   },
   container: {
-    backgroundColor: 'rgba(255, 255, 255, 0.76)',
+    backgroundColor: isDark ? 'rgba(28, 28, 30, 0.82)' : 'rgba(255, 255, 255, 0.78)',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.85)',
     overflow: 'hidden',
-    shadowColor: '#0F172A',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.35 : 0.1,
     shadowRadius: 14,
     elevation: 6,
   },
   progressBarBackground: {
     width: '100%',
     height: 2.5,
-    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+    backgroundColor: colors.border,
   },
   progressBarFill: {
     height: '100%',
@@ -165,7 +174,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     marginRight: 12,
   },
   albumCover: {

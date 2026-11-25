@@ -1,18 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   FlatList,
   ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LanDiscoveryService, DiscoveredServer } from '../../services/discovery/lan-discovery';
 import { ServerType } from '../../services/storage/types';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface LanDiscoveryModalProps {
   visible: boolean;
@@ -27,6 +27,8 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
   onClose,
   onSelectServer,
 }) => {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [isScanning, setIsScanning] = useState(false);
   const [servers, setServers] = useState<DiscoveredServer[]>([]);
 
@@ -70,10 +72,10 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
       <View
         style={[
           styles.badge,
-          { backgroundColor: isEmby ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)' },
+          { backgroundColor: isEmby ? colors.successLight : colors.primaryLight },
         ]}
       >
-        <Text style={[styles.badgeText, { color: isEmby ? '#34D399' : '#60A5FA' }]}>
+        <Text style={[styles.badgeText, { color: isEmby ? colors.success : colors.primary }]}>
           {isEmby ? 'Emby' : 'Jellyfin'}
         </Text>
       </View>
@@ -88,7 +90,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <SafeAreaView style={styles.sheetContainer}>
+        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
@@ -97,9 +99,9 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>搜索局域网服务器</Text>
+              <Text style={styles.title}>局域网发现</Text>
               <Text style={styles.subtitle}>
-                {isScanning ? '正在扫描局域网常见节点...' : `发现 ${servers.length} 个可用服务`}
+                {isScanning ? '扫描中...' : `发现 ${servers.length} 个服务`}
               </Text>
             </View>
 
@@ -108,7 +110,7 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
+              <MaterialCommunityIcons name="close" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -116,14 +118,14 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
           {isScanning && servers.length === 0 ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.loadingText}>正在搜索局域网内的服务器...</Text>
+              <Text style={styles.loadingText}>搜索中...</Text>
             </View>
           ) : servers.length === 0 ? (
             <View style={styles.emptyContainer}>
               <MaterialCommunityIcons name="server-network-off" size={44} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>未发现局域网服务器</Text>
               <Text style={styles.emptyDesc}>
-                请确保手机与服务器处于同一局域网，或手动输入服务器地址。
+                请确认手机与服务器在同一局域网，或手动输入地址
               </Text>
               <TouchableOpacity
                 style={styles.rescanBtn}
@@ -192,10 +194,11 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
@@ -205,7 +208,7 @@ const styles = StyleSheet.create({
     maxHeight: '80%',
     minHeight: 380,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -221,7 +224,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4.5,
     borderRadius: 2.25,
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    backgroundColor: colors.border,
   },
   header: {
     flexDirection: 'row',
@@ -231,7 +234,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
+    borderBottomColor: colors.border,
   },
   title: {
     color: colors.textPrimary,
@@ -248,7 +251,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(118, 118, 128, 0.12)',
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -313,7 +316,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginBottom: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
   },
   serverIconBox: {
     width: 42,
@@ -361,7 +364,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(0, 0, 0, 0.08)',
+    borderTopColor: colors.border,
   },
   footerRescan: {
     flexDirection: 'row',
@@ -374,4 +377,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 4,
   },
-});
+  });

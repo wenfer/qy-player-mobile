@@ -1,19 +1,20 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   FlatList,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
 import { ServerConfig } from '../../services/storage/types';
 import { maskIpAddress } from '../../services/api/url-helper';
-import { colors } from '../../theme';
+import { pingAllServers, getPingStatusInfo, PingResult } from '../../services/network/server-ping';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface ServerSwitcherModalProps {
   visible: boolean;
@@ -26,7 +27,36 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
   onClose,
   onAddNewServer,
 }) => {
+  const { colors } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { servers, activeServerId, switchServer, removeServer } = useAuthStore();
+  const [pingMap, setPingMap] = useState<Record<string, PingResult>>({});
+  const [isPinging, setIsPinging] = useState(false);
+
+  const handleRetestAll = async () => {
+    if (isPinging || !servers || servers.length === 0) return;
+    setIsPinging(true);
+    try {
+      const results = await pingAllServers(servers);
+      setPingMap(results);
+    } finally {
+      setIsPinging(false);
+    }
+  };
+
+  useEffect(() => {
+    if (visible && servers.length > 0) {
+      let isMounted = true;
+      pingAllServers(servers).then((results) => {
+        if (isMounted) {
+          setPingMap(results);
+        }
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [visible, servers]);
 
   const handleSwitch = async (server: ServerConfig) => {
     if (server.id === activeServerId) {
@@ -62,7 +92,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <SafeAreaView style={styles.sheetContainer}>
+        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
@@ -73,17 +103,35 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
             <View>
               <Text style={styles.title}>切换服务器</Text>
               <Text style={styles.subtitle}>
-                已连接 {servers.length} 个服务器，点击切换
+                共 {servers.length} 个服务器
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={styles.closeBtn}
-              onPress={onClose}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
-            </TouchableOpacity>
+            <View style={styles.headerRight}>
+              <TouchableOpacity
+                style={styles.retestBtn}
+                onPress={handleRetestAll}
+                disabled={isPinging}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialCommunityIcons
+                  name="speedometer"
+                  size={15}
+                  color={isPinging ? '#6B7280' : colors.primary}
+                />
+                <Text style={[styles.retestText, isPinging && styles.retestTextDisabled]}>
+                  {isPinging ? '测速中...' : '测速'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={onClose}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Servers list */}
@@ -99,6 +147,10 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
             renderItem={({ item }) => {
               const isActive = item.id === activeServerId;
               const isEmby = item.serverType === 'emby';
+              const pingResult = pingMap[item.id];
+              const pingInfo = pingResult
+                ? getPingStatusInfo(pingResult.latencyMs, pingResult.online)
+                : null;
 
               return (
                 <View style={[styles.serverCard, isActive && styles.activeServerCard]}>
@@ -135,7 +187,23 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                       <Text style={styles.serverUrl} numberOfLines={1}>
                         {maskIpAddress(item.url)}
                       </Text>
-                      <Text style={styles.usernameText}>用户: {item.username}</Text>
+                      <View style={styles.metaRow}>
+                        <Text style={styles.usernameText}>用户: {item.username}</Text>
+                        {pingInfo && (
+                          <View style={styles.pingBadge}>
+                            <View style={[styles.pingDot, { backgroundColor: pingInfo.color }]} />
+                            <Text style={[styles.pingText, { color: pingInfo.color }]}>
+                              {pingInfo.label}
+                            </Text>
+                          </View>
+                        )}
+                        {isPinging && !pingInfo && (
+                          <View style={styles.pingBadge}>
+                            <View style={[styles.pingDot, { backgroundColor: '#8E8E93' }]} />
+                            <Text style={[styles.pingText, { color: '#8E8E93' }]}>测速中...</Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
                   </TouchableOpacity>
 
@@ -187,10 +255,10 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
@@ -200,7 +268,7 @@ const styles = StyleSheet.create({
     maxHeight: '85%',
     minHeight: 400,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -216,7 +284,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4.5,
     borderRadius: 2.25,
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    backgroundColor: 'rgba(142, 142, 147, 0.35)',
   },
   header: {
     flexDirection: 'row',
@@ -226,7 +294,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
+    borderBottomColor: colors.border,
   },
   title: {
     color: colors.textPrimary,
@@ -246,6 +314,28 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(118, 118, 128, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  retestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 113, 227, 0.08)',
+  },
+  retestText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
+    marginLeft: 4,
+  },
+  retestTextDisabled: {
+    color: '#8E8E93',
   },
   listContent: {
     padding: 16,
@@ -330,6 +420,30 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  pingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+  },
+  pingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 4,
+  },
+  pingText: {
+    fontSize: 10,
+    fontWeight: '600',
   },
   cardActions: {
     flexDirection: 'row',

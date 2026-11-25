@@ -199,5 +199,23 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
       expect(nav.prevEpisode?.IndexNumber).toBe(1);
       expect(nav.nextEpisode?.IndexNumber).toBe(3);
     });
+
+    it('should allow arbitrary episode selection from in-player episode drawer', () => {
+      // User is currently watching Ep 1
+      let activeEp = sampleEpisodes[0];
+      expect(activeEp.IndexNumber).toBe(1);
+
+      // User opens drawer and taps Ep 4 directly
+      const targetEp = sampleEpisodes.find((e) => e.IndexNumber === 4);
+      expect(targetEp).toBeDefined();
+      activeEp = targetEp!;
+
+      const nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
+      expect(activeEp.IndexNumber).toBe(4);
+      expect(nav.currentIndex).toBe(3);
+      expect(nav.hasPreviousEpisode).toBe(true);
+      expect(nav.prevEpisode?.IndexNumber).toBe(3);
+      expect(nav.hasNextEpisode).toBe(false);
+    });
   });
 });

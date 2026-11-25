@@ -21,9 +21,11 @@ import { LanDiscoveryModal } from '../../components/auth/LanDiscoveryModal';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { DiscoveredServer } from '../../services/discovery/lan-discovery';
 import { isValidServerUrl } from '../../services/api/url-helper';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 export const LoginScreen: React.FC = () => {
+  const { colors, isDark } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { login, isLoggingIn, servers, switchServer } = useAuthStore();
   const { showError, showSuccess, showInfo } = useToast();
 
@@ -87,7 +89,10 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -116,7 +121,7 @@ export const LoginScreen: React.FC = () => {
               <View style={styles.savedServersLeft}>
                 <MaterialCommunityIcons name="server-network" size={20} color={colors.primary} />
                 <Text style={styles.savedServersText}>
-                  已保存 {servers.length} 个服务器，点击切换
+                  已保存 {servers.length} 个服务器
                 </Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
@@ -176,9 +181,6 @@ export const LoginScreen: React.FC = () => {
                   </TouchableOpacity>
                 )}
               </View>
-              <Text style={styles.inputTip}>
-                可包含端口或路径，支持扫码与局域网搜索
-              </Text>
             </View>
 
             {/* Server Type Selector */}
@@ -222,7 +224,7 @@ export const LoginScreen: React.FC = () => {
                 />
                 <TextInput
                   style={styles.input}
-                  placeholder="输入媒体库账户名"
+                  placeholder="输入用户名"
                   placeholderTextColor={colors.textMuted}
                   value={username}
                   onChangeText={setUsername}
@@ -244,7 +246,7 @@ export const LoginScreen: React.FC = () => {
                 />
                 <TextInput
                   style={styles.input}
-                  placeholder="输入密码 (若无则留空)"
+                  placeholder="输入密码（可留空）"
                   placeholderTextColor={colors.textMuted}
                   value={password}
                   onChangeText={setPassword}
@@ -289,7 +291,7 @@ export const LoginScreen: React.FC = () => {
               {isLoggingIn ? (
                 <View style={styles.loadingRow}>
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.submitButtonText}>正在连接服务器...</Text>
+                  <Text style={styles.submitButtonText}>连接中...</Text>
                 </View>
               ) : (
                 <Text style={styles.submitButtonText}>登录</Text>
@@ -361,7 +363,7 @@ export const LoginScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -522,7 +524,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   typeOptionActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.12,
@@ -530,12 +532,12 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   typeOptionText: {
-    color: '#8E8E93',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: '500',
   },
   typeOptionTextActive: {
-    color: '#000000',
+    color: colors.textPrimary,
     fontWeight: '600',
   },
   rememberRow: {

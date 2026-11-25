@@ -43,6 +43,44 @@ describe('JellyfinClient & EmbyClient Media Queries (AC-MEDIA-01, AC-MEDIA-03)',
       expect(transcodeUrl).toContain('SegmentContainer=ts');
       expect(transcodeUrl).toContain('PlaySessionId=session_abc');
     });
+
+    it('fetches similar items with proper endpoint and parameters', async () => {
+      const client = new JellyfinClient(baseUrl, token, userId);
+      const mockSimilarItems = [
+        {
+          Id: 'sim_1',
+          Name: 'Interstellar',
+          Type: 'Movie',
+          CriticRating: 73,
+          Studios: [{ Id: 'st_1', Name: 'Paramount Pictures' }],
+        },
+      ];
+
+      // @ts-expect-error mocking axios client
+      client.client = {
+        get: jest.fn().mockResolvedValue({
+          data: { Items: mockSimilarItems },
+        }),
+      };
+
+      const result = await client.getSimilarItems('item_source', 8);
+      expect(result).toEqual(mockSimilarItems);
+      // @ts-expect-error checking mock
+      expect(client.client.get).toHaveBeenCalledWith(
+        '/Items/item_source/Similar',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            UserId: userId,
+            Limit: 8,
+          }),
+        })
+      );
+    });
+
+    it('throws ApiError when getting similar items without userId', async () => {
+      const client = new JellyfinClient(baseUrl, token, '');
+      await expect(client.getSimilarItems('item_1')).rejects.toThrow('未登录或 UserId 不存在');
+    });
   });
 
   describe('EmbyClient methods', () => {

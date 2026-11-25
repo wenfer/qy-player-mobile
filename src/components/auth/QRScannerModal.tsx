@@ -5,10 +5,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   TextInput,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { normalizeServerUrl } from '../../services/api/url-helper';
@@ -82,23 +82,25 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
       presentationStyle="fullScreen"
       onRequestClose={handleClose}
     >
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         {/* Top Header Bar */}
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.headerButton}
             onPress={handleClose}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="关闭扫码"
           >
             <MaterialCommunityIcons name="close" size={20} color="#eef0f5" />
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>扫描服务器二维码</Text>
+          <Text style={styles.headerTitle}>扫码连接</Text>
 
           <TouchableOpacity
             style={[styles.headerButton, torchEnabled && styles.headerButtonActive]}
             onPress={() => setTorchEnabled((prev) => !prev)}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel={torchEnabled ? '关闭闪光灯' : '打开闪光灯'}
           >
             <MaterialCommunityIcons
               name={torchEnabled ? 'flashlight' : 'flashlight-off'}
@@ -114,7 +116,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             <MaterialCommunityIcons name="camera-off" size={48} color="#6B7280" />
             <Text style={styles.permissionTitle}>需要相机访问权限</Text>
             <Text style={styles.permissionSubtitle}>
-              请允许访问相机以扫描 Jellyfin/Emby 服务器二维码
+              需要相机权限以扫描服务器二维码
             </Text>
             <TouchableOpacity
               style={styles.permissionButton}

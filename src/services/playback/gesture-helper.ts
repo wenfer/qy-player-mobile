@@ -36,22 +36,34 @@ export function calculateSeekSpan(duration: number): number {
 /**
  * 滑动手势方向与操作识别：
  * 1. 水平滑动 (|translationX| > 10 且 |translationX| > |translationY|)：屏幕任意位置均触发播放进度调整 (Seek)
- * 2. 垂直滑动 (|translationY| > 8 且 |translationY| >= |translationX|)：左半屏调整亮度，右半屏调整音量
+ * 2. 垂直滑动 (|translationY| > 8 且 |translationY| >= |translationX|)：默认左半屏调整亮度、右半屏调整音量；invertEdgeGestures 为 true 时反转（左半屏音量、右半屏亮度）
  */
 export function resolveDragType(params: {
   startX: number;
   screenWidth: number;
   translationX: number;
   translationY: number;
+  invertEdgeGestures?: boolean;
+  enableSwipeSeek?: boolean;
 }): DragType | null {
-  const { startX, screenWidth, translationX, translationY } = params;
+  const {
+    startX,
+    screenWidth,
+    translationX,
+    translationY,
+    invertEdgeGestures = false,
+    enableSwipeSeek = true,
+  } = params;
   const absX = Math.abs(translationX);
   const absY = Math.abs(translationY);
 
   if (absX > 10 && absX > absY) {
-    return 'seek';
+    return enableSwipeSeek ? 'seek' : null;
   } else if (absY > 8 && absY >= absX) {
     const isLeft = startX < screenWidth * 0.5;
+    if (invertEdgeGestures) {
+      return isLeft ? 'volume' : 'brightness';
+    }
     return isLeft ? 'brightness' : 'volume';
   }
 
@@ -73,15 +85,17 @@ export function calculateGestureValue(
 
 /**
  * 计算水平滑动进度调整的目标时间与时间偏移量
+ * 支持灵敏度参数 sensitivity: 0.5 (精细), 1.0 (标准), 1.5 (敏捷), 2.0 (极速)
  */
 export function calculateSeekTarget(params: {
   currentTime: number;
   duration: number;
   translationX: number;
   screenWidth: number;
+  sensitivity?: number;
 }): { targetTime: number; deltaSec: number } {
-  const { currentTime, duration, translationX, screenWidth } = params;
-  const seekSpan = calculateSeekSpan(duration);
+  const { currentTime, duration, translationX, screenWidth, sensitivity = 1.0 } = params;
+  const seekSpan = calculateSeekSpan(duration) * Math.max(0.1, sensitivity);
   const swipeWidth = Math.max(200, screenWidth * 0.65);
   const deltaSec = (translationX / swipeWidth) * seekSpan;
   const targetTime = Math.max(0, Math.min(duration, currentTime + deltaSec));
@@ -89,15 +103,15 @@ export function calculateSeekTarget(params: {
 }
 
 /**
- * 双击手势区域判定：左1/3快退10秒，右1/3快进10秒，中1/3播放/暂停
+ * 双击手势区域判定：左侧 35% 快退 10 秒，右侧 35% 快进 10 秒，中央 30% 播放/暂停
  */
 export function resolveDoubleTapAction(
   tapX: number,
   screenWidth: number
 ): DoubleTapAction {
-  const leftThird = screenWidth / 3;
-  const rightThird = (screenWidth * 2) / 3;
-  if (tapX < leftThird) return 'rewind';
-  if (tapX > rightThird) return 'forward';
+  const leftZone = screenWidth * 0.35;
+  const rightZone = screenWidth * 0.65;
+  if (tapX < leftZone) return 'rewind';
+  if (tapX > rightZone) return 'forward';
   return 'togglePlay';
 }

@@ -91,4 +91,9 @@ export interface IMediaSourceProvider {
    * Optional: Fetches detailed metadata for a file or directory.
    */
   getMetadata?(itemId: string, itemPath?: string): Promise<UnifiedMediaItem | null>;
+
+  /**
+   * Optional: Searches items across this provider by keyword.
+   */
+  search?(query: string): Promise<UnifiedMediaItem[]>;
 }

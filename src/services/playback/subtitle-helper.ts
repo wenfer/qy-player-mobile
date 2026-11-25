@@ -11,6 +11,8 @@ export interface SubtitleTrackOption {
   language?: string;
   isDefault?: boolean;
   isForced?: boolean;
+  streamIndex?: number;
+  codec?: string;
 }
 
 const CHINESE_LANG_PREFIXES = [
@@ -231,6 +233,8 @@ export function extractSubtitlesFromMediaItem(
           language: s.Language,
           isDefault: Boolean(s.IsDefault),
           isForced: Boolean(s.IsForced),
+          ...(s.Index !== undefined ? { streamIndex: s.Index } : {}),
+          ...(s.Codec ? { codec: s.Codec } : {}),
         };
       });
   }

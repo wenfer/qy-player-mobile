@@ -17,6 +17,10 @@ import {
 export { calculateSeekSpan };
 
 export interface GestureOverlayProps {
+  isLocked?: boolean;
+  invertEdgeGestures?: boolean;
+  enableSwipeSeek?: boolean;
+  seekSensitivity?: number;
   currentBrightness: number; // 0..1
   currentVolume: number; // 0..1
   currentTime: number; // in seconds
@@ -35,6 +39,10 @@ export interface GestureOverlayProps {
 }
 
 export const GestureOverlay: React.FC<GestureOverlayProps> = ({
+  isLocked = false,
+  invertEdgeGestures = false,
+  enableSwipeSeek = true,
+  seekSensitivity = 1.0,
   currentBrightness,
   currentVolume,
   currentTime,
@@ -67,8 +75,12 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   const seekTarget = useSharedValue(0);
 
   // 1. Pan Gesture for Seek (Horizontal anywhere), Brightness (Left vertical), Volume (Right vertical)
+  // Set 15px deadzone to prevent micro-jitter from canceling taps/long press
   const panGesture = Gesture.Pan()
+    .enabled(!isLocked)
     .runOnJS(true)
+    .activeOffsetX([-15, 15])
+    .activeOffsetY([-15, 15])
     .onBegin((e) => {
       startX.value = e.x;
       startY.value = e.y;
@@ -87,6 +99,8 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
           screenWidth: width,
           translationX: e.translationX,
           translationY: e.translationY,
+          invertEdgeGestures,
+          enableSwipeSeek,
         });
       }
 
@@ -102,6 +116,7 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
           duration,
           translationX: e.translationX,
           screenWidth: width,
+          sensitivity: seekSensitivity,
         });
         seekTarget.value = targetTime;
         onSeekPreview({ targetTime, delta: deltaSec });
@@ -119,8 +134,10 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
 
   // 2. Double Tap gesture (Left: -10s, Right: +10s, Center: play/pause)
   const doubleTapGesture = Gesture.Tap()
+    .enabled(!isLocked)
     .numberOfTaps(2)
     .maxDuration(280)
+    .runOnJS(true)
     .onEnd((e) => {
       const action = resolveDoubleTapAction(e.x, effectiveWidth);
       if (action === 'rewind') {
@@ -135,13 +152,16 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   // 3. Single Tap gesture (toggle controls)
   const singleTapGesture = Gesture.Tap()
     .numberOfTaps(1)
+    .runOnJS(true)
     .onEnd(() => {
       onSingleTap();
     });
 
   // 4. Long Press gesture (2.0x playback speed)
   const longPressGesture = Gesture.LongPress()
+    .enabled(!isLocked)
     .minDuration(400)
+    .runOnJS(true)
     .onStart(() => {
       onLongPressStart();
     })

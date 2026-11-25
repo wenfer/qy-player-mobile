@@ -131,7 +131,7 @@ export const MusicPlayerScreen: React.FC = () => {
       presentationStyle="fullScreen"
       onRequestClose={closePlayerModal}
     >
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
 
         {/* 1. Top Header Bar */}

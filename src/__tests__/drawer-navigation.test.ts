@@ -1,4 +1,3 @@
-import { useDrawerStore } from '../stores/drawer-store';
 import { navigateTab } from '../navigation/navigation-service';
 
 const mockNavigate = jest.fn();
@@ -11,31 +10,10 @@ jest.mock('@react-navigation/native', () => ({
   }),
 }));
 
-describe('Drawer Store & Navigation Service', () => {
+describe('Navigation Service', () => {
   beforeEach(() => {
-    useDrawerStore.setState({ isOpen: false });
     mockNavigate.mockClear();
     mockIsReady = true;
-  });
-
-  it('should initialize with drawer closed', () => {
-    expect(useDrawerStore.getState().isOpen).toBe(false);
-  });
-
-  it('should open and close drawer', () => {
-    useDrawerStore.getState().openDrawer();
-    expect(useDrawerStore.getState().isOpen).toBe(true);
-
-    useDrawerStore.getState().closeDrawer();
-    expect(useDrawerStore.getState().isOpen).toBe(false);
-  });
-
-  it('should toggle drawer state', () => {
-    useDrawerStore.getState().toggleDrawer();
-    expect(useDrawerStore.getState().isOpen).toBe(true);
-
-    useDrawerStore.getState().toggleDrawer();
-    expect(useDrawerStore.getState().isOpen).toBe(false);
   });
 
   it('should call navigate when isReady() is true', () => {

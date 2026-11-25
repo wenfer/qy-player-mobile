@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
   TextInput,
   ActivityIndicator,
@@ -13,6 +12,7 @@ import {
   Switch,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
 import { CustomSourceStorageService } from '../../services/storage/storage-service';
@@ -26,7 +26,7 @@ import { pan115Client } from '../../services/pan115/pan115-client';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { maskIpAddress, normalizeServerUrl } from '../../services/api/url-helper';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface UnifiedSourceManagerModalProps {
   visible: boolean;
@@ -41,14 +41,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   initialTab = 'sources',
   initialAddType = 'emby',
 }) => {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { showSuccess, showError, showInfo } = useToast();
   const { servers, activeServerId, switchServer, removeServer, login } = useAuthStore();
   const {
     enableNfoScraping,
-    preferNfoTitle,
     preferNfoPoster,
     setEnableNfoScraping,
-    setPreferNfoTitle,
     setPreferNfoPoster,
   } = useNfoSettingsStore();
 
@@ -164,7 +164,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     }
 
     setIsEmbySubmitting(true);
-    showInfo('正在测试并连接服务器...');
+    showInfo('正在连接...');
 
     try {
       const normalizedUrl = normalizeServerUrl(embyUrl.trim());
@@ -178,13 +178,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       });
 
       if (success) {
-        showSuccess('服务器连接成功！');
+        showSuccess('连接成功');
         setEmbyUrl('');
         setEmbyUser('');
         setEmbyPass('');
         setActiveTab('sources');
       } else {
-        showError('连接服务器失败，请检查地址、端口与账号密码');
+        showError('连接失败，请检查地址与账号密码');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接错误';
@@ -202,18 +202,18 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     }
 
     setIs115Loading(true);
-    showInfo('正在校验 115 凭证...');
+    showInfo('正在验证...');
 
     try {
       pan115Client.setCookies(cookie115.trim());
       const isOk = await pan115Client.checkLoginStatus();
       if (isOk) {
         setIs115LoggedIn(true);
-        showSuccess('115 网盘已成功绑定！');
+        showSuccess('115 网盘已绑定');
         setCookie115('');
         setActiveTab('sources');
       } else {
-        showError('115 Cookie 校验未通过，请检查 UID/CID/SEID 是否完整');
+        showError('Cookie 无效，请确认包含 UID/CID/SEID');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '保存失败';
@@ -235,7 +235,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     }
 
     setIsMountSubmitting(true);
-    showInfo('正在测试挂载源网络连通性...');
+    showInfo('正在测试连接...');
 
     const isWebDav = addType === 'webdav';
     const targetType: CustomSourceType = isWebDav ? 'webdav' : 'openlist';
@@ -328,7 +328,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <SafeAreaView style={styles.sheetContainer}>
+        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
@@ -336,19 +336,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
           {/* Modal Header */}
           <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>媒体源</Text>
-              <Text style={styles.subtitle}>
-                管理与切换当前播放源
-              </Text>
-            </View>
+            <Text style={styles.title}>媒体源</Text>
 
             <TouchableOpacity
               style={styles.closeBtn}
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <MaterialCommunityIcons name="close" size={18} color="#8E8E93" />
+              <MaterialCommunityIcons name="close" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -586,9 +581,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                           </Text>
                         </View>
                       </View>
-                      <Text style={styles.sourceMeta}>
-                        {is115LoggedIn ? '已登录个人网盘' : '未登录'}
-                      </Text>
+                      {is115LoggedIn && (
+                        <Text style={styles.sourceMeta}>已登录个人网盘</Text>
+                      )}
                     </View>
                   </View>
                 </View>
@@ -914,7 +909,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   />
 
                   <Text style={styles.cookieHint}>
-                    在网页端登录 115 后，从开发者工具网络请求中复制完整 Cookie 粘贴于此。
+                    从浏览器复制登录后的 115 Cookie 粘贴于此
                   </Text>
 
                   <TouchableOpacity
@@ -945,31 +940,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   <View style={styles.settingTextCol}>
                     <Text style={styles.settingLabel}>读取本地 NFO</Text>
                     <Text style={styles.settingDesc}>
-                      自动解析同级目录下的 .nfo 影视元数据
+                      解析同级 .nfo 影视元数据
                     </Text>
                   </View>
                   <Switch
                     value={enableNfoScraping}
                     onValueChange={setEnableNfoScraping}
-                    trackColor={{ false: '#E5E7EB', true: colors.primary }}
-                    thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-                  />
-                </View>
-
-                <View style={styles.rowDivider} />
-
-                <View style={styles.settingRow}>
-                  <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>优先使用 NFO 片名</Text>
-                    <Text style={styles.settingDesc}>
-                      以 NFO 标题替换原始视频文件名
-                    </Text>
-                  </View>
-                  <Switch
-                    value={preferNfoTitle}
-                    onValueChange={setPreferNfoTitle}
-                    disabled={!enableNfoScraping}
-                    trackColor={{ false: '#E5E7EB', true: colors.primary }}
+                    trackColor={{ false: colors.border, true: colors.primary }}
                     thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
                   />
                 </View>
@@ -987,7 +964,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     value={preferNfoPoster}
                     onValueChange={setPreferNfoPoster}
                     disabled={!enableNfoScraping}
-                    trackColor={{ false: '#E5E7EB', true: colors.primary }}
+                    trackColor={{ false: colors.border, true: colors.primary }}
                     thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
                   />
                 </View>
@@ -1000,7 +977,8 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
@@ -1027,7 +1005,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    backgroundColor: colors.border,
   },
   header: {
     flexDirection: 'row',
@@ -1037,18 +1015,13 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
+    borderBottomColor: colors.border,
   },
   title: {
     color: colors.textPrimary,
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.3,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-    marginTop: 2,
   },
   closeBtn: {
     width: 32,
@@ -1128,7 +1101,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.03)',
+    borderColor: colors.border,
   },
   emptyCardText: {
     color: colors.textMuted,
@@ -1144,11 +1117,11 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
   },
   sourceItemCardActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(0, 113, 227, 0.35)',
+    backgroundColor: colors.surface,
+    borderColor: colors.primary,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -1166,7 +1139,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: 'rgba(118, 118, 128, 0.08)',
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1375,7 +1348,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
   },
   settingRow: {
     flexDirection: 'row',
@@ -1400,7 +1373,7 @@ const styles = StyleSheet.create({
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(0, 0, 0, 0.06)',
+    backgroundColor: colors.border,
     marginVertical: 8,
   },
-});
+  });

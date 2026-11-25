@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, StatusBar } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, StackActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../stores/auth-store';
@@ -8,38 +8,47 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { MainTabNavigator } from './MainTabNavigator';
 import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
 import { VideoPlayerScreen } from '../screens/player/VideoPlayerScreen';
+import { MusicScreen } from '../screens/music/MusicScreen';
+import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
 import { networkService } from '../services/network/network-service';
 import { CellularWarningModal } from '../components/common/CellularWarningModal';
 import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
 import { navigationRef } from './navigation-service';
-import { colors } from '../theme';
+import { DownloadItem, useDownloadStore } from '../services/storage/download-store';
+import { LocalVideoFile, formatFileSize } from '../services/playback/local-video-helper';
+import { ThemeColors, useAppTheme } from '../theme';
 
-const Stack = createNativeStackNavigator();
+export interface VideoPlayerRoutePayload {
+  item: JellyfinItem | UnifiedMediaItem;
+  episode?: JellyfinItem | UnifiedMediaItem;
+  previousEpisode?: JellyfinItem | UnifiedMediaItem;
+  nextEpisode?: JellyfinItem | UnifiedMediaItem;
+  seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
+  customStreamUrl?: string;
+  customHeaders?: Record<string, string>;
+}
+
+export type RootStackParamList = {
+  MainTabs: undefined;
+  MediaDetail: {
+    itemId: string;
+    initialItem?: JellyfinItem;
+  };
+  VideoPlayer: VideoPlayerRoutePayload;
+  Music: undefined;
+  Login: undefined;
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
   const { isInitialized, initAuth } = useAuthStore();
+  const { colors, isDark } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
 
-  const [selectedMedia, setSelectedMedia] = useState<JellyfinItem | null>(null);
-  const [playingMedia, setPlayingMedia] = useState<{
-    item: JellyfinItem | UnifiedMediaItem;
-    episode?: JellyfinItem | UnifiedMediaItem;
-    previousEpisode?: JellyfinItem | UnifiedMediaItem;
-    nextEpisode?: JellyfinItem | UnifiedMediaItem;
-    seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
-    customStreamUrl?: string;
-    customHeaders?: Record<string, string>;
-  } | null>(null);
-  const [pendingPlayMedia, setPendingPlayMedia] = useState<{
-    item: JellyfinItem | UnifiedMediaItem;
-    episode?: JellyfinItem | UnifiedMediaItem;
-    previousEpisode?: JellyfinItem | UnifiedMediaItem;
-    nextEpisode?: JellyfinItem | UnifiedMediaItem;
-    seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
-    customStreamUrl?: string;
-    customHeaders?: Record<string, string>;
-  } | null>(null);
+  const [pendingPlayMedia, setPendingPlayMedia] = useState<VideoPlayerRoutePayload | null>(null);
   const [showCellularWarning, setShowCellularWarning] = useState(false);
 
   useEffect(() => {
@@ -47,11 +56,26 @@ export const RootNavigator: React.FC = () => {
   }, [initAuth]);
 
   const handleSelectMedia = (item: JellyfinItem) => {
-    setSelectedMedia(item);
+    if (navigationRef.isReady()) {
+      navigationRef.dispatch(
+        StackActions.push('MediaDetail', {
+          itemId: item.Id,
+          initialItem: item,
+        })
+      );
+    }
   };
 
-  const handleBackFromDetail = () => {
-    setSelectedMedia(null);
+  const launchPlayerScreen = (playData: VideoPlayerRoutePayload) => {
+    if (navigationRef.isReady()) {
+      (navigationRef as any).navigate('VideoPlayer', playData);
+    }
+  };
+
+  const handleOpenMusic = () => {
+    if (navigationRef.isReady()) {
+      (navigationRef as any).navigate('Music');
+    }
   };
 
   const handlePlayMedia = async (
@@ -67,14 +91,60 @@ export const RootNavigator: React.FC = () => {
         previousEpisode = seriesEpisodes[idx - 1];
       }
     }
-    const playData = { item, episode, previousEpisode, nextEpisode, seriesEpisodes };
+    const targetItem = episode || item;
+    const download = useDownloadStore.getState().getItemDownload(targetItem.Id);
+    const isOfflineReady = download?.status === 'completed' && Boolean(download.localUri);
+    const playData: VideoPlayerRoutePayload = {
+      item,
+      episode,
+      previousEpisode,
+      nextEpisode,
+      seriesEpisodes,
+      customStreamUrl: isOfflineReady ? download?.localUri : undefined,
+    };
+
+    if (isOfflineReady) {
+      launchPlayerScreen(playData);
+      return;
+    }
+
     const shouldWarn = await networkService.shouldWarnForCellular();
     if (shouldWarn) {
       setPendingPlayMedia(playData);
       setShowCellularWarning(true);
     } else {
-      setPlayingMedia(playData);
+      launchPlayerScreen(playData);
     }
+  };
+
+  const handlePlayOffline = (download: DownloadItem) => {
+    if (!download.localUri) return;
+    const syntheticItem: JellyfinItem = {
+      Id: download.id,
+      Name: download.title,
+      SeriesName: download.seriesName,
+      Type: 'Movie',
+      ImageTags: download.posterUrl ? { Primary: download.posterUrl } : undefined,
+    };
+    launchPlayerScreen({
+      item: syntheticItem,
+      customStreamUrl: download.localUri,
+    });
+  };
+
+  const handlePlayLocalVideo = (video: LocalVideoFile) => {
+    if (!video.uri) return;
+    const syntheticItem: JellyfinItem = {
+      Id: video.id,
+      Name: video.title,
+      Type: 'Movie',
+      ProductionYear: video.year,
+      Overview: `本地视频 · ${video.name} · ${formatFileSize(video.size)}`,
+    };
+    launchPlayerScreen({
+      item: syntheticItem,
+      customStreamUrl: video.uri,
+    });
   };
 
   const handlePlay115Video = async (payload: Pan115PlayPayload) => {
@@ -87,7 +157,7 @@ export const RootNavigator: React.FC = () => {
       ImageTags: payload.posterUrl ? { Primary: payload.posterUrl } : undefined,
     };
 
-    const playData = {
+    const playData: VideoPlayerRoutePayload = {
       item: syntheticItem,
       customStreamUrl: payload.streamUrl,
       customHeaders: payload.headers,
@@ -98,7 +168,7 @@ export const RootNavigator: React.FC = () => {
       setPendingPlayMedia(playData);
       setShowCellularWarning(true);
     } else {
-      setPlayingMedia(playData);
+      launchPlayerScreen(playData);
     }
   };
 
@@ -115,7 +185,7 @@ export const RootNavigator: React.FC = () => {
       if (idx > 0) previousEpisode = seriesEpisodes[idx - 1];
       if (idx >= 0 && idx + 1 < seriesEpisodes.length) nextEpisode = seriesEpisodes[idx + 1];
     }
-    const playData = {
+    const playData: VideoPlayerRoutePayload = {
       item,
       previousEpisode,
       nextEpisode,
@@ -128,7 +198,7 @@ export const RootNavigator: React.FC = () => {
       setPendingPlayMedia(playData);
       setShowCellularWarning(true);
     } else {
-      setPlayingMedia(playData);
+      launchPlayerScreen(playData);
     }
   };
 
@@ -136,7 +206,10 @@ export const RootNavigator: React.FC = () => {
   if (!isInitialized) {
     return (
       <View style={styles.splashContainer}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={colors.background}
+        />
         <View style={styles.splashBadge}>
           <MaterialCommunityIcons name="play-circle" size={48} color={colors.primary} />
         </View>
@@ -147,127 +220,136 @@ export const RootNavigator: React.FC = () => {
     );
   }
 
-  // 1. Full-screen Video Player (AC-VIDEO-01 ~ AC-VIDEO-05)
-  if (playingMedia) {
-    const activeItem = playingMedia.episode || playingMedia.item;
-    const activeKey = 'Id' in activeItem ? activeItem.Id : activeItem.id;
-
-    // Calculate previous & next episodes from seriesEpisodes if available
-    let calculatedPrevEpisode = playingMedia.previousEpisode;
-    let calculatedNextEpisode = playingMedia.nextEpisode;
-
-    if (playingMedia.seriesEpisodes && playingMedia.seriesEpisodes.length > 0) {
-      const currentIdx = playingMedia.seriesEpisodes.findIndex((e) => {
-        const eId = 'Id' in e ? e.Id : e.id;
-        return eId === activeKey;
-      });
-      if (currentIdx >= 0) {
-        calculatedPrevEpisode =
-          currentIdx > 0 ? playingMedia.seriesEpisodes[currentIdx - 1] : undefined;
-        calculatedNextEpisode =
-          currentIdx + 1 < playingMedia.seriesEpisodes.length
-            ? playingMedia.seriesEpisodes[currentIdx + 1]
-            : undefined;
-      }
-    }
-
-    return (
-      <VideoPlayerScreen
-        key={activeKey}
-        item={activeItem}
-        customStreamUrl={playingMedia.customStreamUrl}
-        customHeaders={playingMedia.customHeaders}
-        previousEpisode={calculatedPrevEpisode}
-        nextEpisode={calculatedNextEpisode}
-        seriesEpisodes={playingMedia.seriesEpisodes}
-        onClose={() => setPlayingMedia(null)}
-        onPlayPreviousEpisode={(prevEp) => {
-          let upcomingPrev: JellyfinItem | UnifiedMediaItem | undefined;
-          let upcomingNext: JellyfinItem | UnifiedMediaItem | undefined = activeItem;
-          const prevEpId = 'Id' in prevEp ? prevEp.Id : prevEp.id;
-          if (playingMedia.seriesEpisodes) {
-            const idx = playingMedia.seriesEpisodes.findIndex((e) => {
-              const eId = 'Id' in e ? e.Id : e.id;
-              return eId === prevEpId;
-            });
-            if (idx > 0) {
-              upcomingPrev = playingMedia.seriesEpisodes[idx - 1];
-            }
-            if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
-              upcomingNext = playingMedia.seriesEpisodes[idx + 1];
-            }
-          }
-          setPlayingMedia({
-            item: playingMedia.item,
-            episode: prevEp,
-            previousEpisode: upcomingPrev,
-            nextEpisode: upcomingNext,
-            seriesEpisodes: playingMedia.seriesEpisodes,
-            customStreamUrl: playingMedia.customStreamUrl,
-            customHeaders: playingMedia.customHeaders,
-          });
-        }}
-        onPlayNextEpisode={(nextEp) => {
-          let upcomingPrev: JellyfinItem | UnifiedMediaItem | undefined = activeItem;
-          let upcomingNext: JellyfinItem | UnifiedMediaItem | undefined;
-          const nextEpId = 'Id' in nextEp ? nextEp.Id : nextEp.id;
-          if (playingMedia.seriesEpisodes) {
-            const idx = playingMedia.seriesEpisodes.findIndex((e) => {
-              const eId = 'Id' in e ? e.Id : e.id;
-              return eId === nextEpId;
-            });
-            if (idx > 0) {
-              upcomingPrev = playingMedia.seriesEpisodes[idx - 1];
-            }
-            if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
-              upcomingNext = playingMedia.seriesEpisodes[idx + 1];
-            }
-          }
-          setPlayingMedia({
-            item: playingMedia.item,
-            episode: nextEp,
-            previousEpisode: upcomingPrev,
-            nextEpisode: upcomingNext,
-            seriesEpisodes: playingMedia.seriesEpisodes,
-            customStreamUrl: playingMedia.customStreamUrl,
-            customHeaders: playingMedia.customHeaders,
-          });
-        }}
-      />
-    );
-  }
-
   return (
     <>
-      {selectedMedia ? (
-        <MediaDetailScreen
-          itemId={selectedMedia.Id}
-          initialItem={selectedMedia}
-          onBack={handleBackFromDetail}
-          onPlay={handlePlayMedia}
-        />
-      ) : (
-        <NavigationContainer ref={navigationRef}>
-          <Stack.Navigator
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.background },
-              animation: 'fade',
+      <NavigationContainer ref={navigationRef}>
+        <Stack.Navigator
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="MainTabs">
+            {() => (
+              <MainTabNavigator
+                onSelectMedia={handleSelectMedia}
+                onPlayMedia={handlePlayMedia}
+                onPlay115Video={handlePlay115Video}
+                onPlayUnifiedMedia={handlePlayUnifiedMedia}
+                onPlayOffline={handlePlayOffline}
+                onPlayLocalVideo={handlePlayLocalVideo}
+                onOpenMusic={handleOpenMusic}
+              />
+            )}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="MediaDetail"
+            options={{
+              animation: 'slide_from_right',
+              gestureEnabled: true,
             }}
           >
-            <Stack.Screen name="MainTabs">
-              {() => (
-                <MainTabNavigator
-                  onSelectMedia={handleSelectMedia}
-                  onPlay115Video={handlePlay115Video}
-                  onPlayUnifiedMedia={handlePlayUnifiedMedia}
+            {({ route, navigation }) => (
+              <MediaDetailScreen
+                itemId={route.params.itemId}
+                initialItem={route.params.initialItem}
+                onBack={() => navigation.goBack()}
+                onPlay={handlePlayMedia}
+                onSelectMedia={handleSelectMedia}
+              />
+            )}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="VideoPlayer"
+            options={{
+              animation: 'fade',
+              gestureEnabled: false,
+            }}
+          >
+            {({ route, navigation }) => {
+              const playingMedia = route.params;
+              const activeItem = playingMedia.episode || playingMedia.item;
+              const activeKey = 'Id' in activeItem ? activeItem.Id : activeItem.id;
+
+              let calculatedPrevEpisode = playingMedia.previousEpisode;
+              let calculatedNextEpisode = playingMedia.nextEpisode;
+
+              if (playingMedia.seriesEpisodes && playingMedia.seriesEpisodes.length > 0) {
+                const currentIdx = playingMedia.seriesEpisodes.findIndex((e) => {
+                  const eId = 'Id' in e ? e.Id : e.id;
+                  return eId === activeKey;
+                });
+                if (currentIdx >= 0) {
+                  calculatedPrevEpisode =
+                    currentIdx > 0 ? playingMedia.seriesEpisodes[currentIdx - 1] : undefined;
+                  calculatedNextEpisode =
+                    currentIdx + 1 < playingMedia.seriesEpisodes.length
+                      ? playingMedia.seriesEpisodes[currentIdx + 1]
+                      : undefined;
+                }
+              }
+
+              const switchEpisode = (targetEp: JellyfinItem | UnifiedMediaItem) => {
+                let upcomingPrev: JellyfinItem | UnifiedMediaItem | undefined;
+                let upcomingNext: JellyfinItem | UnifiedMediaItem | undefined;
+                const targetEpId = 'Id' in targetEp ? targetEp.Id : targetEp.id;
+                if (playingMedia.seriesEpisodes) {
+                  const idx = playingMedia.seriesEpisodes.findIndex((e) => {
+                    const eId = 'Id' in e ? e.Id : e.id;
+                    return eId === targetEpId;
+                  });
+                  if (idx > 0) {
+                    upcomingPrev = playingMedia.seriesEpisodes[idx - 1];
+                  }
+                  if (idx >= 0 && idx + 1 < playingMedia.seriesEpisodes.length) {
+                    upcomingNext = playingMedia.seriesEpisodes[idx + 1];
+                  }
+                }
+                navigation.setParams({
+                  ...playingMedia,
+                  episode: targetEp,
+                  previousEpisode: upcomingPrev,
+                  nextEpisode: upcomingNext,
+                });
+              };
+
+              return (
+                <VideoPlayerScreen
+                  key={activeKey}
+                  item={activeItem}
+                  customStreamUrl={playingMedia.customStreamUrl}
+                  customHeaders={playingMedia.customHeaders}
+                  previousEpisode={calculatedPrevEpisode}
+                  nextEpisode={calculatedNextEpisode}
+                  seriesEpisodes={playingMedia.seriesEpisodes}
+                  onClose={() => navigation.goBack()}
+                  onPlayPreviousEpisode={switchEpisode}
+                  onPlayNextEpisode={switchEpisode}
+                  onSelectEpisode={switchEpisode}
                 />
-              )}
-            </Stack.Screen>
-            <Stack.Screen name="Login" component={LoginScreen} />
-          </Stack.Navigator>
-        </NavigationContainer>
-      )}
+              );
+            }}
+          </Stack.Screen>
+
+          <Stack.Screen
+            name="Music"
+            options={{
+              animation: 'slide_from_right',
+              gestureEnabled: true,
+            }}
+          >
+            {({ navigation }) => <MusicScreen onBack={() => navigation.goBack()} />}
+          </Stack.Screen>
+
+          <Stack.Screen name="Login" component={LoginScreen} />
+        </Stack.Navigator>
+      </NavigationContainer>
+
+      {/* Global Music Player Modal (Vinyl / Lyrics) */}
+      <MusicPlayerScreen />
 
       {/* Cellular Data Traffic Warning Modal */}
       <CellularWarningModal
@@ -275,7 +357,7 @@ export const RootNavigator: React.FC = () => {
         onConfirm={() => {
           setShowCellularWarning(false);
           if (pendingPlayMedia) {
-            setPlayingMedia(pendingPlayMedia);
+            launchPlayerScreen(pendingPlayMedia);
             setPendingPlayMedia(null);
           }
         }}
@@ -288,7 +370,7 @@ export const RootNavigator: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   splashContainer: {
     flex: 1,
     backgroundColor: colors.background,
@@ -301,7 +383,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,

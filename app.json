@@ -2,10 +2,10 @@
   "expo": {
     "name": "qy-player-mobile",
     "slug": "qy-player-mobile",
-    "version": "26.47.02",
+    "version": "26.48.25",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.qyplayer.mobile",
@@ -15,11 +15,11 @@
           "audio"
         ]
       },
-      "buildNumber": "264702"
+      "buildNumber": "264825"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264702,
+      "versionCode": 264825,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",

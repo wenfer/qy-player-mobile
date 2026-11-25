@@ -19,7 +19,7 @@ import { OpenListClient } from '../../services/openlist/openlist-client';
 import { WebDavSourceProvider } from '../../services/media-source/providers/webdav-provider';
 import { OpenListSourceProvider } from '../../services/media-source/providers/openlist-provider';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface AddCustomSourceModalProps {
   visible: boolean;
@@ -32,6 +32,8 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { colors } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [sourceType, setSourceType] = useState<CustomSourceType>('webdav');
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -362,7 +364,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.5)',
@@ -376,7 +378,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     padding: 20,
     maxHeight: '85%',
     shadowColor: '#000',
@@ -419,7 +421,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   typePillActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.12,
@@ -427,12 +429,12 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   typePillText: {
-    color: '#8E8E93',
+    color: colors.textMuted,
     fontSize: 13,
     fontWeight: '500',
   },
   typePillTextActive: {
-    color: '#000000',
+    color: colors.textPrimary,
     fontWeight: '600',
   },
   formScroll: {

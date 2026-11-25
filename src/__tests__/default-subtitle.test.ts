@@ -177,6 +177,7 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
         language: 'chi',
         isDefault: true,
         isForced: false,
+        streamIndex: 2,
       });
       expect(extracted[1]).toEqual({
         index: 1,
@@ -184,6 +185,7 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
         language: 'eng',
         isDefault: false,
         isForced: false,
+        streamIndex: 3,
       });
 
       // Default selection should correctly pick track 0 (Chinese)
@@ -275,6 +277,38 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
       expect(after.autoLoadSubtitles).toBe(true);
       expect(after.preferChinese).toBe(true);
       expect(after.preferBilingual).toBe(true);
+    });
+
+    it('manages subtitle appearance customizer settings (font size, bottom padding, opacity, follow video)', () => {
+      const store = useSubtitleSettingsStore.getState();
+
+      // Test font size
+      store.setFontSize(22);
+      expect(useSubtitleSettingsStore.getState().fontSize).toBe(22);
+      expect(SubtitleSettingsStorageService.getSettings().fontSize).toBe(22);
+
+      // Test bottom padding
+      store.setBottomPadding(44);
+      expect(useSubtitleSettingsStore.getState().bottomPadding).toBe(44);
+      expect(SubtitleSettingsStorageService.getSettings().bottomPadding).toBe(44);
+
+      // Test opacity
+      store.setOpacity(0.85);
+      expect(useSubtitleSettingsStore.getState().opacity).toBe(0.85);
+      expect(SubtitleSettingsStorageService.getSettings().opacity).toBe(0.85);
+
+      // Test subtitles follow video
+      store.setSubtitlesFollowVideo(false);
+      expect(useSubtitleSettingsStore.getState().subtitlesFollowVideo).toBe(false);
+      expect(SubtitleSettingsStorageService.getSettings().subtitlesFollowVideo).toBe(false);
+
+      // Test reset appearance
+      store.resetAppearance();
+      const resetState = useSubtitleSettingsStore.getState();
+      expect(resetState.fontSize).toBe(18);
+      expect(resetState.bottomPadding).toBe(24);
+      expect(resetState.opacity).toBe(1.0);
+      expect(resetState.subtitlesFollowVideo).toBe(true);
     });
   });
 });

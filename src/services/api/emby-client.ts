@@ -163,14 +163,15 @@ export class EmbyClient extends JellyfinClient {
     itemId: string,
     mediaSourceId: string,
     mode: 'direct' | 'transcode' = 'direct',
-    playSessionId?: string
+    playSessionId?: string,
+    maxStreamingBitrate?: number
   ): string {
     if (mode === 'transcode') {
       const params = new URLSearchParams({
         MediaSourceId: mediaSourceId,
         api_key: this.accessToken || '',
         PlaySessionId: playSessionId || '',
-        MaxStreamingBitrate: '6000000',
+        MaxStreamingBitrate: (maxStreamingBitrate || 6000000).toString(),
         SegmentContainer: 'ts',
         VideoCodec: 'h264',
         AudioCodec: 'aac',

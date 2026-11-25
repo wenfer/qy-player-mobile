@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,6 @@ import {
   StatusBar,
   Alert,
   Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -17,7 +16,25 @@ import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
-import { useUpdateStore } from '../../stores/update-store';
+import {
+  useAudioSettingsStore,
+  AudioLanguagePreference,
+  BassBoostLevel,
+} from '../../services/storage/audio-settings';
+import {
+  usePlaybackSettingsStore,
+  SmartVersionPreference,
+} from '../../services/storage/playback-settings';
+import {
+  useLibraryLayoutStore,
+  PosterGridColumns,
+} from '../../services/storage/library-layout-store';
+import { useDownloadStore, formatBytes, DownloadItem } from '../../services/storage/download-store';
+import { useLocalMediaStore } from '../../services/storage/local-media-store';
+import { useWatchHistoryStore } from '../../services/storage/watch-history-store';
+import { usePlaylistStore } from '../../services/storage/playlist-store';
+import { LocalMediaModal } from '../../components/media/LocalMediaModal';
+import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
 import {
   AuthStorageService,
   CustomSourceStorageService,
@@ -30,26 +47,47 @@ import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
+import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
+import { KeyboardShortcutsModal } from '../../components/player/KeyboardShortcutsModal';
+import {
+  SelectDropdownModal,
+  SelectDropdownOption,
+} from '../../components/common/SelectDropdownModal';
 import { useToast } from '../../components/common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, ThemeMode, useAppTheme } from '../../theme';
 import { APP_VERSION, APP_SDK_INFO } from '../../core/constants/version';
+
+import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
+export { SETTINGS_TABS, SettingsTabKey };
 
 interface SettingsScreenProps {
   onAddNewServer?: () => void;
   onOpenSourceCenter?: () => void;
+  onPlayOffline?: (item: DownloadItem) => void;
+  onPlayLocalVideo?: (video: LocalVideoFile) => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onAddNewServer,
   onOpenSourceCenter,
+  onPlayOffline,
+  onPlayLocalVideo,
 }) => {
+  const { colors, isDark, themeMode, setThemeMode } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>('sources');
+  const scrollRef = useRef<ScrollView | null>(null);
+
+  const handleSelectTab = (tab: SettingsTabKey) => {
+    setActiveTab(tab);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   const { activeServer, logout } = useAuthStore();
   const {
     enableNfoScraping,
-    preferNfoTitle,
     preferNfoPoster,
     setEnableNfoScraping,
-    setPreferNfoTitle,
     setPreferNfoPoster,
   } = useNfoSettingsStore();
   const {
@@ -60,19 +98,94 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setPreferChinese,
     setPreferBilingual,
   } = useSubtitleSettingsStore();
-  const { showSuccess } = useToast();
-
-  // Updates store
   const {
-    status: updateStatus,
-    progress: updateProgress,
-    releaseInfo,
-    errorMessage: updateError,
-    checkForUpdates,
-    startUpdate,
-    installAndRestart,
-    dismissUpdate,
-  } = useUpdateStore();
+    preferAudioLanguage,
+    spatialAudio,
+    bassBoost,
+    audioPassThrough,
+    setPreferAudioLanguage,
+    setSpatialAudio,
+    setBassBoost,
+    setAudioPassThrough,
+  } = useAudioSettingsStore();
+  const { smartVersionPreference, setSmartVersionPreference } = usePlaybackSettingsStore();
+  const {
+    posterColumns,
+    setPosterColumns,
+    showResolutionBadge,
+    setShowResolutionBadge,
+    showRatingBadge,
+    setShowRatingBadge,
+    showYear,
+    setShowYear,
+    resetLayoutSettings,
+  } = useLibraryLayoutStore();
+
+  const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
+  const [showDownloadCenter, setShowDownloadCenter] = useState(false);
+  const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<
+    null | 'version' | 'audioLang' | 'bassBoost' | 'theme' | 'columns'
+  >(null);
+
+  const versionOptions: readonly SelectDropdownOption<SmartVersionPreference>[] = [
+    { value: 'quality', label: '画质优先' },
+    { value: 'speed', label: '低延迟优先' },
+    { value: 'balanced', label: '均衡' },
+  ];
+  const audioLangOptions: readonly SelectDropdownOption<AudioLanguagePreference>[] = [
+    { value: 'auto', label: '自动' },
+    { value: 'chi', label: '中文' },
+    { value: 'eng', label: '英语' },
+    { value: 'jpn', label: '日语' },
+    { value: 'kor', label: '韩语' },
+  ];
+  const bassBoostOptions: readonly SelectDropdownOption<BassBoostLevel>[] = [
+    { value: 'off', label: '关闭' },
+    { value: 'mild', label: '+3 dB' },
+    { value: 'heavy', label: '+6 dB' },
+  ];
+  const themeOptions: readonly SelectDropdownOption<ThemeMode>[] = [
+    { value: 'system', label: '跟随系统', icon: 'theme-light-dark' },
+    { value: 'light', label: '浅色', icon: 'white-balance-sunny' },
+    { value: 'dark', label: '深色', icon: 'weather-night' },
+  ];
+  const columnOptions: readonly SelectDropdownOption<PosterGridColumns>[] = [
+    { value: 2, label: '2 列' },
+    { value: 3, label: '3 列' },
+    { value: 4, label: '4 列' },
+  ];
+
+  const getOptionLabel = <T extends string | number>(
+    opts: readonly SelectDropdownOption<T>[],
+    val: T
+  ) => opts.find((o) => o.value === val)?.label || String(val);
+
+  // Storage and analytics store connections
+  const downloadItems = useDownloadStore((s) => s.items);
+  const totalDownloadedBytes = useDownloadStore((s) => s.getTotalDownloadedBytes());
+  const completedDownloadsCount = downloadItems.filter((i) => i.status === 'completed').length;
+
+  const localVideos = useLocalMediaStore((s) => s.items);
+  const totalLocalBytes = localVideos.reduce((acc, it) => acc + (it.size || 0), 0);
+
+  const watchHistoryRecords = useWatchHistoryStore((s) => s.records);
+  const playlists = usePlaylistStore((s) => s.playlists);
+
+  const handleClearHistory = () => {
+    Alert.alert('清空观看历史', '确定要删除所有历史播放进度与记录吗？', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '确定清空',
+        style: 'destructive',
+        onPress: () => {
+          useWatchHistoryStore.getState().clearAll();
+          showSuccess('已清空观看历史');
+        },
+      },
+    ]);
+  };
+  const { showSuccess } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
     AuthStorageService.getAutoReconnect()
@@ -111,20 +224,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
     AuthStorageService.setAutoReconnect(val);
-    showSuccess(val ? '已开启冷启动自动重连' : '已关闭冷启动自动重连');
+    showSuccess(val ? '已开启自动重连' : '已关闭自动重连');
   };
 
   const handleToggleWarnOnCellular = (val: boolean) => {
     setWarnOnCellular(val);
     networkService.setWarnOnCellular(val);
-    showSuccess(val ? '已开启移动蜂窝播放提醒' : '已关闭移动蜂窝播放提醒');
+    showSuccess(val ? '已开启流量提醒' : '已关闭流量提醒');
   };
 
   const handleClearCache = async () => {
     try {
       await Image.clearMemoryCache();
       await Image.clearDiskCache();
-      showSuccess('已成功清理本地图片与磁盘缓存');
+      showSuccess('已清理缓存');
     } catch {
       showSuccess('缓存已清理');
     }
@@ -141,27 +254,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     ]);
   };
 
-  const handleCheckUpdate = async (forceMock = false) => {
-    try {
-      await checkForUpdates(forceMock);
-    } catch {
-      // Handled in update store
-    }
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
+
+      {/* Pinned Header & Segmented Tab Bar */}
+      <View style={styles.pinnedTopContainer}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>设置</Text>
+          <Text style={styles.headerVersionTag}>v{APP_VERSION}</Text>
+        </View>
+
+        <View style={styles.tabBarContainer}>
+          {SETTINGS_TABS.map((tab) => {
+            const isSelected = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.tabPill, isSelected && styles.tabPillActive]}
+                onPress={() => handleSelectTab(tab.key)}
+                activeOpacity={0.75}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isSelected }}
+              >
+                <MaterialCommunityIcons
+                  name={tab.icon as any}
+                  size={15}
+                  color={isSelected ? colors.primary : colors.textSecondary}
+                />
+                <Text
+                  style={[styles.tabPillText, isSelected && styles.tabPillTextActive]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>设置</Text>
-        </View>
-
-        {/* 1. Current Media Server Card */}
+        {activeTab === 'sources' && (
+          <>
+            {/* 1. Current Media Server Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>当前媒体服务器</Text>
           {activeServer ? (
@@ -176,9 +319,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     {maskIpAddress(activeServer.url || '')}
                   </Text>
                   <Text style={styles.serverUser}>
-                    账户: {activeServer.username} ·{' '}
+                    {activeServer.username} ·{' '}
                     {activeServer.serverType?.toUpperCase()}
-                    {activeServer.version ? ` (v${activeServer.version})` : ''}
+                    {activeServer.version ? ` v${activeServer.version}` : ''}
                   </Text>
                 </View>
               </View>
@@ -265,8 +408,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <Text style={styles.addMountSourceBtnText}>添加挂载</Text>
           </TouchableOpacity>
         </View>
+          </>
+        )}
 
-        {/* 3. Playback & Network Card */}
+        {activeTab === 'playback' && (
+          <>
+            {/* 3. Playback & Network Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>播放与网络</Text>
 
@@ -275,10 +422,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="flash" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>启动时自动重连</Text>
-              <Text style={styles.settingDesc}>
-                启动应用时自动连接上次登录的媒体服务器
-              </Text>
+              <Text style={styles.settingLabel}>启动自动重连</Text>
             </View>
             <Switch
               value={autoReconnect}
@@ -295,10 +439,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="signal-cellular-3" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>移动网络流量提醒</Text>
-              <Text style={styles.settingDesc}>
-                使用移动蜂窝网络播放时弹出流量确认提示
-              </Text>
+              <Text style={styles.settingLabel}>移动网络提醒</Text>
             </View>
             <Switch
               value={warnOnCellular}
@@ -307,21 +448,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               thumbColor={warnOnCellular ? '#FFFFFF' : '#F4F4F5'}
             />
           </View>
+
+          <View style={styles.rowDivider} />
+
+          {/* Smart Version Selection Preference (Dropdown) */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('version')}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="layers-search-outline" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>多版本偏好</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {getOptionLabel(versionOptions, smartVersionPreference)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Hardware Keyboard & Remote Shortcuts Guide */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setShowKeyboardShortcuts(true)}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="keyboard-outline" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>快捷键与遥控器</Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
+          </TouchableOpacity>
         </View>
 
-        {/* 4. Subtitles Preferences Card */}
+        {/* 4. Subtitles & Audio Preferences Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>字幕偏好</Text>
+          <Text style={styles.cardTitle}>字幕与音轨</Text>
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
               <MaterialCommunityIcons name="subtitles-outline" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>默认自动加载字幕</Text>
-              <Text style={styles.settingDesc}>
-                播放视频时自动识别可用字幕并选择最佳字幕轨
-              </Text>
+              <Text style={styles.settingLabel}>自动加载字幕</Text>
             </View>
             <Switch
               value={autoLoadSubtitles}
@@ -338,10 +515,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="translate" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>优先中文字幕轨</Text>
-              <Text style={styles.settingDesc}>
-                自动优先匹配简中、繁中或中文国配字幕
-              </Text>
+              <Text style={styles.settingLabel}>优先中文字幕</Text>
             </View>
             <Switch
               value={preferChinese}
@@ -359,10 +533,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="format-list-bulleted-type" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>优先中英双语字幕</Text>
-              <Text style={styles.settingDesc}>
-                存在双语字幕时优先展示双语字幕轨
-              </Text>
+              <Text style={styles.settingLabel}>优先双语字幕</Text>
             </View>
             <Switch
               value={preferBilingual}
@@ -372,20 +543,106 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
-        </View>
 
-        {/* 5. Scraping & Metadata Card */}
+          <View style={styles.rowDivider} />
+
+          {/* Prefer Audio Language (Dropdown) */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('audioLang')}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="volume-high" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>首选音轨语言</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {getOptionLabel(audioLangOptions, preferAudioLanguage || 'auto')}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Spatial Audio Virtualizer */}
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="surround-sound" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>空间音频</Text>
+              <Text style={styles.settingDesc}>耳机模拟环绕声场</Text>
+            </View>
+            <Switch
+              value={spatialAudio}
+              onValueChange={setSpatialAudio}
+              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
+              thumbColor={spatialAudio ? '#FFFFFF' : '#F4F4F5'}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          {/* Bass Boost (Dropdown) */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('bassBoost')}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="speaker" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>重低音增强</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {getOptionLabel(bassBoostOptions, bassBoost)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Audio Pass-Through */}
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="audio-video" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>音频源码直通</Text>
+              <Text style={styles.settingDesc}>HDMI / 外置功放解码</Text>
+            </View>
+            <Switch
+              value={audioPassThrough}
+              onValueChange={setAudioPassThrough}
+              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
+              thumbColor={audioPassThrough ? '#FFFFFF' : '#F4F4F5'}
+            />
+          </View>
+        </View>
+          </>
+        )}
+
+        {activeTab === 'library' && (
+          <>
+            {/* 5. Scraping & Metadata Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>元数据与刮削</Text>
+          <Text style={styles.cardTitle}>本地 NFO</Text>
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
               <MaterialCommunityIcons name="file-document-outline" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>读取本地 NFO 影视信息</Text>
+              <Text style={styles.settingLabel}>读取本地 NFO</Text>
               <Text style={styles.settingDesc}>
-                自动解析同级同名及 movie.nfo、tvshow.nfo 中的剧情简介与年份
+                解析同级 .nfo 简介与年份
               </Text>
             </View>
             <Switch
@@ -400,33 +657,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="format-title" size={17} color={colors.primary} />
-            </View>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>优先使用 NFO 中文片名</Text>
-              <Text style={styles.settingDesc}>
-                以 NFO 内记录的标准影视片名替代原始视频文件名
-              </Text>
-            </View>
-            <Switch
-              value={preferNfoTitle}
-              onValueChange={setPreferNfoTitle}
-              disabled={!enableNfoScraping}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
-              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-            />
-          </View>
-
-          <View style={styles.rowDivider} />
-
-          <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
               <MaterialCommunityIcons name="image-outline" size={17} color={colors.primary} />
             </View>
             <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>优先提取 NFO 海报与同级剧照</Text>
+              <Text style={styles.settingLabel}>使用 NFO 海报</Text>
               <Text style={styles.settingDesc}>
-                自动匹配同级 poster.jpg、fanart.jpg 或 NFO 指定海报链接
+                匹配同级 poster / fanart 图片
               </Text>
             </View>
             <Switch
@@ -439,9 +675,179 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </View>
         </View>
 
-        {/* 6. Storage & Cache Card */}
+        {/* 6. 外观与片库显示 Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>本地存储与缓存</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <Text style={[styles.cardTitle, { marginBottom: 0 }]}>外观与片库显示</Text>
+            <TouchableOpacity
+              onPress={() => {
+                resetLayoutSettings();
+                showSuccess('已恢复默认海报排版');
+              }}
+              activeOpacity={0.7}
+              style={{ paddingVertical: 2, paddingHorizontal: 6 }}
+            >
+              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '500' }}>恢复默认</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* 外观主题 (Dropdown) */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('theme')}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="theme-light-dark" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>外观主题</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {getOptionLabel(themeOptions, themeMode)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* 海报列数 (Dropdown) */}
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('columns')}
+            activeOpacity={0.75}
+          >
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="view-grid-outline" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>海报列数</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {getOptionLabel(columnOptions, posterColumns)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* 显示画质分辨率角标 */}
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="high-definition" size={17} color={colors.primary} />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>分辨率角标</Text>
+            </View>
+            <Switch
+              value={showResolutionBadge}
+              onValueChange={setShowResolutionBadge}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          {/* 显示社区评分星级 */}
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="star-outline" size={17} color="#F59E0B" />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>评分角标</Text>
+            </View>
+            <Switch
+              value={showRatingBadge}
+              onValueChange={setShowRatingBadge}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          {/* 显示上映年份 */}
+          <View style={styles.settingItem}>
+            <View style={styles.sfIconTile}>
+              <MaterialCommunityIcons name="calendar-outline" size={17} color="#10B981" />
+            </View>
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>上映年份</Text>
+            </View>
+            <Switch
+              value={showYear}
+              onValueChange={setShowYear}
+              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+        </View>
+          </>
+        )}
+
+        {activeTab === 'sources' && (
+          <>
+            {/* 7. Storage & Cache Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>存储与缓存</Text>
+
+          {/* 4-Grid Storage Dashboard */}
+          <View style={styles.storageDashboardGrid}>
+            <TouchableOpacity
+              style={styles.storageStatTile}
+              onPress={() => setShowDownloadCenter(true)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.storageStatTop}>
+                <MaterialCommunityIcons name="download-circle-outline" size={20} color={colors.primary} />
+                <Text style={styles.storageStatLabel}>离线下载</Text>
+              </View>
+              <Text style={styles.storageStatVal}>{formatBytes(totalDownloadedBytes)}</Text>
+              <Text style={styles.storageStatSub}>{completedDownloadsCount} 部</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.storageStatTile}
+              onPress={() => setShowLocalMediaModal(true)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.storageStatTop}>
+                <MaterialCommunityIcons name="file-video-outline" size={20} color="#10B981" />
+                <Text style={styles.storageStatLabel}>本地视频</Text>
+              </View>
+              <Text style={styles.storageStatVal}>{formatFileSize(totalLocalBytes)}</Text>
+              <Text style={styles.storageStatSub}>{localVideos.length} 部</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.storageStatTile}
+              onPress={handleClearHistory}
+              activeOpacity={0.75}
+            >
+              <View style={styles.storageStatTop}>
+                <MaterialCommunityIcons name="history" size={20} color="#F59E0B" />
+                <Text style={styles.storageStatLabel}>观看历史</Text>
+              </View>
+              <Text style={styles.storageStatVal}>{watchHistoryRecords.length}</Text>
+              <Text style={styles.storageStatSub}>条记录</Text>
+            </TouchableOpacity>
+
+            <View style={styles.storageStatTile}>
+              <View style={styles.storageStatTop}>
+                <MaterialCommunityIcons name="playlist-play" size={20} color="#8B5CF6" />
+                <Text style={styles.storageStatLabel}>片单</Text>
+              </View>
+              <Text style={styles.storageStatVal}>{playlists.length}</Text>
+              <Text style={styles.storageStatSub}>个</Text>
+            </View>
+          </View>
+
+          <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
             <View style={styles.sfIconTile}>
@@ -449,9 +855,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>图片与临时缓存</Text>
-              <Text style={styles.settingDesc}>
-                清理海报缩略图与临时缓存文件，释放磁盘空间
-              </Text>
+              <Text style={styles.settingDesc}>释放缩略图磁盘空间</Text>
             </View>
             <TouchableOpacity
               style={styles.clearCacheBtn}
@@ -462,156 +866,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
+          </>
+        )}
 
-        {/* 7. About & Updates Card */}
+        {activeTab === 'about' && (
+          <>
+            {/* 7. About Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>关于与软件更新</Text>
+          <Text style={styles.cardTitle}>关于</Text>
 
-          {/* Version row with check update trigger */}
           <View style={styles.aboutRow}>
-            <View style={styles.versionCol}>
-              <Text style={styles.aboutLabel}>当前版本</Text>
-              <Text style={styles.aboutSub}>v{APP_VERSION} ({APP_SDK_INFO})</Text>
-            </View>
-
-            {updateStatus === 'checking' ? (
-              <View style={styles.updatingBadge}>
-                <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.updatingText}>检查中...</Text>
-              </View>
-            ) : updateStatus === 'available' ? (
-              <View style={styles.hasUpdateBadge}>
-                <Text style={styles.hasUpdateBadgeText}>发现新版本</Text>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={styles.checkUpdateBtn}
-                onPress={() => handleCheckUpdate(false)}
-                onLongPress={() => {
-                  Alert.alert(
-                    '演示 / 测试更新',
-                    '是否模拟检测到一个新版本以体验一键更新完整流程？',
-                    [
-                      { text: '取消', style: 'cancel' },
-                      { text: '模拟新版本', onPress: () => handleCheckUpdate(true) },
-                    ]
-                  );
-                }}
-                activeOpacity={0.7}
-              >
-                <MaterialCommunityIcons name="cloud-sync-outline" size={16} color={colors.primary} />
-                <Text style={styles.checkUpdateBtnText}>
-                  {updateStatus === 'up-to-date' ? '重新检查' : '检查更新'}
-                </Text>
-              </TouchableOpacity>
-            )}
+            <Text style={styles.aboutLabel}>当前版本</Text>
+            <Text style={styles.aboutVal}>v{APP_VERSION} ({APP_SDK_INFO})</Text>
           </View>
 
-          {/* Up to date message */}
-          {updateStatus === 'up-to-date' && (
-            <View style={styles.upToDateNotice}>
-              <MaterialCommunityIcons name="check-circle" size={16} color="#10B981" />
-              <Text style={styles.upToDateText}>当前已是最新版本，无需更新</Text>
-            </View>
-          )}
-
-          {/* Error message */}
-          {updateStatus === 'error' && (
-            <View style={styles.updateErrorNotice}>
-              <MaterialCommunityIcons name="alert-circle-outline" size={16} color="#EF4444" />
-              <Text style={styles.updateErrorText}>{updateError || '检查更新失败'}</Text>
-              <TouchableOpacity onPress={() => handleCheckUpdate(false)}>
-                <Text style={styles.retryUpdateText}>重试</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* New version available block */}
-          {updateStatus === 'available' && releaseInfo && (
-            <View style={styles.newVersionBox}>
-              <View style={styles.newVersionHeader}>
-                <Text style={styles.newVersionTitle}>发现新版本 v{releaseInfo.version}</Text>
-                <Text style={styles.newVersionMeta}>
-                  {releaseInfo.publishDate} · {releaseInfo.fileSize || '24.6 MB'}
-                </Text>
-              </View>
-
-              <View style={styles.releaseNotesList}>
-                <Text style={styles.releaseNotesTitle}>更新内容：</Text>
-                {releaseInfo.releaseNotes.map((note, idx) => (
-                  <Text key={idx} style={styles.releaseNoteItem}>
-                    • {note}
-                  </Text>
-                ))}
-              </View>
-
-              <View style={styles.updateActionsRow}>
-                <TouchableOpacity
-                  style={styles.startUpdateBtn}
-                  onPress={() => startUpdate()}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="arrow-down-bold-circle" size={18} color="#FFFFFF" />
-                  <Text style={styles.startUpdateBtnText}>一键立即更新</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.dismissUpdateBtn}
-                  onPress={() => dismissUpdate()}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.dismissUpdateBtnText}>稍后提示</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* Downloading state */}
-          {updateStatus === 'downloading' && (
-            <View style={styles.downloadingBox}>
-              <View style={styles.downloadingHeader}>
-                <Text style={styles.downloadingTitle}>正在下载更新包...</Text>
-                <Text style={styles.downloadingPercent}>{updateProgress}%</Text>
-              </View>
-              <View style={styles.progressBarTrack}>
-                <View style={[styles.progressBarFill, { width: `${updateProgress}%` }]} />
-              </View>
-              <Text style={styles.downloadingSub}>下载完成后将支持一键重启生效</Text>
-            </View>
-          )}
-
-          {/* Ready to apply state */}
-          {updateStatus === 'ready' && (
-            <View style={styles.readyBox}>
-              <View style={styles.readyHeader}>
-                <MaterialCommunityIcons name="check-circle" size={20} color="#10B981" />
-                <Text style={styles.readyTitle}>新版本已就绪</Text>
-              </View>
-              <Text style={styles.readySub}>
-                更新文件已校验完成，点击重启即可进入最新版本
-              </Text>
-              <TouchableOpacity
-                style={styles.restartBtn}
-                onPress={() => installAndRestart()}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="restart" size={18} color="#FFFFFF" />
-                <Text style={styles.restartBtnText}>立即重启生效</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
           <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>技术栈</Text>
-            <Text style={styles.aboutVal}>React Native + Zustand + MMKV</Text>
-          </View>
-          <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>服务端协议</Text>
-            <Text style={styles.aboutVal}>Jellyfin / Emby REST API</Text>
+            <Text style={styles.aboutLabel}>支持协议</Text>
+            <Text style={styles.aboutVal}>Jellyfin / Emby / WebDAV / AList</Text>
           </View>
         </View>
+          </>
+        )}
 
-        {/* Logout Button */}
-        {activeServer && (
+        {activeTab === 'sources' && activeServer && (
           <TouchableOpacity
             style={styles.logoutButton}
             onPress={handleConfirmLogout}
@@ -622,22 +899,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </TouchableOpacity>
         )}
 
-        {/* 8. Dedicated Bottom Capabilities Card */}
+        {activeTab === 'about' && (
+          <>
+            {/* 8. Dedicated Bottom Capabilities Card */}
         <View style={styles.capabilitiesCard}>
           <View style={styles.capCardHeader}>
             <View style={styles.capCardIconBox}>
               <MaterialCommunityIcons name="tune-vertical" size={20} color={colors.primary} />
             </View>
             <View style={styles.capCardHeaderTextCol}>
-              <Text style={styles.capCardTitle}>设备解码与播放能力</Text>
-              <Text style={styles.capCardSubtitle}>
-                本机音视频硬件解码引擎、高动态范围与特效字幕实时支持状态
-              </Text>
+              <Text style={styles.capCardTitle}>设备解码能力</Text>
             </View>
           </View>
 
           {/* Section 1: Video Hardware Decoding */}
-          <Text style={styles.capSectionTitle}>视频解码硬解引擎</Text>
+          <Text style={styles.capSectionTitle}>视频解码</Text>
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>HEVC 10-bit 硬解</Text>
@@ -743,7 +1019,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.capDivider} />
 
           {/* Section 3: Audio & Surround */}
-          <Text style={styles.capSectionTitle}>音频与多声道系统</Text>
+          <Text style={styles.capSectionTitle}>音频系统</Text>
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>Dolby Atmos 杜比全景声</Text>
@@ -765,52 +1041,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
 
             <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>多声道透传 (Pass-through)</Text>
+              <Text style={styles.capLabel}>多声道透传</Text>
               <View style={[styles.capBadge, styles.capBadgeSuccess]}>
                 <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  5.1 / 7.1 声道
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.capDivider} />
-
-          {/* Section 4: Effects & Subtitles Rendering */}
-          <Text style={styles.capSectionTitle}>特效与字幕渲染引擎</Text>
-          <View style={styles.capGrid}>
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>ASS 特效字幕渲染</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  Libass 原生实时
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>播放流模式</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  原始直链秒播
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>弹幕加速引擎</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  60 FPS 硬件加速
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>音视频同步</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  高精度 PTS 锁相
+                  5.1 / 7.1
                 </Text>
               </View>
             </View>
@@ -819,7 +1053,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.capDivider} />
 
           {/* Section 5: QoS Playback Diagnostics */}
-          <Text style={styles.capSectionTitle}>播放统计诊断 (QoS)</Text>
+          <Text style={styles.capSectionTitle}>播放统计 (QoS)</Text>
           <View style={styles.metricsRow}>
             <View style={styles.metricCol}>
               <Text style={styles.metricVal}>
@@ -854,6 +1088,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
           </View>
         </View>
+          </>
+        )}
       </ScrollView>
 
       {/* Server Switcher Modal */}
@@ -875,36 +1111,156 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           showSuccess(`已成功挂载「${newSource.name}」`);
         }}
       />
+
+      {/* Local Media Import & Library Modal */}
+      <LocalMediaModal
+        visible={showLocalMediaModal}
+        onClose={() => setShowLocalMediaModal(false)}
+        onPlayLocalVideo={onPlayLocalVideo || (() => {})}
+      />
+
+      {/* Download Center Modal */}
+      <DownloadCenterModal
+        visible={showDownloadCenter}
+        onClose={() => setShowDownloadCenter(false)}
+        onPlayOffline={onPlayOffline}
+      />
+
+      {/* Hardware Keyboard & Remote Shortcuts Modal */}
+      <KeyboardShortcutsModal
+        visible={showKeyboardShortcuts}
+        onClose={() => setShowKeyboardShortcuts(false)}
+      />
+
+      {/* Dropdown Picker Modals */}
+      <SelectDropdownModal
+        visible={activeDropdown === 'version'}
+        title="多版本偏好"
+        options={versionOptions}
+        selectedValue={smartVersionPreference}
+        onSelect={(val) => setSmartVersionPreference(val)}
+        onClose={() => setActiveDropdown(null)}
+      />
+      <SelectDropdownModal
+        visible={activeDropdown === 'audioLang'}
+        title="首选音轨语言"
+        options={audioLangOptions}
+        selectedValue={preferAudioLanguage || 'auto'}
+        onSelect={(val) => {
+          setPreferAudioLanguage(val);
+          showSuccess(`首选音轨已设为: ${getOptionLabel(audioLangOptions, val)}`);
+        }}
+        onClose={() => setActiveDropdown(null)}
+      />
+      <SelectDropdownModal
+        visible={activeDropdown === 'bassBoost'}
+        title="重低音增强"
+        options={bassBoostOptions}
+        selectedValue={bassBoost}
+        onSelect={(val) => setBassBoost(val)}
+        onClose={() => setActiveDropdown(null)}
+      />
+      <SelectDropdownModal
+        visible={activeDropdown === 'theme'}
+        title="外观主题"
+        options={themeOptions}
+        selectedValue={themeMode}
+        onSelect={(val) => {
+          setThemeMode(val);
+          showSuccess(`已切换至「${getOptionLabel(themeOptions, val)}」`);
+        }}
+        onClose={() => setActiveDropdown(null)}
+      />
+      <SelectDropdownModal
+        visible={activeDropdown === 'columns'}
+        title="海报列数"
+        options={columnOptions}
+        selectedValue={posterColumns}
+        onSelect={(val) => setPosterColumns(val)}
+        onClose={() => setActiveDropdown(null)}
+      />
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
   },
+  pinnedTopContainer: {
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 8,
+    backgroundColor: colors.background,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 110,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 100,
   },
   header: {
-    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
   headerTitle: {
     color: colors.textPrimary,
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: '700',
-    letterSpacing: -0.6,
+    letterSpacing: -0.4,
+  },
+  headerVersionTag: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  tabBarContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(118, 118, 128, 0.1)',
+    borderRadius: 12,
+    padding: 3,
+    gap: 3,
+  },
+  tabPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7.5,
+    paddingHorizontal: 4,
+    borderRadius: 9.5,
+    gap: 4,
+    position: 'relative',
+  },
+  tabPillActive: {
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  tabPillText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  tabPillTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
   },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    padding: 16,
-    marginBottom: 16,
+    borderColor: colors.border,
+    padding: 13,
+    marginBottom: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -913,9 +1269,9 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     color: colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   serverRow: {
     flexDirection: 'row',
@@ -1020,237 +1376,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(0, 0, 0, 0.06)',
   },
-  versionCol: {
-    flex: 1,
-  },
   aboutLabel: {
     color: colors.textSecondary,
     fontSize: 13,
-  },
-  aboutSub: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-    marginTop: 2,
   },
   aboutVal: {
     color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '500',
-  },
-  checkUpdateBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 4,
-  },
-  checkUpdateBtnText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  updatingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  updatingText: {
-    color: colors.primary,
-    fontSize: 12,
-  },
-  hasUpdateBadge: {
-    backgroundColor: '#FF3B30',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  hasUpdateBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  upToDateNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: 10,
-    marginBottom: 4,
-    gap: 6,
-  },
-  upToDateText: {
-    color: '#065F46',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  updateErrorNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: 10,
-    marginBottom: 4,
-    gap: 6,
-  },
-  updateErrorText: {
-    color: '#B91C1C',
-    fontSize: 12,
-    flex: 1,
-  },
-  retryUpdateText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  newVersionBox: {
-    backgroundColor: 'rgba(0, 113, 227, 0.05)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.15)',
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  newVersionHeader: {
-    marginBottom: 10,
-  },
-  newVersionTitle: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  newVersionMeta: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  releaseNotesList: {
-    marginBottom: 12,
-  },
-  releaseNotesTitle: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  releaseNoteItem: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  updateActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  startUpdateBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-  },
-  startUpdateBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dismissUpdateBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  dismissUpdateBtnText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  downloadingBox: {
-    backgroundColor: 'rgba(0, 113, 227, 0.05)',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  downloadingHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  downloadingTitle: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  downloadingPercent: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  progressBarTrack: {
-    height: 6,
-    backgroundColor: 'rgba(0, 0, 0, 0.06)',
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginBottom: 6,
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-    borderRadius: 3,
-  },
-  downloadingSub: {
-    color: colors.textSecondary,
-    fontSize: 11,
-  },
-  readyBox: {
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
-  },
-  readyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  readyTitle: {
-    color: '#065F46',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  readySub: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginBottom: 10,
-  },
-  restartBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#10B981',
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-  },
-  restartBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
   },
   logoutButton: {
     flexDirection: 'row',
@@ -1393,12 +1526,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  capCardSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
-  },
   capSectionTitle: {
     color: colors.textSecondary,
     fontSize: 12,
@@ -1472,5 +1599,60 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 10,
     marginTop: 4,
+  },
+
+  dropdownPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surfaceSub,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  dropdownPillText: {
+    color: colors.textPrimary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+
+  // Storage & Cache Dashboard
+  storageDashboardGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  storageStatTile: {
+    width: '48%',
+    backgroundColor: 'rgba(118, 118, 128, 0.05)',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+  },
+  storageStatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  storageStatLabel: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  storageStatVal: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  storageStatSub: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    marginTop: 2,
   },
 });

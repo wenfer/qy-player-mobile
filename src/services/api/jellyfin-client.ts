@@ -38,9 +38,13 @@ export interface JellyfinMediaStream {
 
 export interface JellyfinMediaSource {
   Id: string;
+  Name?: string;
   Protocol?: string;
   Path?: string;
   Type?: string;
+  Container?: string;
+  Size?: number;
+  Bitrate?: number;
   MediaStreams?: JellyfinMediaStream[];
 }
 
@@ -50,6 +54,35 @@ export interface JellyfinPerson {
   Role?: string;
   Type?: string;
   PrimaryImageTag?: string;
+}
+
+export interface RemoteSubtitleInfo {
+  Id: string;
+  Name: string;
+  Format?: string;
+  Language?: string;
+  Author?: string;
+  Comment?: string;
+  ProviderName?: string;
+  DownloadCount?: number;
+}
+
+export interface JellyfinChapter {
+  StartPositionTicks: number;
+  Name?: string;
+  ImagePath?: string;
+  ImageTag?: string;
+  ChapterIndex?: number;
+}
+
+export interface JellyfinTrickplayInfo {
+  Width: number;
+  Height: number;
+  TileWidth: number;
+  TileHeight: number;
+  ThumbnailCount: number;
+  Interval: number;
+  Bandwidth?: number;
 }
 
 export interface JellyfinItem {
@@ -66,6 +99,7 @@ export interface JellyfinItem {
   ProductionYear?: number;
   OfficialRating?: string;
   CommunityRating?: number;
+  CriticRating?: number;
   PrimaryImageAspectRatio?: number;
   ImageTags?: { Primary?: string; Backdrop?: string; Thumb?: string };
   BackdropImageTags?: string[];
@@ -73,16 +107,26 @@ export interface JellyfinItem {
   MediaStreams?: JellyfinMediaStream[];
   ChildCount?: number;
   RunTimeTicks?: number;
-  UserData?: { PlaybackPositionTicks?: number; Played?: boolean; LastPlayedDate?: string };
+  UserData?: {
+    PlaybackPositionTicks?: number;
+    Played?: boolean;
+    LastPlayedDate?: string;
+    IsFavorite?: boolean;
+    PlayCount?: number;
+  };
   DateCreated?: string;
   Genres?: string[];
   People?: JellyfinPerson[];
+  Studios?: { Id?: string; Name: string }[];
+  Chapters?: JellyfinChapter[];
+  ProviderIds?: Record<string, string>;
   Artists?: string[];
   ArtistItems?: { Id: string; Name: string }[];
   Album?: string;
   AlbumArtist?: string;
   AlbumId?: string;
   AlbumPrimaryImageTag?: string;
+  Trickplay?: Record<string, Record<string, JellyfinTrickplayInfo>>;
 }
 
 export interface JellyfinLyricsLine {
@@ -223,6 +267,12 @@ export class JellyfinClient {
       limit?: number;
       startIndex?: number;
       searchTerm?: string;
+      genres?: string;
+      isPlayed?: boolean;
+      minPremiereDate?: string;
+      maxPremiereDate?: string;
+      minCommunityRating?: number;
+      [key: string]: unknown;
     }
   ): Promise<JellyfinItem[]> {
     if (!this.userId) {
@@ -236,6 +286,18 @@ export class JellyfinClient {
       EnableImageTypes: 'Primary,Backdrop,Thumb',
       ...options,
     };
+    if (options?.filters) {
+      params.Filters = options.filters;
+    }
+    if (options?.minPremiereDate) {
+      params.MinPremiereDate = options.minPremiereDate;
+    }
+    if (options?.maxPremiereDate) {
+      params.MaxPremiereDate = options.maxPremiereDate;
+    }
+    if (options?.minCommunityRating !== undefined) {
+      params.MinCommunityRating = options.minCommunityRating;
+    }
     if (parentId) {
       params.ParentId = parentId;
     }
@@ -250,7 +312,7 @@ export class JellyfinClient {
     const response = await this.client.get(`/Users/${this.userId}/Items/${itemId}`, {
       params: {
         Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People,Studios,CriticRating,Chapters,ProviderIds',
       },
     });
     return response.data;
@@ -266,6 +328,23 @@ export class JellyfinClient {
         ImageTypeLimit: 1,
         EnableImageTypes: 'Primary,Backdrop,Thumb',
         MediaTypes: 'Video',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async getNextUpEpisodes(limit = 16): Promise<JellyfinItem[]> {
+    if (!this.userId) {
+      throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    }
+    const response = await this.client.get('/Shows/NextUp', {
+      params: {
+        UserId: this.userId,
+        Limit: limit,
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData,MediaSources',
+        ImageTypeLimit: 1,
+        EnableImageTypes: 'Primary,Backdrop,Thumb',
       },
     });
     return response.data.Items || [];
@@ -344,18 +423,59 @@ export class JellyfinClient {
     return `${this.baseUrl}/Items/${itemId}/Images/${imageType}?maxHeight=${maxHeight}&quality=90`;
   }
 
+  getChapterImageUrl(
+    itemId: string,
+    chapterIndex: number,
+    imageTag?: string,
+    maxHeight = 220
+  ): string {
+    const params = new URLSearchParams({
+      maxHeight: String(maxHeight),
+      quality: '85',
+    });
+    if (imageTag) params.set('tag', imageTag);
+    if (this.accessToken) params.set('api_key', this.accessToken);
+    return `${this.baseUrl}/Items/${itemId}/Images/Chapter/${chapterIndex}?${params.toString()}`;
+  }
+
+  getTrickplayTileUrl(
+    itemId: string,
+    width: number,
+    sheetIndex: number,
+    mediaSourceId?: string
+  ): string {
+    const params = new URLSearchParams();
+    if (mediaSourceId) params.set('mediaSourceId', mediaSourceId);
+    if (this.accessToken) params.set('api_key', this.accessToken);
+    const qs = params.toString();
+    return `${this.baseUrl}/Videos/${itemId}/Trickplay/${width}/${sheetIndex}.jpg${qs ? `?${qs}` : ''}`;
+  }
+
+  getSubtitleStreamUrl(
+    itemId: string,
+    mediaSourceId: string,
+    streamIndex: number,
+    format: 'srt' | 'vtt' = 'srt'
+  ): string {
+    const params = new URLSearchParams({
+      api_key: this.accessToken || '',
+    });
+    return `${this.baseUrl}/Videos/${itemId}/${mediaSourceId}/Subtitles/${streamIndex}/0/Stream.${format}?${params.toString()}`;
+  }
+
   getStreamingUrl(
     itemId: string,
     mediaSourceId: string,
     mode: 'direct' | 'transcode' = 'direct',
-    playSessionId?: string
+    playSessionId?: string,
+    maxStreamingBitrate?: number
   ): string {
     if (mode === 'transcode') {
       const params = new URLSearchParams({
         MediaSourceId: mediaSourceId,
         api_key: this.accessToken || '',
         PlaySessionId: playSessionId || '',
-        MaxStreamingBitrate: '6000000',
+        MaxStreamingBitrate: (maxStreamingBitrate || 6000000).toString(),
         SegmentContainer: 'ts',
         VideoCodec: 'h264',
         AudioCodec: 'aac',
@@ -441,6 +561,84 @@ export class JellyfinClient {
       IsPaused: isPaused,
       PlayMethod: playMethod,
       ...(playSessionId ? { PlaySessionId: playSessionId } : {}),
+    });
+  }
+
+  async searchRemoteSubtitles(itemId: string, language = 'chi'): Promise<RemoteSubtitleInfo[]> {
+    try {
+      const response = await this.client.get(`/Items/${itemId}/RemoteSearch/Subtitles/${language}`);
+      return Array.isArray(response.data) ? response.data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async downloadRemoteSubtitle(itemId: string, subtitleId: string): Promise<void> {
+    await this.client.post(`/Items/${itemId}/RemoteSearch/Subtitles/${subtitleId}`);
+  }
+
+  async getCollections(): Promise<JellyfinItem[]> {
+    return this.getItems(undefined, {
+      includeItemTypes: 'BoxSet',
+      recursive: true,
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+    });
+  }
+
+  async markFavorite(itemId: string): Promise<void> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    await this.client.post(`/Users/${this.userId}/FavoriteItems/${itemId}`);
+  }
+
+  async unmarkFavorite(itemId: string): Promise<void> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    await this.client.delete(`/Users/${this.userId}/FavoriteItems/${itemId}`);
+  }
+
+  async markPlayed(itemId: string): Promise<void> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    await this.client.post(`/Users/${this.userId}/PlayedItems/${itemId}`);
+  }
+
+  async unmarkPlayed(itemId: string): Promise<void> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    await this.client.delete(`/Users/${this.userId}/PlayedItems/${itemId}`);
+  }
+
+  async clearPlaybackProgress(itemId: string): Promise<void> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    try {
+      await this.client.delete(`/Users/${this.userId}/PlayingItems/${itemId}`);
+    } catch {
+      await this.client.post(`/Users/${this.userId}/Items/${itemId}/UserData`, {
+        PlaybackPositionTicks: 0,
+      });
+    }
+  }
+
+  async getSimilarItems(itemId: string, limit = 12): Promise<JellyfinItem[]> {
+    if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
+    const response = await this.client.get(`/Items/${itemId}/Similar`, {
+      params: {
+        UserId: this.userId,
+        Limit: limit,
+        Fields:
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
+      },
+    });
+    return response.data.Items || [];
+  }
+
+  async refreshItemMetadata(itemId: string, recursive = true): Promise<void> {
+    await this.client.post(`/Items/${itemId}/Refresh`, null, {
+      params: {
+        Recursive: recursive,
+        MetadataRefreshMode: 'FullRefresh',
+        ImageRefreshMode: 'FullRefresh',
+        ReplaceAllImages: false,
+        ReplaceAllMetadata: false,
+      },
     });
   }
 }

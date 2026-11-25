@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -16,26 +16,36 @@ import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
+import { useAuthStore } from '../../stores/auth-store';
 import { useMusicStore } from '../../stores/music-player-store';
 import { useToast } from '../../components/common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 type MusicTab = 'songs' | 'albums' | 'artists';
 
-export const MusicScreen: React.FC = () => {
+export interface MusicScreenProps {
+  onBack?: () => void;
+}
+
+export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { currentTrack, isPlaying, playSong, playAll } = useMusicStore();
   const { showError, showInfo } = useToast();
+  const activeServerId = useAuthStore((s) => s.activeServer?.id);
   const client = clientManager.getActiveClient();
 
   const [activeTab, setActiveTab] = useState<MusicTab>('songs');
   const [songs, setSongs] = useState<JellyfinItem[]>([]);
   const [albums, setAlbums] = useState<JellyfinItem[]>([]);
   const [artists, setArtists] = useState<JellyfinItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedServerKey, setLoadedServerKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const serverKey = client ? activeServerId || '__active__' : null;
+  const isLoading = Boolean(serverKey && loadedServerKey !== serverKey);
 
   const fetchMusicData = useCallback(async () => {
     if (!client) return;
@@ -61,45 +71,43 @@ export const MusicScreen: React.FC = () => {
       const msg = err instanceof Error ? err.message : '获取音乐库失败';
       showError(msg);
     } finally {
-      setIsLoading(false);
+      setLoadedServerKey(serverKey);
       setRefreshing(false);
     }
-  }, [client, showError]);
+  }, [client, serverKey, showError]);
 
   useEffect(() => {
     let isMounted = true;
-    if (client) {
-      Promise.allSettled([
-        client.getMusicSongs(undefined, 200),
-        client.getMusicAlbums(undefined, 60),
-        client.getMusicArtists(undefined, 60),
-      ])
-        .then(([songsRes, albumsRes, artistsRes]) => {
-          if (!isMounted) return;
-          if (songsRes.status === 'fulfilled') {
-            setSongs(songsRes.value);
-          }
-          if (albumsRes.status === 'fulfilled') {
-            setAlbums(albumsRes.value);
-          }
-          if (artistsRes.status === 'fulfilled') {
-            setArtists(artistsRes.value);
-          }
-          setIsLoading(false);
-          setRefreshing(false);
-        })
-        .catch((err: unknown) => {
-          if (!isMounted) return;
-          setIsLoading(false);
-          setRefreshing(false);
-          const msg = err instanceof Error ? err.message : '获取音乐库失败';
-          showError(msg);
-        });
+    if (!client) {
+      return () => {
+        isMounted = false;
+      };
     }
+
+    Promise.allSettled([
+      client.getMusicSongs(undefined, 200),
+      client.getMusicAlbums(undefined, 60),
+      client.getMusicArtists(undefined, 60),
+    ])
+      .then(([songsRes, albumsRes, artistsRes]) => {
+        if (!isMounted) return;
+        setSongs(songsRes.status === 'fulfilled' ? songsRes.value : []);
+        setAlbums(albumsRes.status === 'fulfilled' ? albumsRes.value : []);
+        setArtists(artistsRes.status === 'fulfilled' ? artistsRes.value : []);
+        setLoadedServerKey(serverKey);
+        setRefreshing(false);
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadedServerKey(serverKey);
+        setRefreshing(false);
+        const msg = err instanceof Error ? err.message : '获取音乐库失败';
+        showError(msg);
+      });
     return () => {
       isMounted = false;
     };
-  }, [client, showError]);
+  }, [client, serverKey, showError]);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -179,14 +187,29 @@ export const MusicScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
 
       {/* Header & Title */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>音乐库</Text>
-        <Text style={styles.headerSubtitle}>
-          {songs.length} 首歌曲 · {albums.length} 张专辑
-        </Text>
+        <View style={styles.headerTopRow}>
+          {onBack && (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={onBack}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              activeOpacity={0.75}
+              accessibilityLabel="返回"
+            >
+              <MaterialCommunityIcons name="arrow-left" size={22} color={colors.textPrimary} />
+            </TouchableOpacity>
+          )}
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.headerTitle}>音乐库</Text>
+          </View>
+        </View>
       </View>
 
       {/* Search Input */}
@@ -241,10 +264,16 @@ export const MusicScreen: React.FC = () => {
       </View>
 
       {/* Content Section */}
-      {isLoading ? (
+      {!client ? (
+        <View style={styles.emptyBox}>
+          <MaterialCommunityIcons name="music-circle-outline" size={48} color={colors.textMuted} />
+          <Text style={styles.emptyTitle}>未连接媒体服务器</Text>
+          <Text style={styles.emptySubtitle}>请先连接 Emby 或 Jellyfin 服务器</Text>
+        </View>
+      ) : isLoading ? (
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>正在载入音乐库...</Text>
+          <Text style={styles.loadingText}>加载中...</Text>
         </View>
       ) : activeTab === 'songs' ? (
         /* 1. Songs List */
@@ -326,7 +355,7 @@ export const MusicScreen: React.FC = () => {
                     />
                   ) : (
                     <View style={styles.songPlaceholderArtwork}>
-                      <MaterialCommunityIcons name="music" size={18} color="#60A5FA" />
+                      <MaterialCommunityIcons name="music" size={18} color={colors.primary} />
                     </View>
                   )}
                 </View>
@@ -395,12 +424,12 @@ export const MusicScreen: React.FC = () => {
                     />
                   ) : (
                     <View style={styles.albumPlaceholder}>
-                      <MaterialCommunityIcons name="album" size={40} color="#4B5563" />
+                      <MaterialCommunityIcons name="album" size={40} color={colors.textMuted} />
                     </View>
                   )}
                   {/* Floating Play Badge */}
                   <View style={styles.albumPlayBadge}>
-                    <MaterialCommunityIcons name="play" size={14} color="#eef0f5" />
+                    <MaterialCommunityIcons name="play" size={14} color="#FFFFFF" />
                   </View>
                 </View>
                 <Text style={styles.albumCardTitle} numberOfLines={1}>
@@ -453,16 +482,15 @@ export const MusicScreen: React.FC = () => {
                       cachePolicy="memory-disk"
                     />
                   ) : (
-                    <MaterialCommunityIcons name="account" size={28} color="#6B7280" />
+                    <MaterialCommunityIcons name="account" size={28} color={colors.textMuted} />
                   )}
                 </View>
 
                 <View style={styles.artistInfo}>
                   <Text style={styles.artistNameText}>{item.Name}</Text>
-                  <Text style={styles.artistSubtitle}>播放全部歌曲</Text>
                 </View>
 
-                <MaterialCommunityIcons name="chevron-right" size={20} color="#4B5563" />
+                <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
               </TouchableOpacity>
             );
           }}
@@ -474,36 +502,49 @@ export const MusicScreen: React.FC = () => {
 
 const ALBUM_CARD_WIDTH = (SCREEN_WIDTH - 44) / 2;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 4,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitleCol: {
+    flex: 1,
   },
   headerTitle: {
     color: colors.textPrimary,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-    fontWeight: '500',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     marginHorizontal: 16,
-    marginVertical: 10,
+    marginVertical: 6,
     paddingHorizontal: 12,
-    height: 42,
+    height: 38,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
@@ -533,7 +574,7 @@ const styles = StyleSheet.create({
   },
   categoryTabActive: {
     backgroundColor: colors.primaryLight,
-    borderColor: '#BFDBFE',
+    borderColor: colors.primary,
   },
   categoryText: {
     color: colors.textSecondary,
@@ -741,11 +782,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  artistSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
   loadingBox: {
     flex: 1,
     alignItems: 'center',
@@ -771,4 +807,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 12,
   },
-});
+  });

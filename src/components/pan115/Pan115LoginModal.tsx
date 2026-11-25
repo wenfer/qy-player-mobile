@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { pan115Client, QrCodeToken } from '../../services/pan115/pan115-client';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface Pan115LoginModalProps {
   visible: boolean;
@@ -26,6 +26,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { showSuccess, showError, showInfo } = useToast();
   const { loginWithCookies, setLoggedInUser } = usePan115Store();
 
@@ -54,7 +56,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
       const token = await pan115Client.getQrCodeToken();
       setQrToken(token);
       setIsLoadingQr(false);
-      setQrStatusText('请打开 115 App 扫一扫登录');
+      setQrStatusText('请使用 115 App 扫码登录');
 
       // Start polling
       pollTimerRef.current = setInterval(async () => {
@@ -124,7 +126,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
       showSuccess('115 网盘登录成功');
       onSuccess();
     } else {
-      showError('Cookie 校验失败，请检查是否完整包含 UID / CID / SEID');
+      showError('Cookie 无效，请确认包含 UID / CID / SEID');
     }
   };
 
@@ -140,11 +142,11 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <MaterialCommunityIcons name="cloud-outline" size={22} color="#8a90a0" />
+              <MaterialCommunityIcons name="cloud-outline" size={22} color={colors.primary} />
               <Text style={styles.title}>连接 115 网盘</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <MaterialCommunityIcons name="close" size={20} color="#8a90a0" />
+              <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -157,7 +159,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
               <MaterialCommunityIcons
                 name="qrcode-scan"
                 size={15}
-                color={activeTab === 'qrcode' ? '#eef0f5' : '#8a90a0'}
+                color={activeTab === 'qrcode' ? colors.primary : colors.textSecondary}
               />
               <Text
                 style={[
@@ -165,7 +167,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                   activeTab === 'qrcode' && styles.tabBtnTextActive,
                 ]}
               >
-                115 App 扫码登录
+                扫码登录
               </Text>
             </TouchableOpacity>
 
@@ -176,7 +178,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
               <MaterialCommunityIcons
                 name="key-outline"
                 size={15}
-                color={activeTab === 'cookie' ? '#eef0f5' : '#8a90a0'}
+                color={activeTab === 'cookie' ? colors.primary : colors.textSecondary}
               />
               <Text
                 style={[
@@ -184,7 +186,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                   activeTab === 'cookie' && styles.tabBtnTextActive,
                 ]}
               >
-                粘贴 Cookie
+                Cookie 登录
               </Text>
             </TouchableOpacity>
           </View>
@@ -194,7 +196,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             <View style={styles.qrContainer}>
               {isLoadingQr ? (
                 <View style={styles.qrLoadingBox}>
-                  <ActivityIndicator size="small" color="#eef0f5" />
+                  <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.loadingText}>生成二维码中...</Text>
                 </View>
               ) : qrToken ? (
@@ -211,15 +213,12 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity style={styles.qrRetryBox} onPress={fetchQrCode}>
-                  <MaterialCommunityIcons name="refresh" size={28} color="#8a90a0" />
+                  <MaterialCommunityIcons name="refresh" size={28} color={colors.textSecondary} />
                   <Text style={styles.retryText}>点击重试</Text>
                 </TouchableOpacity>
               )}
 
               <Text style={styles.qrStatus}>{qrStatusText}</Text>
-              <Text style={styles.qrTip}>
-                使用 115 App 扫码确认登录
-              </Text>
             </View>
           ) : (
             <View style={styles.cookieContainer}>
@@ -257,7 +256,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.5)',
@@ -381,13 +381,6 @@ const styles = StyleSheet.create({
     marginTop: 14,
     textAlign: 'center',
   },
-  qrTip: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
-    lineHeight: 17,
-  },
   cookieContainer: {
     paddingVertical: 4,
   },
@@ -429,4 +422,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-});
+  });

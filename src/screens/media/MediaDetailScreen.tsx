@@ -7,11 +7,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StatusBar,
-  Dimensions,
-  BackHandler,
   useWindowDimensions,
+  Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -20,10 +19,27 @@ import {
   JellyfinPerson,
 } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
+import { MediaCard } from '../../components/media/MediaCard';
+import { ActorFilmographyModal } from '../../components/media/ActorFilmographyModal';
+import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
+import { selectSeasonEpisodesForDownload } from '../../services/playback/season-download-helper';
+import {
+  useBookmarkStore,
+  formatBookmarkTime,
+} from '../../services/storage/bookmark-store';
+import {
+  extractMediaSpecs,
+  extractSourceSpecs,
+  formatSourceLabel,
+} from '../../services/playback/media-spec-helper';
+import { evaluateAndRankVersions } from '../../services/playback/smart-version-selector';
+import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
+import { useDownloadStore, formatBytes } from '../../services/storage/download-store';
+import { doubanService, DoubanMovieInfo } from '../../services/sync/douban-service';
+import { traktService } from '../../services/sync/trakt-service';
+import { useSyncSettingsStore } from '../../services/storage/sync-settings';
 import { useToast } from '../../components/common/Toast';
-import { colors } from '../../theme';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface MediaDetailScreenProps {
   itemId: string;
@@ -35,6 +51,7 @@ interface MediaDetailScreenProps {
     nextEpisode?: JellyfinItem,
     seriesEpisodes?: JellyfinItem[]
   ) => void;
+  onSelectMedia?: (item: JellyfinItem) => void;
 }
 
 export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
@@ -42,8 +59,12 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   initialItem,
   onBack,
   onPlay,
+  onSelectMedia,
 }) => {
-  const { showError } = useToast();
+  const { colors, isDark } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const { showError, showSuccess, showInfo } = useToast();
   const client = clientManager.getActiveClient();
 
   const [item, setItem] = useState<JellyfinItem | undefined>(initialItem);
@@ -54,17 +75,80 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<JellyfinItem[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
+  const [selectedPerson, setSelectedPerson] = useState<JellyfinPerson | null>(null);
+
+  // Collection (BoxSet) specific state
+  const [collectionItems, setCollectionItems] = useState<JellyfinItem[]>([]);
+  const [fetchedBoxSetId, setFetchedBoxSetId] = useState<string | null>(null);
+  const isLoadingCollection = Boolean(item?.Type === 'BoxSet' && fetchedBoxSetId !== item.Id);
+
+  // Similar items and overview expand state
+  const [similarItems, setSimilarItems] = useState<JellyfinItem[]>([]);
+  const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
+  const [doubanInfo, setDoubanInfo] = useState<DoubanMovieInfo | null>(null);
+  const [isPlaylistModalVisible, setIsPlaylistModalVisible] = useState(false);
+  const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
+  const [seriesDetailTab, setSeriesDetailTab] = useState<'episodes' | 'info'>('episodes');
+  const { douban: doubanConfig, trakt: traktConfig } = useSyncSettingsStore();
+  const { items: downloadQueueItems, getItemDownload, addDownload } = useDownloadStore();
+  const { bookmarks: allBookmarks } = useBookmarkStore();
+  const savedBookmarks = useMemo(
+    () => (item?.Id ? allBookmarks[item.Id] || [] : []),
+    [allBookmarks, item?.Id]
+  );
+
+  // Multi-version media sources
+  const [selectedMediaSourceId, setSelectedMediaSourceId] = useState<string | null>(null);
+  const availableMediaSources = useMemo(() => {
+    return item?.MediaSources || [];
+  }, [item?.MediaSources]);
+
+  // Smart version ranking and auto-selection based on user preferences
+  const smartVersionPreference = usePlaybackSettingsStore((s) => s.smartVersionPreference);
+  const { ranked: rankedVersions, recommendedSourceId } = useMemo(() => {
+    return evaluateAndRankVersions(availableMediaSources, smartVersionPreference);
+  }, [availableMediaSources, smartVersionPreference]);
+
+  const effectiveMediaSourceId =
+    selectedMediaSourceId || recommendedSourceId || availableMediaSources[0]?.Id || null;
+
+  const handleSelectPersonWork = (selectedWork: JellyfinItem) => {
+    setSelectedPerson(null);
+    if (onSelectMedia) {
+      onSelectMedia(selectedWork);
+      return;
+    }
+    setItem(selectedWork);
+    if (client) {
+      setIsLoading(true);
+      client
+        .getItemDetails(selectedWork.Id)
+        .then((detailed) => {
+          setItem(detailed);
+        })
+        .finally(() => setIsLoading(false));
+    }
+  };
 
   // User request: Default to reverse order (倒序), optimized layout without preview images
   const [isDescending, setIsDescending] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
+  const mediaSpecs = useMemo(() => extractMediaSpecs(item), [item]);
+
   const { width: windowWidth } = useWindowDimensions();
-  const numGridCols = windowWidth >= 600 ? 6 : 4;
+  const isSeries = item?.Type === 'Series';
+  const isWideSplit = isSeries && windowWidth >= 580;
   const gridGap = 8;
   const contentPadding = 20;
-  const gridCardWidth = Math.floor(
-    (windowWidth - contentPadding * 2 - (numGridCols - 1) * gridGap) / numGridCols
+  const splitGap = 16;
+  const episodesPanelWidth = isWideSplit
+    ? Math.floor((windowWidth - contentPadding * 2 - splitGap) * 0.54) - 24
+    : windowWidth - contentPadding * 2;
+  const numGridCols = episodesPanelWidth >= 420 ? 5 : episodesPanelWidth >= 290 ? 4 : 3;
+  const gridCardWidth = Math.max(
+    52,
+    Math.floor((episodesPanelWidth - (numGridCols - 1) * gridGap) / numGridCols)
   );
 
   const chronologicalEpisodes = useMemo(() => {
@@ -84,16 +168,180 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     onPlay(item, ep, nextEp, chronologicalEpisodes);
   };
 
-  // Hardware back button support on Android
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => {
-      subscription.remove();
-    };
-  }, [onBack]);
+  const isFavorite = Boolean(item?.UserData?.IsFavorite);
+  const isPlayed = Boolean(item?.UserData?.Played);
+
+  const handleToggleFavorite = async () => {
+    if (!client || !item) return;
+    const next = !isFavorite;
+    setItem((prev) =>
+      prev
+        ? {
+            ...prev,
+            UserData: {
+              ...prev.UserData,
+              IsFavorite: next,
+            },
+          }
+        : undefined
+    );
+
+    try {
+      if (next) {
+        await client.markFavorite(item.Id);
+        showSuccess('已加入收藏');
+      } else {
+        await client.unmarkFavorite(item.Id);
+        showInfo('已取消收藏');
+      }
+    } catch {
+      setItem((prev) =>
+        prev
+          ? {
+              ...prev,
+              UserData: {
+                ...prev.UserData,
+                IsFavorite: isFavorite,
+              },
+            }
+          : undefined
+      );
+      showError('同步收藏状态失败');
+    }
+  };
+
+  const handleTogglePlayed = async () => {
+    if (!client || !item) return;
+    const next = !isPlayed;
+    setItem((prev) =>
+      prev
+        ? {
+            ...prev,
+            UserData: {
+              ...prev.UserData,
+              Played: next,
+            },
+          }
+        : undefined
+    );
+
+    try {
+      if (next) {
+        await client.markPlayed(item.Id);
+        showSuccess('已标记为已看');
+        if (traktConfig.enabled) {
+          traktService.syncWatchedToTrakt(item);
+        }
+        if (doubanConfig.enabled && doubanConfig.autoSyncWatched && doubanInfo?.id) {
+          doubanService.syncWatchedToDouban(doubanInfo.id);
+        }
+      } else {
+        await client.unmarkPlayed(item.Id);
+        showInfo('已标记为未看');
+      }
+    } catch {
+      setItem((prev) =>
+        prev
+          ? {
+              ...prev,
+              UserData: {
+                ...prev.UserData,
+                Played: isPlayed,
+              },
+            }
+          : undefined
+      );
+      showError('同步观看状态失败');
+    }
+  };
+
+  const handleRefreshMetadata = async () => {
+    if (!client || !item) return;
+    try {
+      setIsRefreshingMetadata(true);
+      await client.refreshItemMetadata(item.Id);
+      showSuccess('已提交刷新请求');
+      setTimeout(async () => {
+        try {
+          const updated = await client.getItemDetails(item.Id);
+          setItem(updated);
+        } catch {}
+      }, 1500);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '刷新元数据失败';
+      showError(msg);
+    } finally {
+      setIsRefreshingMetadata(false);
+    }
+  };
+
+  const handleToggleEpisodePlayed = async (ep: JellyfinItem, e: { stopPropagation?: () => void }) => {
+    e?.stopPropagation?.();
+    if (!client) return;
+    const wasPlayed = Boolean(ep.UserData?.Played);
+    const next = !wasPlayed;
+
+    setEpisodes((prev) =>
+      prev.map((item) =>
+        item.Id === ep.Id
+          ? { ...item, UserData: { ...item.UserData, Played: next } }
+          : item
+      )
+    );
+
+    try {
+      if (next) {
+        await client.markPlayed(ep.Id);
+        showSuccess(`第 ${ep.IndexNumber ?? 1} 集已标记为已看`);
+      } else {
+        await client.unmarkPlayed(ep.Id);
+        showInfo(`第 ${ep.IndexNumber ?? 1} 集已标记为未看`);
+      }
+    } catch {
+      setEpisodes((prev) =>
+        prev.map((item) =>
+          item.Id === ep.Id
+            ? { ...item, UserData: { ...item.UserData, Played: wasPlayed } }
+            : item
+        )
+      );
+      showError('更新分集状态失败');
+    }
+  };
+
+  const isAllEpisodesWatched = useMemo(() => {
+    return episodes.length > 0 && episodes.every((ep) => ep.UserData?.Played);
+  }, [episodes]);
+
+  const handleToggleAllEpisodesWatched = async () => {
+    if (!client || episodes.length === 0) return;
+    const targetStatus = !isAllEpisodesWatched;
+    const prevEpisodes = episodes;
+
+    // Optimistic update
+    setEpisodes((prev) =>
+      prev.map((ep) => ({
+        ...ep,
+        UserData: { ...ep.UserData, Played: targetStatus },
+      }))
+    );
+
+    try {
+      await Promise.all(
+        episodes.map((ep) =>
+          targetStatus ? client.markPlayed(ep.Id) : client.unmarkPlayed(ep.Id)
+        )
+      );
+      if (targetStatus) {
+        showSuccess(`本季 ${episodes.length} 集已全部标记为已看`);
+      } else {
+        showInfo(`本季 ${episodes.length} 集已全部标记为未看`);
+      }
+    } catch {
+      setEpisodes(prevEpisodes);
+      showError('同步整季观看状态失败');
+    }
+  };
 
   // Load item details
   useEffect(() => {
@@ -139,6 +387,33 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     };
   }, [client, item]);
 
+  // Load collection items if BoxSet
+  useEffect(() => {
+    let isMounted = true;
+    if (client && item?.Type === 'BoxSet') {
+      client
+        .getItems(item.Id, {
+          sortBy: 'PremiereDate,ProductionYear,SortName',
+          sortOrder: 'Ascending',
+        })
+        .then((items) => {
+          if (isMounted) {
+            setCollectionItems(items);
+            setFetchedBoxSetId(item.Id);
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
+            setCollectionItems([]);
+            setFetchedBoxSetId(item.Id);
+          }
+        });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [client, item]);
+
   // Load episodes when season changes
   useEffect(() => {
     let isMounted = true;
@@ -164,10 +439,53 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     };
   }, [client, item, selectedSeasonId, showError]);
 
+  // Load similar items
+  useEffect(() => {
+    let isMounted = true;
+    if (client && item?.Id) {
+      client
+        .getSimilarItems(item.Id, 12)
+        .then((items) => {
+          if (isMounted) {
+            setSimilarItems(items);
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
+            setSimilarItems([]);
+          }
+        });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [client, item?.Id]);
+
+  // Load Douban metadata & reviews
+  useEffect(() => {
+    let isMounted = true;
+    if (item && doubanConfig.showDoubanRating) {
+      doubanService
+        .getMovieInfo(item)
+        .then((info) => {
+          if (isMounted) {
+            setDoubanInfo(info);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [item, doubanConfig.showDoubanRating]);
+
   if (isLoading || !item) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={colors.background}
+        />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>加载中...</Text>
       </SafeAreaView>
@@ -193,7 +511,16 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   // Playback resume calculation
   let resumeText = '开始播放';
-  if (
+  const hasResume = Boolean(
+    item.Type !== 'BoxSet' &&
+    item.Type !== 'Series' &&
+    item.UserData?.PlaybackPositionTicks &&
+    item.UserData.PlaybackPositionTicks > 0
+  );
+
+  if (item.Type === 'BoxSet') {
+    resumeText = collectionItems.length > 0 ? `播放首部 (${collectionItems[0].Name})` : '播放合集影片';
+  } else if (
     item.UserData?.PlaybackPositionTicks &&
     item.RunTimeTicks &&
     item.RunTimeTicks > 0
@@ -204,17 +531,816 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     resumeText = `继续播放 (${resumeMins}分钟处)`;
   }
 
+  const getPlayableItemWithSelectedSource = (baseItem: JellyfinItem): JellyfinItem => {
+    if (!baseItem.MediaSources || baseItem.MediaSources.length <= 1 || !effectiveMediaSourceId) {
+      return baseItem;
+    }
+    const chosenIndex = baseItem.MediaSources.findIndex((s) => s.Id === effectiveMediaSourceId);
+    if (chosenIndex <= 0) return baseItem;
+
+    const chosen = baseItem.MediaSources[chosenIndex];
+    const remaining = baseItem.MediaSources.filter((_, idx) => idx !== chosenIndex);
+    return {
+      ...baseItem,
+      MediaSources: [chosen, ...remaining],
+    };
+  };
+
   const handleMainPlayPress = () => {
     if (item.Type === 'Series' && chronologicalEpisodes.length > 0) {
       const targetIdx = chronologicalEpisodes.findIndex((ep) => !ep.UserData?.Played);
       const chosenIdx = targetIdx >= 0 ? targetIdx : 0;
       const targetEp = chronologicalEpisodes[chosenIdx];
       const nextEp = chronologicalEpisodes[chosenIdx + 1];
-      onPlay(item, targetEp, nextEp, chronologicalEpisodes);
+      onPlay(getPlayableItemWithSelectedSource(item), targetEp, nextEp, chronologicalEpisodes);
+    } else if (item.Type === 'BoxSet' && collectionItems.length > 0) {
+      const firstMovie = collectionItems[0];
+      const nextMovie = collectionItems[1];
+      onPlay(getPlayableItemWithSelectedSource(firstMovie), undefined, nextMovie, collectionItems);
     } else {
-      onPlay(item);
+      onPlay(getPlayableItemWithSelectedSource(item));
     }
   };
+
+  const handleRestartPlayPress = () => {
+    const baseItem = getPlayableItemWithSelectedSource(item);
+    const restartedItem: JellyfinItem = {
+      ...baseItem,
+      UserData: baseItem.UserData
+        ? { ...baseItem.UserData, PlaybackPositionTicks: 0 }
+        : { PlaybackPositionTicks: 0, Played: false, PlayCount: 0, IsFavorite: false },
+    };
+    onPlay(restartedItem);
+  };
+
+  const targetDownloadItem =
+    item.Type === 'Series' && chronologicalEpisodes.length > 0
+      ? (chronologicalEpisodes.find((ep) => !ep.UserData?.Played) || chronologicalEpisodes[0])
+      : item;
+
+  const downloadInfo = getItemDownload(targetDownloadItem.Id);
+  const isDownloaded = downloadInfo?.status === 'completed';
+  const isDownloading = downloadInfo?.status === 'downloading';
+
+  const handleDownloadPress = async () => {
+    if (!targetDownloadItem || !client) return;
+    if (isDownloaded) {
+      showInfo('已完成离线缓存');
+      return;
+    }
+    if (isDownloading) {
+      showInfo(`当前正在下载中 (${Math.round((downloadInfo?.progress || 0) * 100)}%)`);
+      return;
+    }
+
+    try {
+      showInfo('正在加入下载队列...');
+      const chosenSource =
+        targetDownloadItem.MediaSources?.find((s) => s.Id === effectiveMediaSourceId) ||
+        targetDownloadItem.MediaSources?.[0];
+      const mediaSourceId = chosenSource?.Id || targetDownloadItem.Id;
+      const streamUrl = client.getStreamingUrl(targetDownloadItem.Id, mediaSourceId, 'direct');
+      const posterUrl = client.getImageUrl(targetDownloadItem.Id, 'Primary', 400);
+      await addDownload(targetDownloadItem, streamUrl, {
+        headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
+        posterUrl,
+      });
+      showSuccess(`已加入下载队列: ${targetDownloadItem.Name}`);
+    } catch (err: any) {
+      showError(`创建下载任务失败: ${err?.message || '未知错误'}`);
+    }
+  };
+
+  const handleDownloadSingleEpisode = async (ep: JellyfinItem, e: any) => {
+    e?.stopPropagation?.();
+    if (!client) return;
+    const existing = getItemDownload(ep.Id);
+    if (existing?.status === 'completed') {
+      showInfo(`第 ${ep.IndexNumber ?? ''} 集已缓存完毕`);
+      return;
+    }
+    if (existing?.status === 'downloading') {
+      showInfo(`第 ${ep.IndexNumber ?? ''} 集正在下载中 (${Math.round((existing.progress || 0) * 100)}%)`);
+      return;
+    }
+
+    try {
+      const sourceId = ep.MediaSources?.[0]?.Id || ep.Id;
+      const streamUrl = client.getStreamingUrl(ep.Id, sourceId, 'direct');
+      const posterUrl = client.getImageUrl(item?.Id || ep.Id, 'Primary', 400);
+      await addDownload(ep, streamUrl, {
+        headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
+        posterUrl,
+      });
+      showSuccess(`已添加「${ep.Name || `第 ${ep.IndexNumber ?? ''} 集`}」至下载队列`);
+    } catch (err: any) {
+      showError(`创建下载失败: ${err?.message || '未知错误'}`);
+    }
+  };
+
+  const executeSeasonBatchDownload = async (mode: 'all' | 'unwatched') => {
+    if (!client || episodes.length === 0) return;
+    const plan = selectSeasonEpisodesForDownload(episodes, mode, downloadQueueItems);
+    if (plan.totalMatched === 0) {
+      showInfo(mode === 'unwatched' ? '本季剧集已全部看完' : '本季暂无可下载剧集');
+      return;
+    }
+    if (plan.toQueue.length === 0) {
+      showInfo(`所选 ${plan.totalMatched} 集已在队列或已下载`);
+      return;
+    }
+
+    showInfo(`正在批量加入 ${plan.toQueue.length} 集...`);
+    let added = 0;
+    const posterUrl = client.getImageUrl(item?.Id || plan.toQueue[0].Id, 'Primary', 400);
+    for (const ep of plan.toQueue) {
+      try {
+        const sourceId = ep.MediaSources?.[0]?.Id || ep.Id;
+        const streamUrl = client.getStreamingUrl(ep.Id, sourceId, 'direct');
+        await addDownload(ep, streamUrl, {
+          headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
+          posterUrl,
+        });
+        added++;
+      } catch {
+        // continue remaining episodes
+      }
+    }
+    const skipHint = plan.skippedCount > 0 ? `（跳过 ${plan.skippedCount} 集）` : '';
+    showSuccess(`已将 ${added} 集加入下载队列${skipHint}`);
+  };
+
+  const handleBatchSeasonDownload = () => {
+    if (episodes.length === 0) return;
+    const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
+    Alert.alert('整季缓存', '选择要下载的剧集范围：', [
+      {
+        text: `缓存本季全部 (${episodes.length} 集)`,
+        onPress: () => executeSeasonBatchDownload('all'),
+      },
+      {
+        text: `仅缓存未看剧集 (${unwatchedCount} 集)`,
+        onPress: () => executeSeasonBatchDownload('unwatched'),
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
+  const heroBackgroundUrl = backdropUrl || primaryUrl;
+
+  const playAndActionsNode = (
+    <>
+      {/* Action CTA: Play / Resume / Restart */}
+      {hasResume ? (
+        <View style={styles.dualPlayButtonsRow}>
+          <TouchableOpacity
+            style={[styles.playButton, styles.resumePlayButton]}
+            onPress={handleMainPlayPress}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="play" size={20} color="#FFFFFF" />
+            <Text style={styles.playButtonText} numberOfLines={1}>
+              {resumeText}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.restartButton}
+            onPress={handleRestartPlayPress}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="replay" size={18} color={colors.textPrimary} />
+            <Text style={styles.restartButtonText}>从头播放</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={styles.playButton}
+          onPress={handleMainPlayPress}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons name="play" size={20} color="#FFFFFF" />
+          <Text style={styles.playButtonText}>{resumeText}</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Secondary Actions: Offline Download & Playlist */}
+      <View style={styles.detailActionRow}>
+        {item.Type !== 'BoxSet' && (
+          <TouchableOpacity
+            style={[
+              styles.secondaryActionTile,
+              isDownloaded && styles.downloadBtnCompleted,
+              isDownloading && styles.downloadBtnDownloading,
+            ]}
+            onPress={handleDownloadPress}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name={
+                isDownloaded
+                  ? 'check-circle'
+                  : isDownloading
+                  ? 'progress-download'
+                  : 'cloud-download-outline'
+              }
+              size={18}
+              color={isDownloaded ? colors.success : isDownloading ? colors.primary : colors.textPrimary}
+            />
+            <Text
+              style={[
+                styles.secondaryActionTileText,
+                isDownloaded && styles.downloadBtnTextCompleted,
+                isDownloading && styles.downloadBtnTextDownloading,
+              ]}
+              numberOfLines={1}
+            >
+              {isDownloaded
+                ? '已离线'
+                : isDownloading
+                ? `${Math.round((downloadInfo?.progress || 0) * 100)}%`
+                : '离线缓存'}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          style={styles.secondaryActionTile}
+          onPress={() => setIsPlaylistModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons name="playlist-plus" size={18} color={colors.purple} />
+          <Text style={styles.secondaryActionTileText} numberOfLines={1}>加入片单</Text>
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+
+  const mediaInfoSectionsNode = (
+    <>
+      {/* Technical Specs Badges */}
+      {(mediaSpecs.resolution || mediaSpecs.hdr || mediaSpecs.audioCodec || mediaSpecs.videoCodec) && (
+        <View style={styles.techSpecsRow}>
+          {mediaSpecs.resolution && (
+            <View style={[styles.techSpecPill, styles.techSpecResolution]}>
+              <Text style={[styles.techSpecText, styles.techSpecTextHighlight]}>
+                {mediaSpecs.resolution}
+              </Text>
+            </View>
+          )}
+          {mediaSpecs.hdr && (
+            <View
+              style={[
+                styles.techSpecPill,
+                mediaSpecs.hdr === 'Dolby Vision' && styles.techSpecDolbyVision,
+                (mediaSpecs.hdr === 'HDR10' || mediaSpecs.hdr === 'HDR10+') && styles.techSpecHdr,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.techSpecText,
+                  mediaSpecs.hdr === 'Dolby Vision' && styles.techSpecTextDv,
+                  (mediaSpecs.hdr === 'HDR10' || mediaSpecs.hdr === 'HDR10+') && styles.techSpecTextHdr,
+                ]}
+              >
+                {mediaSpecs.hdr}
+              </Text>
+            </View>
+          )}
+          {mediaSpecs.videoCodec && (
+            <View style={styles.techSpecPill}>
+              <Text style={styles.techSpecText}>{mediaSpecs.videoCodec}</Text>
+            </View>
+          )}
+          {mediaSpecs.audioCodec && (
+            <View style={styles.techSpecPill}>
+              <Text style={styles.techSpecText}>
+                {mediaSpecs.audioCodec}
+                {mediaSpecs.audioChannels ? ` ${mediaSpecs.audioChannels}` : ''}
+              </Text>
+            </View>
+          )}
+          {mediaSpecs.bitrate && (
+            <View style={styles.techSpecPill}>
+              <Text style={styles.techSpecText}>{mediaSpecs.bitrate}</Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Multi-Version Media Selector (多版本选择) */}
+      {availableMediaSources.length > 1 && (
+        <View style={styles.versionCard}>
+          <View style={styles.versionHeader}>
+            <View style={styles.versionHeaderLeft}>
+              <MaterialCommunityIcons name="layers-triple-outline" size={16} color={colors.primary} />
+              <Text style={styles.versionHeaderTitle}>
+                片源版本 ({availableMediaSources.length})
+              </Text>
+            </View>
+            <Text style={styles.versionHeaderHint}>点击切换</Text>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.versionChipsRow}
+          >
+            {availableMediaSources.map((src, idx) => {
+              const isSelected = effectiveMediaSourceId === src.Id;
+              const label = formatSourceLabel(src, idx);
+              const specs = extractSourceSpecs(src);
+              const sizeText = src.Size && src.Size > 0 ? formatBytes(src.Size) : null;
+              const scoreInfo = rankedVersions.find((r) => r.sourceId === src.Id);
+
+              return (
+                <TouchableOpacity
+                  key={src.Id || idx}
+                  style={[
+                    styles.versionChip,
+                    isSelected && styles.versionChipSelected,
+                  ]}
+                  onPress={() => setSelectedMediaSourceId(src.Id)}
+                  activeOpacity={0.7}
+                >
+                  {scoreInfo && scoreInfo.badge !== 'none' && (
+                    <View
+                      style={[
+                        styles.smartBadge,
+                        {
+                          backgroundColor: `${scoreInfo.badgeColor}22`,
+                          borderColor: scoreInfo.badgeColor,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.smartBadgeText, { color: scoreInfo.badgeColor }]}>
+                        {scoreInfo.badgeLabel}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.versionChipTop}>
+                    {isSelected && (
+                      <MaterialCommunityIcons
+                        name="check-circle"
+                        size={13}
+                        color={colors.primary}
+                        style={{ marginRight: 4 }}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.versionChipTitle,
+                        isSelected && styles.versionChipTitleSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {label}
+                    </Text>
+                    {scoreInfo && (
+                      <Text style={styles.versionScoreText}>
+                        {scoreInfo.compositeScore}分
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.versionChipMeta}>
+                    {specs.resolution && (
+                      <Text style={styles.versionChipMetaTag}>{specs.resolution}</Text>
+                    )}
+                    {specs.videoCodec && (
+                      <Text style={styles.versionChipMetaTag}>{specs.videoCodec}</Text>
+                    )}
+                    {specs.hdr && specs.hdr !== 'SDR' && (
+                      <Text style={[styles.versionChipMetaTag, { color: colors.warning }]}>
+                        {specs.hdr}
+                      </Text>
+                    )}
+                    {sizeText && (
+                      <Text style={styles.versionChipMetaTag}>{sizeText}</Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Genres Chips */}
+      {item.Genres && item.Genres.length > 0 && (
+        <View style={styles.genresRow}>
+          {item.Genres.map((g) => (
+            <View key={g} style={styles.genreChip}>
+              <Text style={styles.genreChipText}>{g}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* Overview */}
+      {item.Overview && (
+        <View style={styles.overviewSection}>
+          <View style={styles.overviewHeaderRow}>
+            <Text style={styles.sectionHeader}>剧情简介</Text>
+            {item.Overview.length > 90 && (
+              <TouchableOpacity
+                onPress={() => setIsOverviewExpanded((prev) => !prev)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={styles.expandOverviewBtn}
+              >
+                <Text style={styles.expandOverviewBtnText}>
+                  {isOverviewExpanded ? '收起' : '展开全文'}
+                </Text>
+                <MaterialCommunityIcons
+                  name={isOverviewExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text
+            style={styles.overviewText}
+            numberOfLines={isOverviewExpanded ? undefined : 3}
+          >
+            {item.Overview}
+          </Text>
+        </View>
+      )}
+
+      {/* People / Cast Section */}
+      {item.People && item.People.length > 0 && (
+        <View style={styles.castSection}>
+          <Text style={styles.sectionHeader}>演职员</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.castScroll}
+          >
+            {item.People.map((person: JellyfinPerson, idx: number) => {
+              const personImg =
+                client && person.Id && person.PrimaryImageTag
+                  ? client.getImageUrl(person.Id, 'Primary', 150)
+                  : undefined;
+              return (
+                <TouchableOpacity
+                  key={person.Id ?? `${person.Name}_${idx}`}
+                  style={styles.personCard}
+                  onPress={() => setSelectedPerson(person)}
+                  activeOpacity={0.75}
+                >
+                  <View style={styles.personAvatarBox}>
+                    {personImg ? (
+                      <Image
+                        source={{ uri: personImg }}
+                        style={styles.personAvatar}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
+                    ) : (
+                      <MaterialCommunityIcons name="account" size={26} color={colors.textMuted} />
+                    )}
+                  </View>
+                  <Text style={styles.personName} numberOfLines={1}>
+                    {person.Name}
+                  </Text>
+                  {person.Role && (
+                    <Text style={styles.personRole} numberOfLines={1}>
+                      {person.Role}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </>
+  );
+
+  const episodesSectionNode = item.Type === 'Series' ? (
+    <View style={[styles.seriesSection, isWideSplit && styles.seriesSectionSplitCard]}>
+      {/* Header with Title and Sorting/View Controls */}
+      <View style={styles.seriesSectionHeaderRow}>
+        <View style={styles.seriesTitleCol}>
+          <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>选集</Text>
+          {episodes.length > 0 && (
+            <Text style={styles.episodesMetaCount}>
+              共 {episodes.length} 集 · {isDescending ? '倒序' : '正序'}
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {episodes.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.seriesActionControls}
+          style={styles.seriesActionControlsScroll}
+        >
+          {/* Sort Order Button (倒序/正序) */}
+          <TouchableOpacity
+            style={styles.controlPillBtn}
+            onPress={() => setIsDescending((prev) => !prev)}
+            activeOpacity={0.75}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <MaterialCommunityIcons
+              name={isDescending ? 'sort-numeric-descending' : 'sort-numeric-ascending'}
+              size={15}
+              color={colors.primary}
+            />
+            <Text style={styles.controlPillBtnText}>
+              {isDescending ? '倒序' : '正序'}
+            </Text>
+          </TouchableOpacity>
+
+          {/* View Mode Button (网格/列表) */}
+          <TouchableOpacity
+            style={styles.controlPillBtn}
+            onPress={() => setViewMode((prev) => (prev === 'grid' ? 'list' : 'grid'))}
+            activeOpacity={0.75}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <MaterialCommunityIcons
+              name={viewMode === 'grid' ? 'view-list-outline' : 'view-grid-outline'}
+              size={15}
+              color={colors.textSecondary}
+            />
+            <Text style={styles.controlPillBtnText}>
+              {viewMode === 'grid' ? '列表' : '网格'}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Batch Mark Watched Button */}
+          <TouchableOpacity
+            style={styles.controlPillBtn}
+            onPress={handleToggleAllEpisodesWatched}
+            activeOpacity={0.75}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <MaterialCommunityIcons
+              name={isAllEpisodesWatched ? 'check-circle' : 'check-all'}
+              size={15}
+              color={isAllEpisodesWatched ? colors.success : colors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.controlPillBtnText,
+                isAllEpisodesWatched && { color: colors.success },
+              ]}
+            >
+              {isAllEpisodesWatched ? '已全看' : '全标记'}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Batch Season Offline Download Button */}
+          {client && (
+            <TouchableOpacity
+              style={styles.controlPillBtn}
+              onPress={handleBatchSeasonDownload}
+              activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <MaterialCommunityIcons
+                name="cloud-download-outline"
+                size={15}
+                color={colors.primary}
+              />
+              <Text style={styles.controlPillBtnText}>缓存整季</Text>
+            </TouchableOpacity>
+          )}
+        </ScrollView>
+      )}
+
+      {/* Season selection pills */}
+      {seasons.length > 1 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.seasonsScroll}
+        >
+          {seasons.map((season) => {
+            const isSelected = season.Id === selectedSeasonId;
+            return (
+              <TouchableOpacity
+                key={season.Id}
+                style={[
+                  styles.seasonPill,
+                  isSelected && styles.seasonPillActive,
+                ]}
+                onPress={() => setSelectedSeasonId(season.Id)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.seasonPillText,
+                    isSelected && styles.seasonPillTextActive,
+                  ]}
+                >
+                  {season.Name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {/* Episode list */}
+      {isLoadingEpisodes ? (
+        <View style={styles.episodesLoading}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.episodesLoadingText}>正在加载分集...</Text>
+        </View>
+      ) : episodes.length === 0 ? (
+        <View style={styles.emptyEpisodesBox}>
+          <MaterialCommunityIcons
+            name="filmstrip-off"
+            size={28}
+            color={colors.textMuted}
+          />
+          <Text style={styles.emptyEpisodesText}>暂无分集</Text>
+        </View>
+      ) : viewMode === 'grid' ? (
+        <View style={[styles.episodesGridContainer, { gap: gridGap }]}>
+          {displayedEpisodes.map((ep, idx) => {
+            const isWatched = Boolean(ep.UserData?.Played);
+            const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
+            const runTimeTicks = ep.RunTimeTicks || 0;
+            const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
+            const progressPercent = hasProgress
+              ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
+              : 0;
+
+            const cleanSub = ep.Name
+              ? ep.Name.replace(/^第\s*\d+\s*集[:：\s]*/, '').trim()
+              : '';
+            const showSub = cleanSub && cleanSub !== `${ep.IndexNumber}`;
+
+            return (
+              <TouchableOpacity
+                key={ep.Id}
+                style={[
+                  styles.episodeGridCard,
+                  { width: gridCardWidth },
+                  isWatched && styles.episodeGridCardWatched,
+                ]}
+                onPress={() => handleEpisodePress(ep)}
+                activeOpacity={0.75}
+              >
+                <View style={styles.gridCardContent}>
+                  <Text
+                    style={[
+                      styles.gridCardNumber,
+                      isWatched && styles.gridCardNumberWatched,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {ep.IndexNumber ?? idx + 1}
+                  </Text>
+
+                  {showSub ? (
+                    <Text
+                      style={[
+                        styles.gridCardTitle,
+                        isWatched && styles.gridCardTitleWatched,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {cleanSub}
+                    </Text>
+                  ) : null}
+                </View>
+
+                {isWatched && (
+                  <View style={styles.gridWatchedBadge}>
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={10}
+                      color={colors.success}
+                    />
+                  </View>
+                )}
+
+                {progressPercent > 0 && !isWatched && (
+                  <View style={styles.gridProgressBarTrack}>
+                    <View
+                      style={[
+                        styles.gridProgressBarFill,
+                        { width: `${progressPercent}%` },
+                      ]}
+                    />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={styles.episodesListContainer}>
+          {displayedEpisodes.map((ep, idx) => {
+            const isWatched = Boolean(ep.UserData?.Played);
+            const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
+            const runTimeTicks = ep.RunTimeTicks || 0;
+            const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
+            const progressPercent = hasProgress
+              ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
+              : 0;
+
+            return (
+              <TouchableOpacity
+                key={ep.Id}
+                style={[
+                  styles.episodeListItem,
+                  isWatched && styles.episodeListItemWatched,
+                ]}
+                onPress={() => handleEpisodePress(ep)}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.listIndexBadge,
+                    isWatched && styles.listIndexBadgeWatched,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.listIndexBadgeText,
+                      isWatched && styles.listIndexBadgeTextWatched,
+                    ]}
+                  >
+                    {ep.IndexNumber ?? idx + 1}
+                  </Text>
+                </View>
+
+                <View style={styles.listInfoCol}>
+                  <Text style={styles.listTitle} numberOfLines={1}>
+                    {ep.Name || `第 ${ep.IndexNumber ?? idx + 1} 集`}
+                  </Text>
+                  <View style={styles.listMetaRow}>
+                    {ep.RunTimeTicks && (
+                      <Text style={styles.listMetaText}>
+                        {formatRuntime(ep.RunTimeTicks)}
+                      </Text>
+                    )}
+                    {hasProgress && !isWatched && (
+                      <Text style={styles.listProgressText}>
+                        · 已看至 {Math.round(progressPercent)}%
+                      </Text>
+                    )}
+                    {isWatched && (
+                      <Text style={styles.listWatchedText}>
+                        · 已看完
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                {client && (() => {
+                  const epDl = getItemDownload(ep.Id);
+                  const isEpDone = epDl?.status === 'completed';
+                  const isEpDl = epDl?.status === 'downloading';
+                  return (
+                    <TouchableOpacity
+                      style={styles.listActionBtn}
+                      onPress={(e) => handleDownloadSingleEpisode(ep, e)}
+                      activeOpacity={0.7}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <MaterialCommunityIcons
+                        name={
+                          isEpDone
+                            ? 'cloud-check'
+                            : isEpDl
+                            ? 'progress-download'
+                            : 'cloud-download-outline'
+                        }
+                        size={17}
+                        color={isEpDone ? colors.success : isEpDl ? colors.primary : colors.textMuted}
+                      />
+                    </TouchableOpacity>
+                  );
+                })()}
+
+                <TouchableOpacity
+                  style={styles.listActionBtn}
+                  onPress={(e) => handleToggleEpisodePlayed(ep, e)}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name={isWatched ? 'check-circle' : 'check-circle-outline'}
+                    size={18}
+                    color={isWatched ? colors.success : colors.textMuted}
+                  />
+                </TouchableOpacity>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  ) : null;
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
@@ -223,11 +1349,11 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Backdrop Banner Header */}
-        <View style={styles.backdropBox}>
-          {backdropUrl ? (
+        {/* Full-Bleed Poster / Backdrop Hero Header */}
+        <View style={[styles.heroSection, { minHeight: Math.max(insets.top, 16) + 150 }]}>
+          {heroBackgroundUrl ? (
             <Image
-              source={{ uri: backdropUrl }}
+              source={{ uri: heroBackgroundUrl }}
               style={styles.backdropImage}
               contentFit="cover"
               cachePolicy="memory-disk"
@@ -236,12 +1362,13 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
             <View style={styles.backdropPlaceholder} />
           )}
 
-          {/* Gradient-like dark overlay */}
-          <View style={styles.backdropOverlay} />
+          {/* Two-stage dark scrim for crisp title & badge contrast over poster/backdrop */}
+          <View style={styles.backdropOverlayTop} />
+          <View style={styles.backdropOverlayBottom} />
 
           {/* Back button with Frosted Glass BlurView */}
           <TouchableOpacity
-            style={styles.backButton}
+            style={[styles.backButton, { top: Math.max(insets.top, 16) + 8 }]}
             onPress={onBack}
             activeOpacity={0.8}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -250,404 +1377,471 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
             </BlurView>
           </TouchableOpacity>
-        </View>
 
-        {/* Content Section */}
-        <View style={styles.mainInfoSection}>
-          <View style={styles.headerRow}>
-            {/* Poster Thumbnail */}
-            <View style={styles.posterWrapper}>
-              {primaryUrl ? (
-                <Image
-                  source={{ uri: primaryUrl }}
-                  style={styles.posterImage}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
+          {/* Top Right Actions: Refresh, Favorite & Played Toggle */}
+          <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
+            <TouchableOpacity
+              onPress={handleRefreshMetadata}
+              disabled={isRefreshingMetadata}
+              activeOpacity={0.8}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
+                {isRefreshingMetadata ? (
+                  <ActivityIndicator size="small" color="#60A5FA" />
+                ) : (
+                  <MaterialCommunityIcons name="refresh" size={20} color="#FFFFFF" />
+                )}
+              </BlurView>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleToggleFavorite}
+              activeOpacity={0.8}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
+                <MaterialCommunityIcons
+                  name={isFavorite ? 'heart' : 'heart-outline'}
+                  size={20}
+                  color={isFavorite ? '#EF4444' : '#FFFFFF'}
                 />
-              ) : (
-                <View style={styles.posterPlaceholder}>
-                  <MaterialCommunityIcons name="filmstrip" size={32} color="#6B7280" />
-                </View>
-              )}
-            </View>
+              </BlurView>
+            </TouchableOpacity>
 
-            {/* Title, Year, Rating */}
-            <View style={styles.metaColumn}>
-              <Text style={styles.title} numberOfLines={2}>
-                {item.Name}
-              </Text>
-
-              {item.SeriesName && (
-                <Text style={styles.seriesName}>{item.SeriesName}</Text>
-              )}
-
-              <View style={styles.metaBadgesRow}>
-                {item.ProductionYear && (
-                  <View style={styles.metaBadge}>
-                    <Text style={styles.metaBadgeText}>{item.ProductionYear}</Text>
-                  </View>
-                )}
-
-                {item.OfficialRating && (
-                  <View style={styles.metaBadge}>
-                    <Text style={styles.metaBadgeText}>{item.OfficialRating}</Text>
-                  </View>
-                )}
-
-                {item.CommunityRating && item.CommunityRating > 0 && (
-                  <View style={[styles.metaBadge, styles.ratingBadge]}>
-                    <MaterialCommunityIcons name="star" size={12} color={colors.gold} />
-                    <Text style={[styles.metaBadgeText, styles.ratingBadgeText]}>
-                      {item.CommunityRating.toFixed(1)}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {item.RunTimeTicks && (
-                <Text style={styles.runtimeText}>
-                  时长: {formatRuntime(item.RunTimeTicks)}
-                </Text>
-              )}
-            </View>
+            <TouchableOpacity
+              onPress={handleTogglePlayed}
+              activeOpacity={0.8}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
+                <MaterialCommunityIcons
+                  name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+                  size={20}
+                  color={isPlayed ? '#10B981' : '#FFFFFF'}
+                />
+              </BlurView>
+            </TouchableOpacity>
           </View>
 
-          {/* Action CTA: Play / Resume */}
-          <TouchableOpacity
-            style={styles.playButton}
-            onPress={handleMainPlayPress}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="play" size={20} color="#FFFFFF" />
-            <Text style={styles.playButtonText}>{resumeText}</Text>
-          </TouchableOpacity>
+          {/* Hero Foreground Title & Meta with clear top clearance */}
+          <View style={[styles.heroContent, { paddingTop: Math.max(insets.top, 16) + 58 }]}>
+            <Text style={styles.heroTitle} numberOfLines={2}>
+              {item.Name}
+            </Text>
 
-          {/* Genres Chips */}
-          {item.Genres && item.Genres.length > 0 && (
-            <View style={styles.genresRow}>
-              {item.Genres.map((g) => (
-                <View key={g} style={styles.genreChip}>
-                  <Text style={styles.genreChipText}>{g}</Text>
+            {item.SeriesName && (
+              <Text style={styles.heroSeriesName}>{item.SeriesName}</Text>
+            )}
+
+            <View style={styles.metaBadgesRow}>
+              {item.Type === 'BoxSet' && (
+                <View style={[styles.heroBadge, styles.heroBoxsetBadge]}>
+                  <MaterialCommunityIcons name="folder-multiple" size={12} color="#93C5FD" />
+                  <Text style={[styles.heroBadgeText, { color: '#93C5FD' }]}>系列合集</Text>
                 </View>
-              ))}
+              )}
+
+              {item.ProductionYear && (
+                <View style={styles.heroBadge}>
+                  <Text style={styles.heroBadgeText}>{item.ProductionYear}</Text>
+                </View>
+              )}
+
+              {item.OfficialRating && (
+                <View style={styles.heroBadge}>
+                  <Text style={styles.heroBadgeText}>{item.OfficialRating}</Text>
+                </View>
+              )}
+
+              {item.CommunityRating && item.CommunityRating > 0 && (
+                <View style={[styles.heroBadge, styles.heroRatingBadge]}>
+                  <MaterialCommunityIcons name="star" size={12} color="#FBBF24" />
+                  <Text style={[styles.heroBadgeText, { color: '#FDE68A', marginLeft: 3 }]}>
+                    {item.CommunityRating.toFixed(1)}
+                  </Text>
+                </View>
+              )}
+
+              {typeof item.CriticRating === 'number' && item.CriticRating > 0 && (
+                <View style={[styles.heroBadge, styles.heroCriticBadge]}>
+                  <Text style={styles.criticRatingIcon}>🍅</Text>
+                  <Text style={[styles.heroBadgeText, { color: '#FCA5A5' }]}>
+                    {Math.round(item.CriticRating)}%
+                  </Text>
+                </View>
+              )}
+
+              {doubanInfo && doubanInfo.rating > 0 && (
+                <TouchableOpacity
+                  style={[styles.heroBadge, styles.heroDoubanBadge]}
+                  onPress={() => doubanService.openInDouban(doubanInfo.id)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.doubanLogoText, { color: '#4ADE80' }]}>豆</Text>
+                  <Text style={[styles.heroBadgeText, { color: '#4ADE80' }]}>
+                    {doubanInfo.rating.toFixed(1)}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {item.Studios && item.Studios.length > 0 && (
+              <View style={styles.studiosRow}>
+                {item.Studios.slice(0, 3).map((s) => (
+                  <View key={s.Id ?? s.Name} style={styles.heroStudioBadge}>
+                    <MaterialCommunityIcons name="office-building" size={10} color="rgba(255,255,255,0.75)" />
+                    <Text style={styles.heroStudioBadgeText} numberOfLines={1}>{s.Name}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {item.Type === 'BoxSet' ? (
+              <Text style={styles.heroRuntimeText}>
+                共收录: {collectionItems.length} 部影片
+              </Text>
+            ) : item.RunTimeTicks ? (
+              <Text style={styles.heroRuntimeText}>
+                时长: {formatRuntime(item.RunTimeTicks)}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Main Content Body */}
+        <View style={styles.mainInfoSection}>
+          {isWideSplit ? (
+            /* Wide / Landscape Split Layout: Left = Media Info, Right = Episodes */
+            <View style={styles.splitLayoutRow}>
+              <View style={styles.splitLeftCol}>
+                {playAndActionsNode}
+                {mediaInfoSectionsNode}
+              </View>
+              <View style={styles.splitRightCol}>
+                {episodesSectionNode}
+              </View>
+            </View>
+          ) : isSeries ? (
+            /* Narrow Portrait Phone: Prominent Left-Right Segmented Bar (Episodes | Media Info) right under Play CTA */
+            <>
+              {playAndActionsNode}
+              <View style={styles.seriesSwitchBar}>
+                <TouchableOpacity
+                  style={[
+                    styles.seriesSwitchBtn,
+                    seriesDetailTab === 'episodes' && styles.seriesSwitchBtnActive,
+                  ]}
+                  onPress={() => setSeriesDetailTab('episodes')}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons
+                    name="playlist-play"
+                    size={16}
+                    color={seriesDetailTab === 'episodes' ? colors.primary : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.seriesSwitchBtnText,
+                      seriesDetailTab === 'episodes' && styles.seriesSwitchBtnTextActive,
+                    ]}
+                  >
+                    分集选集{episodes.length > 0 ? ` (${episodes.length})` : ''}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.seriesSwitchBtn,
+                    seriesDetailTab === 'info' && styles.seriesSwitchBtnActive,
+                  ]}
+                  onPress={() => setSeriesDetailTab('info')}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons
+                    name="information-outline"
+                    size={15}
+                    color={seriesDetailTab === 'info' ? colors.primary : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.seriesSwitchBtnText,
+                      seriesDetailTab === 'info' && styles.seriesSwitchBtnTextActive,
+                    ]}
+                  >
+                    媒体信息
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              {seriesDetailTab === 'episodes' ? episodesSectionNode : mediaInfoSectionsNode}
+            </>
+          ) : (
+            /* Movie / BoxSet Layout */
+            <>
+              {playAndActionsNode}
+              {mediaInfoSectionsNode}
+            </>
+          )}
+
+          {/* BoxSet / Franchise Movies Section */}
+          {item.Type === 'BoxSet' && (
+            <View style={styles.collectionSection}>
+              <View style={styles.seriesSectionHeaderRow}>
+                <View>
+                  <Text style={styles.sectionHeader}>合集影片</Text>
+                  <Text style={styles.collectionSubHeader}>
+                    {collectionItems.length} 部影片
+                  </Text>
+                </View>
+              </View>
+
+              {isLoadingCollection ? (
+                <View style={styles.collectionLoadingBox}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.collectionLoadingText}>加载中...</Text>
+                </View>
+              ) : collectionItems.length === 0 ? (
+                <View style={styles.collectionEmptyBox}>
+                  <Text style={styles.collectionEmptyText}>暂无影片</Text>
+                </View>
+              ) : (
+                <View style={styles.collectionList}>
+                  {collectionItems.map((movie, index) => {
+                    const posterUri =
+                      client && movie.Id
+                        ? client.getImageUrl(movie.Id, 'Primary', 300)
+                        : undefined;
+                    const isWatched = movie.UserData?.Played;
+
+                    return (
+                      <TouchableOpacity
+                        key={movie.Id}
+                        style={styles.collectionCard}
+                        onPress={() => handleSelectPersonWork(movie)}
+                        activeOpacity={0.75}
+                      >
+                        <View style={styles.collectionIndexBadge}>
+                          <Text style={styles.collectionIndexText}>{index + 1}</Text>
+                        </View>
+
+                        <View style={styles.collectionPosterBox}>
+                          {posterUri ? (
+                            <Image
+                              source={{ uri: posterUri }}
+                              style={styles.collectionPosterImage}
+                              contentFit="cover"
+                              cachePolicy="memory-disk"
+                            />
+                          ) : (
+                            <View style={styles.collectionPosterPlaceholder}>
+                              <MaterialCommunityIcons name="movie-outline" size={24} color="#6B7280" />
+                            </View>
+                          )}
+                        </View>
+
+                        <View style={styles.collectionInfo}>
+                          <Text style={styles.collectionMovieTitle} numberOfLines={1}>
+                            {movie.Name}
+                          </Text>
+                          <View style={styles.collectionMetaRow}>
+                            {movie.ProductionYear && (
+                              <Text style={styles.collectionMetaText}>{movie.ProductionYear} 年</Text>
+                            )}
+                            {movie.RunTimeTicks && (
+                              <Text style={styles.collectionMetaText}>
+                                · {formatRuntime(movie.RunTimeTicks)}
+                              </Text>
+                            )}
+                            {movie.CommunityRating && movie.CommunityRating > 0 && (
+                              <View style={styles.collectionRatingPill}>
+                                <MaterialCommunityIcons name="star" size={11} color="#FBBF24" />
+                                <Text style={styles.collectionRatingText}>
+                                  {movie.CommunityRating.toFixed(1)}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          {movie.Overview && (
+                            <Text style={styles.collectionOverviewText} numberOfLines={2}>
+                              {movie.Overview}
+                            </Text>
+                          )}
+                        </View>
+
+                        <TouchableOpacity
+                          style={[
+                            styles.collectionPlayBtn,
+                            isWatched && styles.collectionPlayBtnWatched,
+                          ]}
+                          onPress={() => {
+                            const nextMovie = collectionItems[index + 1];
+                            onPlay(movie, undefined, nextMovie, collectionItems);
+                          }}
+                          activeOpacity={0.8}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <MaterialCommunityIcons
+                            name={isWatched ? 'replay' : 'play'}
+                            size={18}
+                            color={isWatched ? colors.textMuted : colors.primary}
+                          />
+                        </TouchableOpacity>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           )}
 
-          {/* Overview */}
-          {item.Overview && (
-            <View style={styles.overviewSection}>
-              <Text style={styles.sectionHeader}>剧情简介</Text>
-              <Text style={styles.overviewText}>{item.Overview}</Text>
-            </View>
-          )}
+          {/* Saved Bookmarks Section */}
+          {savedBookmarks.length > 0 && (
+            <View style={styles.bookmarksSection}>
+              <View style={styles.bookmarksHeaderRow}>
+                <View style={styles.bookmarksTitleGroup}>
+                  <MaterialCommunityIcons name="bookmark-multiple" size={18} color={colors.gold} />
+                  <Text style={styles.sectionHeader}>
+                    书签 ({savedBookmarks.length})
+                  </Text>
+                </View>
+              </View>
 
-          {/* People / Cast Section */}
-          {item.People && item.People.length > 0 && (
-            <View style={styles.castSection}>
-              <Text style={styles.sectionHeader}>演职员</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.castScroll}
+                contentContainerStyle={styles.bookmarksScroll}
               >
-                {item.People.map((person: JellyfinPerson, idx: number) => {
-                  const personImg =
-                    client && person.Id && person.PrimaryImageTag
-                      ? client.getImageUrl(person.Id, 'Primary', 150)
-                      : undefined;
-                  return (
-                    <View key={person.Id ?? `${person.Name}_${idx}`} style={styles.personCard}>
-                      <View style={styles.personAvatarBox}>
-                        {personImg ? (
-                          <Image
-                            source={{ uri: personImg }}
-                            style={styles.personAvatar}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                          />
-                        ) : (
-                          <MaterialCommunityIcons name="account" size={26} color="#6B7280" />
-                        )}
-                      </View>
-                      <Text style={styles.personName} numberOfLines={1}>
-                        {person.Name}
+                {savedBookmarks.map((bm) => (
+                  <TouchableOpacity
+                    key={bm.id}
+                    style={styles.detailBookmarkCard}
+                    onPress={() => {
+                      const seekItem: JellyfinItem = {
+                        ...item,
+                        UserData: item.UserData
+                          ? { ...item.UserData, PlaybackPositionTicks: bm.timeSeconds * 10000000 }
+                          : {
+                              PlaybackPositionTicks: bm.timeSeconds * 10000000,
+                              Played: false,
+                              PlayCount: 0,
+                              IsFavorite: false,
+                            },
+                      };
+                      onPlay(seekItem);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.detailBookmarkTimeBadge}>
+                      <MaterialCommunityIcons name="play" size={12} color="#D97706" />
+                      <Text style={styles.detailBookmarkTimeText}>
+                        {formatBookmarkTime(bm.timeSeconds)}
                       </Text>
-                      {person.Role && (
-                        <Text style={styles.personRole} numberOfLines={1}>
-                          {person.Role}
-                        </Text>
-                      )}
                     </View>
-                  );
-                })}
+                    <Text style={styles.detailBookmarkNoteText} numberOfLines={1}>
+                      {bm.note}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </ScrollView>
             </View>
           )}
 
-          {/* Series: Seasons and Episodes */}
-          {item.Type === 'Series' && (
-            <View style={styles.seriesSection}>
-              {/* Header with Title and Sorting/View Controls */}
-              <View style={styles.seriesSectionHeaderRow}>
-                <View style={styles.seriesTitleCol}>
-                  <Text style={styles.sectionHeader}>选集</Text>
-                  {episodes.length > 0 && (
-                    <Text style={styles.episodesMetaCount}>
-                      共 {episodes.length} 集 · {isDescending ? '倒序' : '正序'}
-                    </Text>
-                  )}
-                </View>
-
-                {episodes.length > 0 && (
-                  <View style={styles.seriesActionControls}>
-                    {/* Sort Order Button (倒序/正序) */}
-                    <TouchableOpacity
-                      style={styles.controlPillBtn}
-                      onPress={() => setIsDescending((prev) => !prev)}
-                      activeOpacity={0.75}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    >
-                      <MaterialCommunityIcons
-                        name={isDescending ? 'sort-numeric-descending' : 'sort-numeric-ascending'}
-                        size={15}
-                        color={colors.primary}
-                      />
-                      <Text style={styles.controlPillBtnText}>
-                        {isDescending ? '倒序' : '正序'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* View Mode Button (网格/列表) */}
-                    <TouchableOpacity
-                      style={styles.controlPillBtn}
-                      onPress={() => setViewMode((prev) => (prev === 'grid' ? 'list' : 'grid'))}
-                      activeOpacity={0.75}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    >
-                      <MaterialCommunityIcons
-                        name={viewMode === 'grid' ? 'view-list-outline' : 'view-grid-outline'}
-                        size={15}
-                        color={colors.textSecondary}
-                      />
-                      <Text style={styles.controlPillBtnText}>
-                        {viewMode === 'grid' ? '列表' : '网格'}
-                      </Text>
-                    </TouchableOpacity>
+          {/* Similar Items Section */}
+          {similarItems.length > 0 && (
+            <View style={styles.similarSection}>
+              <Text style={styles.sectionHeader}>相似推荐</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.similarScroll}
+              >
+                {similarItems.map((similarItem) => (
+                  <View key={similarItem.Id} style={styles.similarCardWrapper}>
+                    <MediaCard
+                      item={similarItem}
+                      variant="poster"
+                      onPress={handleSelectPersonWork}
+                    />
                   </View>
-                )}
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Douban Discussion & Reviews Section */}
+          {doubanInfo && doubanConfig.showDoubanReviews && (
+            <View style={styles.doubanSection}>
+              <View style={styles.doubanHeaderRow}>
+                <View style={styles.doubanTitleGroup}>
+                  <View style={styles.doubanIconBox}>
+                    <Text style={styles.doubanIconText}>豆</Text>
+                  </View>
+                  <Text style={styles.sectionHeader}>豆瓣短评</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.doubanLinkBtn}
+                  onPress={() => doubanService.openInDouban(doubanInfo.id)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.doubanLinkText}>在豆瓣打开</Text>
+                  <MaterialCommunityIcons name="open-in-new" size={13} color="#00B51D" />
+                </TouchableOpacity>
               </View>
 
-              {/* Season selection pills */}
-              {seasons.length > 1 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.seasonsScroll}
-                >
-                  {seasons.map((season) => {
-                    const isSelected = season.Id === selectedSeasonId;
-                    return (
-                      <TouchableOpacity
-                        key={season.Id}
-                        style={[
-                          styles.seasonPill,
-                          isSelected && styles.seasonPillActive,
-                        ]}
-                        onPress={() => setSelectedSeasonId(season.Id)}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.seasonPillText,
-                            isSelected && styles.seasonPillTextActive,
-                          ]}
-                        >
-                          {season.Name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              )}
-
-              {/* Episode list */}
-              {isLoadingEpisodes ? (
-                <View style={styles.episodesLoading}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.episodesLoadingText}>正在加载分集...</Text>
+              {doubanInfo.quote ? (
+                <View style={styles.doubanQuoteBox}>
+                  <MaterialCommunityIcons name="format-quote-open" size={16} color="#00B51D" />
+                  <Text style={styles.doubanQuoteText}>{doubanInfo.quote}</Text>
                 </View>
-              ) : episodes.length === 0 ? (
-                <View style={styles.emptyEpisodesBox}>
-                  <MaterialCommunityIcons
-                    name="filmstrip-off"
-                    size={28}
-                    color={colors.textMuted}
-                  />
-                  <Text style={styles.emptyEpisodesText}>暂无分集</Text>
+              ) : null}
+
+              {doubanInfo.comments.map((comment) => (
+                <View key={comment.id} style={styles.doubanCommentCard}>
+                  <View style={styles.doubanCommentTop}>
+                    <Text style={styles.doubanAuthorName}>{comment.author}</Text>
+                    <View style={styles.doubanStarRow}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <MaterialCommunityIcons
+                          key={star}
+                          name={star <= comment.rating ? 'star' : 'star-outline'}
+                          size={12}
+                          color={star <= comment.rating ? colors.gold : colors.textMuted}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                  <Text style={styles.doubanCommentContent}>{comment.content}</Text>
+                  {comment.usefulCount > 0 && (
+                    <View style={styles.doubanUsefulRow}>
+                      <MaterialCommunityIcons name="thumb-up-outline" size={12} color={colors.textMuted} />
+                      <Text style={styles.doubanUsefulText}>{comment.usefulCount} 人认为有用</Text>
+                    </View>
+                  )}
                 </View>
-              ) : viewMode === 'grid' ? (
-                /* 1. OPTIMIZED GRID MODE (4-columns squircle buttons, no preview images) */
-                <View style={[styles.episodesGridContainer, { gap: gridGap }]}>
-                  {displayedEpisodes.map((ep, idx) => {
-                    const isWatched = Boolean(ep.UserData?.Played);
-                    const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
-                    const runTimeTicks = ep.RunTimeTicks || 0;
-                    const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
-                    const progressPercent = hasProgress
-                      ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
-                      : 0;
-
-                    const cleanSub = ep.Name
-                      ? ep.Name.replace(/^第\s*\d+\s*集[:：\s]*/, '').trim()
-                      : '';
-                    const showSub = cleanSub && cleanSub !== `${ep.IndexNumber}`;
-
-                    return (
-                      <TouchableOpacity
-                        key={ep.Id}
-                        style={[
-                          styles.episodeGridCard,
-                          { width: gridCardWidth },
-                          isWatched && styles.episodeGridCardWatched,
-                        ]}
-                        onPress={() => handleEpisodePress(ep)}
-                        activeOpacity={0.75}
-                      >
-                        <View style={styles.gridCardContent}>
-                          <Text
-                            style={[
-                              styles.gridCardNumber,
-                              isWatched && styles.gridCardNumberWatched,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {ep.IndexNumber ?? idx + 1}
-                          </Text>
-
-                          {showSub ? (
-                            <Text
-                              style={[
-                                styles.gridCardTitle,
-                                isWatched && styles.gridCardTitleWatched,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {cleanSub}
-                            </Text>
-                          ) : null}
-                        </View>
-
-                        {/* Watched subtle checkmark */}
-                        {isWatched && (
-                          <View style={styles.gridWatchedBadge}>
-                            <MaterialCommunityIcons
-                              name="check"
-                              size={10}
-                              color={colors.success}
-                            />
-                          </View>
-                        )}
-
-                        {/* Progress Bar (no preview image) */}
-                        {progressPercent > 0 && !isWatched && (
-                          <View style={styles.gridProgressBarTrack}>
-                            <View
-                              style={[
-                                styles.gridProgressBarFill,
-                                { width: `${progressPercent}%` },
-                              ]}
-                            />
-                          </View>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ) : (
-                /* 2. OPTIMIZED COMPACT LIST MODE (single column, no preview images) */
-                <View style={styles.episodesListContainer}>
-                  {displayedEpisodes.map((ep, idx) => {
-                    const isWatched = Boolean(ep.UserData?.Played);
-                    const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
-                    const runTimeTicks = ep.RunTimeTicks || 0;
-                    const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
-                    const progressPercent = hasProgress
-                      ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
-                      : 0;
-
-                    return (
-                      <TouchableOpacity
-                        key={ep.Id}
-                        style={[
-                          styles.episodeListItem,
-                          isWatched && styles.episodeListItemWatched,
-                        ]}
-                        onPress={() => handleEpisodePress(ep)}
-                        activeOpacity={0.7}
-                      >
-                        {/* Number Badge */}
-                        <View
-                          style={[
-                            styles.listIndexBadge,
-                            isWatched && styles.listIndexBadgeWatched,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.listIndexBadgeText,
-                              isWatched && styles.listIndexBadgeTextWatched,
-                            ]}
-                          >
-                            {ep.IndexNumber ?? idx + 1}
-                          </Text>
-                        </View>
-
-                        {/* Episode Info */}
-                        <View style={styles.listInfoCol}>
-                          <Text style={styles.listTitle} numberOfLines={1}>
-                            {ep.Name || `第 ${ep.IndexNumber ?? idx + 1} 集`}
-                          </Text>
-                          <View style={styles.listMetaRow}>
-                            {ep.RunTimeTicks && (
-                              <Text style={styles.listMetaText}>
-                                {formatRuntime(ep.RunTimeTicks)}
-                              </Text>
-                            )}
-                            {hasProgress && !isWatched && (
-                              <Text style={styles.listProgressText}>
-                                · 已看至 {Math.round(progressPercent)}%
-                              </Text>
-                            )}
-                            {isWatched && (
-                              <Text style={styles.listWatchedText}>
-                                · 已看完
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-
-                        {/* Play Action */}
-                        <View style={styles.listActionBtn}>
-                          <MaterialCommunityIcons
-                            name={isWatched ? 'replay' : 'play'}
-                            size={16}
-                            color={isWatched ? colors.textMuted : colors.primary}
-                          />
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
+              ))}
             </View>
           )}
         </View>
       </ScrollView>
+      <ActorFilmographyModal
+        visible={Boolean(selectedPerson)}
+        person={selectedPerson}
+        onClose={() => setSelectedPerson(null)}
+        onSelectMedia={handleSelectPersonWork}
+      />
+      {item && (
+        <AddToPlaylistModal
+          visible={isPlaylistModalVisible}
+          item={item}
+          posterUrl={primaryUrl}
+          onClose={() => setIsPlaylistModalVisible(false)}
+        />
+      )}
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -666,24 +1860,31 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 40,
   },
-  backdropBox: {
-    width: SCREEN_WIDTH,
-    height: 230,
+  heroSection: {
+    width: '100%',
     position: 'relative',
     backgroundColor: '#0F172A',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
   },
   backdropImage: {
-    width: '100%',
-    height: '100%',
+    ...StyleSheet.absoluteFill,
   },
   backdropPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#334155',
-  },
-  backdropOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: '#1E293B',
+  },
+  backdropOverlayTop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(15, 23, 42, 0.36)',
+  },
+  backdropOverlayBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    top: '35%',
+    backgroundColor: 'rgba(15, 23, 42, 0.62)',
   },
   backButton: {
     position: 'absolute',
@@ -701,54 +1902,151 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.25)',
     overflow: 'hidden',
   },
+  topRightActions: {
+    position: 'absolute',
+    top: 48,
+    right: 16,
+    zIndex: 10,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  heroContent: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    zIndex: 5,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    lineHeight: 31,
+    letterSpacing: -0.4,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroSeriesName: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 13.5,
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  heroBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginRight: 6,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  heroBadgeText: {
+    color: '#F8FAFC',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  heroBoxsetBadge: {
+    backgroundColor: 'rgba(0, 113, 227, 0.35)',
+    borderColor: 'rgba(147, 197, 253, 0.45)',
+    gap: 4,
+  },
+  heroRatingBadge: {
+    backgroundColor: 'rgba(245, 158, 11, 0.28)',
+    borderColor: 'rgba(251, 191, 36, 0.45)',
+  },
+  heroCriticBadge: {
+    backgroundColor: 'rgba(239, 68, 68, 0.24)',
+    borderColor: 'rgba(252, 165, 165, 0.4)',
+  },
+  heroDoubanBadge: {
+    backgroundColor: 'rgba(0, 181, 29, 0.24)',
+    borderColor: 'rgba(74, 222, 128, 0.45)',
+  },
+  heroStudioBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 5,
+    gap: 4,
+  },
+  heroStudioBadgeText: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 10.5,
+    fontWeight: '500',
+  },
+  heroRuntimeText: {
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontSize: 12,
+    marginTop: 6,
+    fontWeight: '500',
+  },
   mainInfoSection: {
     paddingHorizontal: 20,
-    marginTop: -32,
+    paddingTop: 14,
   },
-  headerRow: {
+  splitLayoutRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
   },
-  posterWrapper: {
-    width: 110,
-    height: 162,
-    borderRadius: 16,
-    overflow: 'hidden',
+  splitLeftCol: {
+    flex: 46,
+  },
+  splitRightCol: {
+    flex: 54,
+  },
+  seriesSwitchBar: {
+    flexDirection: 'row',
     backgroundColor: colors.surfaceSub,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 8,
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 16,
+    marginBottom: 4,
+    gap: 4,
   },
-  posterImage: {
-    width: '100%',
-    height: '100%',
-  },
-  posterPlaceholder: {
+  seriesSwitchBtn: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 9,
+    gap: 6,
   },
-  metaColumn: {
-    flex: 1,
-    marginLeft: 16,
-    justifyContent: 'flex-end',
-    paddingBottom: 4,
+  seriesSwitchBtnActive: {
+    backgroundColor: colors.surface,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 1,
   },
-  title: {
-    color: colors.textPrimary,
-    fontSize: 21,
-    fontWeight: '700',
-    lineHeight: 27,
-    letterSpacing: -0.4,
-  },
-  seriesName: {
+  seriesSwitchBtnText: {
     color: colors.textSecondary,
     fontSize: 13,
-    marginTop: 2,
-    fontWeight: '500',
+    fontWeight: '600',
+  },
+  seriesSwitchBtnTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  seriesSectionSplitCard: {
+    marginTop: 0,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   metaBadgesRow: {
     flexDirection: 'row',
@@ -756,37 +2054,137 @@ const styles = StyleSheet.create({
     marginTop: 8,
     flexWrap: 'wrap',
   },
-  metaBadge: {
+  versionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  versionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  versionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  versionHeaderTitle: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  versionHeaderHint: {
+    color: colors.textMuted,
+    fontSize: 11,
+  },
+  versionChipsRow: {
+    gap: 8,
+  },
+  versionChip: {
+    backgroundColor: colors.surfaceSub,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minWidth: 120,
+  },
+  versionChipSelected: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+  },
+  versionChipTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  smartBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignSelf: 'flex-start',
+    marginBottom: 6,
+  },
+  smartBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  versionScoreText: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginLeft: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  versionChipTitle: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  versionChipTitleSelected: {
+    color: colors.primary,
+  },
+  versionChipMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 4,
+  },
+  versionChipMetaTag: {
+    color: colors.textSecondary,
+    fontSize: 10,
+  },
+  techSpecsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 14,
+  },
+  techSpecPill: {
     backgroundColor: colors.surfaceSub,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    marginRight: 6,
-    marginBottom: 4,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  metaBadgeText: {
-    color: colors.textPrimary,
+  techSpecResolution: {
+    backgroundColor: colors.primaryLight,
+    borderColor: 'rgba(0, 113, 227, 0.25)',
+  },
+  techSpecDolbyVision: {
+    backgroundColor: colors.warningLight,
+    borderColor: 'rgba(255, 149, 0, 0.3)',
+  },
+  techSpecHdr: {
+    backgroundColor: colors.purpleLight,
+    borderColor: 'rgba(175, 82, 222, 0.28)',
+  },
+  techSpecText: {
+    color: colors.textSecondary,
     fontSize: 11,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.2,
   },
-  ratingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
+  techSpecTextHighlight: {
+    color: colors.primary,
   },
-  ratingBadgeText: {
-    color: '#D97706',
-    marginLeft: 3,
-    fontWeight: '700',
+  techSpecTextDv: {
+    color: '#B45309',
   },
-  runtimeText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 4,
+  techSpecTextHdr: {
+    color: '#7E22CE',
   },
   playButton: {
     flexDirection: 'row',
@@ -795,12 +2193,82 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     paddingVertical: 13,
     borderRadius: 14,
-    marginTop: 20,
+    marginTop: 4,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
     elevation: 2,
+  },
+  dualPlayButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  resumePlayButton: {
+    flex: 1,
+    marginTop: 0,
+  },
+  restartButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderOpaque,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+  },
+  restartButtonText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 5,
+  },
+  detailActionRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    marginTop: 10,
+    gap: 8,
+  },
+  secondaryActionTile: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    gap: 4,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  secondaryActionTileText: {
+    color: colors.textPrimary,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  downloadBtnCompleted: {
+    backgroundColor: colors.successLight,
+    borderColor: 'rgba(52, 199, 89, 0.35)',
+  },
+  downloadBtnDownloading: {
+    backgroundColor: colors.primaryLight,
+    borderColor: 'rgba(0, 113, 227, 0.3)',
+  },
+  downloadBtnTextCompleted: {
+    color: colors.success,
+  },
+  downloadBtnTextDownloading: {
+    color: colors.primary,
   },
   playButtonText: {
     color: '#FFFFFF',
@@ -888,7 +2356,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   seriesTitleCol: {
     flexDirection: 'row',
@@ -900,10 +2368,14 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: '500',
   },
+  seriesActionControlsScroll: {
+    marginBottom: 12,
+  },
   seriesActionControls: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    paddingRight: 4,
   },
   controlPillBtn: {
     flexDirection: 'row',
@@ -913,7 +2385,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderColor: colors.border,
     gap: 4,
   },
   controlPillBtnText: {
@@ -961,7 +2433,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
     gap: 6,
   },
   emptyEpisodesText: {
@@ -977,7 +2449,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -989,8 +2461,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   episodeGridCardWatched: {
-    backgroundColor: 'rgba(241, 245, 249, 0.6)',
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    backgroundColor: colors.surfaceSub,
+    borderColor: colors.border,
   },
   gridCardContent: {
     alignItems: 'center',
@@ -1041,7 +2513,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
@@ -1049,7 +2521,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   episodeListItemWatched: {
-    backgroundColor: 'rgba(248, 250, 252, 0.8)',
+    backgroundColor: colors.surfaceSub,
   },
   listIndexBadge: {
     width: 38,
@@ -1061,7 +2533,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   listIndexBadgeWatched: {
-    backgroundColor: 'rgba(226, 232, 240, 0.6)',
+    backgroundColor: colors.border,
   },
   listIndexBadgeText: {
     color: colors.primary,
@@ -1105,5 +2577,311 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  collectionSection: {
+    marginTop: 24,
+  },
+  collectionSubHeader: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  collectionLoadingBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  collectionLoadingText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  collectionEmptyBox: {
+    paddingVertical: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectionEmptyText: {
+    color: colors.textMuted,
+    fontSize: 13,
+  },
+  collectionList: {
+    marginTop: 12,
+    gap: 10,
+  },
+  collectionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  collectionIndexBadge: {
+    width: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  collectionIndexText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  collectionPosterBox: {
+    width: 50,
+    height: 74,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceSub,
+    marginRight: 12,
+  },
+  collectionPosterImage: {
+    width: '100%',
+    height: '100%',
+  },
+  collectionPosterPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectionInfo: {
+    flex: 1,
+    marginRight: 10,
+  },
+  collectionMovieTitle: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  collectionMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  collectionMetaText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+  },
+  collectionRatingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.warningLight,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    gap: 2,
+  },
+  collectionRatingText: {
+    color: '#B45309',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  collectionOverviewText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  collectionPlayBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectionPlayBtnWatched: {
+    backgroundColor: colors.surfaceSub,
+  },
+  criticRatingIcon: {
+    fontSize: 10,
+    marginRight: 3,
+  },
+  studiosRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+  },
+  overviewHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  expandOverviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  expandOverviewBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  similarSection: {
+    marginTop: 26,
+  },
+  similarScroll: {
+    paddingRight: 10,
+    gap: 12,
+  },
+  similarCardWrapper: {
+    width: 120,
+  },
+  doubanLogoText: {
+    color: '#00B51D',
+    fontSize: 10,
+    fontWeight: '800',
+    marginRight: 2,
+  },
+  doubanSection: {
+    marginTop: 26,
+    marginBottom: 8,
+  },
+  doubanHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  doubanTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  doubanIconBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    backgroundColor: '#00B51D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doubanIconText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  doubanLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 181, 29, 0.1)',
+  },
+  doubanLinkText: {
+    color: '#00B51D',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  doubanQuoteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(0, 181, 29, 0.08)',
+    borderLeftWidth: 3,
+    borderLeftColor: '#00B51D',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginBottom: 12,
+  },
+  doubanQuoteText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontStyle: 'italic',
+    flex: 1,
+  },
+  doubanCommentCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  doubanCommentTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  doubanAuthorName: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  doubanStarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  doubanCommentContent: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 6,
+  },
+  doubanUsefulRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  doubanUsefulText: {
+    color: colors.textMuted,
+    fontSize: 11,
+  },
+  bookmarksSection: {
+    marginTop: 20,
+    marginBottom: 4,
+  },
+  bookmarksHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  bookmarksTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  bookmarksScroll: {
+    gap: 10,
+    paddingRight: 16,
+  },
+  detailBookmarkCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 149, 0, 0.28)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minWidth: 130,
+    maxWidth: 200,
+  },
+  detailBookmarkTimeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 4,
+  },
+  detailBookmarkTimeText: {
+    color: '#B45309',
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: 'monospace',
+  },
+  detailBookmarkNoteText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '500',
   },
 });

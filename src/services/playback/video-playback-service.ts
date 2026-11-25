@@ -14,6 +14,7 @@ export interface PlaybackSessionConfig {
   initialPositionSeconds?: number;
   mode?: PlaybackStreamMode;
   playSessionId?: string;
+  maxStreamingBitrate?: number;
   onProgressReported?: (positionSeconds: number) => void;
 }
 
@@ -23,6 +24,7 @@ export class VideoPlaybackService {
   private mediaSourceId: string;
   private playSessionId: string;
   private mode: PlaybackStreamMode;
+  private maxStreamingBitrate?: number;
 
   private currentPositionSeconds = 0;
   private durationSeconds = 0;
@@ -38,6 +40,7 @@ export class VideoPlaybackService {
     this.item = config.item;
     this.mediaSourceId = config.mediaSourceId;
     this.mode = config.mode || 'direct';
+    this.maxStreamingBitrate = config.maxStreamingBitrate;
     this.currentPositionSeconds = config.initialPositionSeconds || 0;
     this.playSessionId =
       config.playSessionId ||
@@ -48,13 +51,15 @@ export class VideoPlaybackService {
     return this.playSessionId;
   }
 
-  public getStreamUrl(mode?: PlaybackStreamMode): string {
+  public getStreamUrl(mode?: PlaybackStreamMode, maxBitrate?: number): string {
     const streamMode = mode || this.mode;
+    const bitrate = maxBitrate !== undefined ? maxBitrate : this.maxStreamingBitrate;
     return this.client.getStreamingUrl(
       this.item.Id,
       this.mediaSourceId,
       streamMode,
-      this.playSessionId
+      this.playSessionId,
+      bitrate
     );
   }
 
@@ -64,6 +69,11 @@ export class VideoPlaybackService {
 
   public setMode(mode: PlaybackStreamMode): void {
     this.mode = mode;
+  }
+
+  public setQuality(mode: PlaybackStreamMode, maxBitrate?: number): void {
+    this.mode = mode;
+    this.maxStreamingBitrate = maxBitrate;
   }
 
   /**

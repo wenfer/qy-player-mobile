@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useAppTheme } from '../../theme';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -25,6 +26,7 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { colors, isDark } = useAppTheme();
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -89,35 +91,36 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const showWarning = useCallback((msg: string) => showToast(msg, { type: 'warning' }), [showToast]);
 
   const getToastConfig = (type: ToastType) => {
+    const bgColor = isDark ? colors.surface : colors.surfaceGlass;
     switch (type) {
       case 'success':
         return {
           icon: 'check-circle-outline' as const,
-          bgColor: '#11141c',
-          borderColor: 'rgba(52, 211, 153, 0.25)',
-          iconColor: '#34D399',
+          bgColor,
+          borderColor: isDark ? 'rgba(48, 209, 88, 0.35)' : 'rgba(52, 199, 89, 0.35)',
+          iconColor: colors.success,
         };
       case 'error':
         return {
           icon: 'alert-circle-outline' as const,
-          bgColor: '#11141c',
-          borderColor: 'rgba(248, 113, 113, 0.25)',
-          iconColor: '#f87171',
+          bgColor,
+          borderColor: isDark ? 'rgba(255, 69, 58, 0.35)' : 'rgba(255, 59, 48, 0.35)',
+          iconColor: colors.error,
         };
       case 'warning':
         return {
           icon: 'alert-outline' as const,
-          bgColor: '#11141c',
-          borderColor: 'rgba(251, 191, 36, 0.25)',
-          iconColor: '#fbbf24',
+          bgColor,
+          borderColor: isDark ? 'rgba(255, 159, 10, 0.35)' : 'rgba(255, 149, 0, 0.35)',
+          iconColor: colors.warning,
         };
       case 'info':
       default:
         return {
           icon: 'information-outline' as const,
-          bgColor: '#11141c',
-          borderColor: 'rgba(238, 240, 245, 0.12)',
-          iconColor: '#c5c9d3',
+          bgColor,
+          borderColor: colors.borderOpaque,
+          iconColor: colors.primary,
         };
     }
   };
@@ -145,7 +148,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 onPress={hideToast}
                 style={[
                   styles.toastBox,
-                  { backgroundColor: config.bgColor, borderColor: config.borderColor },
+                  {
+                    backgroundColor: config.bgColor,
+                    borderColor: config.borderColor,
+                    shadowOpacity: isDark ? 0.4 : 0.14,
+                  },
                 ]}
               >
                 <MaterialCommunityIcons
@@ -154,7 +161,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   color={config.iconColor}
                   style={styles.icon}
                 />
-                <Text style={styles.toastText} numberOfLines={2}>
+                <Text style={[styles.toastText, { color: colors.textPrimary }]} numberOfLines={2}>
                   {toast.message}
                 </Text>
               </TouchableOpacity>

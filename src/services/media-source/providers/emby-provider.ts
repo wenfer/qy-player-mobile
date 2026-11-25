@@ -9,6 +9,7 @@ import {
   MediaSourceType,
   UnifiedDirectoryResult,
   UnifiedStreamInfo,
+  UnifiedMediaItem,
 } from '../types';
 import { JellyfinSourceProvider } from './jellyfin-provider';
 
@@ -46,5 +47,10 @@ export class EmbySourceProvider implements IMediaSourceProvider {
     durationSeconds: number
   ): Promise<void> {
     return this.delegate.reportProgress(itemId, positionSeconds, durationSeconds);
+  }
+
+  public async search(query: string): Promise<UnifiedMediaItem[]> {
+    const items = await this.delegate.search(query);
+    return items.map((item) => ({ ...item, sourceType: 'emby' }));
   }
 }

@@ -194,4 +194,55 @@ export class OpenListClient {
     }
     return directUrl;
   }
+
+  /**
+   * Searches files by keyword in AList / OpenList
+   */
+  public async search(keyword: string, parentPath = '/'): Promise<OpenListFileItem[]> {
+    const res = await fetch(`${this.baseUrl}/api/fs/search`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({
+        parent: parentPath,
+        keywords: keyword,
+        page: 1,
+        per_page: 50,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`OpenList search failed: HTTP ${res.status}`);
+    }
+
+    const json = await res.json();
+    if (json.code !== 200 || !json.data) {
+      return [];
+    }
+
+    const rawList = Array.isArray(json.data.content)
+      ? json.data.content
+      : Array.isArray(json.data)
+      ? json.data
+      : [];
+
+    return rawList.map((item: any) => {
+      const name = String(item.name || '');
+      const isDir = Boolean(item.is_dir);
+      const parent = String(item.parent || '/');
+      const itemPath = parent.endsWith('/')
+        ? `${parent}${name}`
+        : `${parent}/${name}`;
+
+      return {
+        name,
+        size: Number(item.size) || 0,
+        isDir,
+        modified: String(item.modified || ''),
+        rawUrl: item.raw_url ? String(item.raw_url) : undefined,
+        thumb: item.thumb ? String(item.thumb) : undefined,
+        type: Number(item.type) || (isDir ? 1 : 2),
+        path: itemPath,
+      };
+    });
+  }
 }

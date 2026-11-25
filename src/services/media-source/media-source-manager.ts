@@ -3,7 +3,7 @@
  * Central registry for multi-source aggregation (Jellyfin, Emby, 115, WebDAV, OpenList).
  */
 
-import { IMediaSourceProvider, UnifiedDirectoryResult, UnifiedStreamInfo } from './types';
+import { IMediaSourceProvider, UnifiedDirectoryResult, UnifiedStreamInfo, UnifiedMediaItem } from './types';
 import { CustomSourceStorageService } from '../storage/storage-service';
 import { WebDavSourceProvider } from './providers/webdav-provider';
 import { OpenListSourceProvider } from './providers/openlist-provider';
@@ -89,6 +89,60 @@ class MediaSourceManager {
       throw new Error('No active media source provider configured');
     }
     return active.getStreamInfo(itemId, itemPath);
+  }
+
+  /**
+   * Performs parallel search across all registered providers or a specified provider
+   */
+  public async searchAll(
+    query: string,
+    targetProviderId?: string
+  ): Promise<{ provider: IMediaSourceProvider; items: UnifiedMediaItem[] }[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
+    let targetProviders: IMediaSourceProvider[] = [];
+    if (targetProviderId && targetProviderId !== 'all') {
+      const p = this.providers.get(targetProviderId);
+      if (p) targetProviders = [p];
+    } else {
+      targetProviders = Array.from(this.providers.values());
+    }
+
+    const searchPromises = targetProviders.map(async (p) => {
+      try {
+        if (typeof p.search === 'function') {
+          const items = await p.search(trimmed);
+          return { provider: p, items };
+        }
+        return { provider: p, items: [] };
+      } catch (err) {
+        console.warn(`[MediaSourceManager] search failed for provider "${p.name}":`, err);
+        return { provider: p, items: [] };
+      }
+    });
+
+    const results = await Promise.allSettled(searchPromises);
+    const validResults: { provider: IMediaSourceProvider; items: UnifiedMediaItem[] }[] = [];
+
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value.items.length > 0) {
+        validResults.push(r.value);
+      }
+    }
+
+    return validResults;
+  }
+
+  /**
+   * Flattens multi-source search results into a unified list of media items
+   */
+  public async searchUnified(
+    query: string,
+    targetProviderId?: string
+  ): Promise<UnifiedMediaItem[]> {
+    const grouped = await this.searchAll(query, targetProviderId);
+    return grouped.flatMap((g) => g.items);
   }
 
   public subscribe(listener: (activeId: string | null) => void): () => void {

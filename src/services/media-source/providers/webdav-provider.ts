@@ -106,6 +106,18 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
     };
   }
 
+  public async search(query: string): Promise<UnifiedMediaItem[]> {
+    try {
+      const dir = await this.getDirectory('/');
+      const q = query.toLowerCase();
+      return dir.items.filter((item) =>
+        item.title.toLowerCase().includes(q)
+      );
+    } catch {
+      return [];
+    }
+  }
+
   public toUnifiedItem(
     item: WebDavItem,
     imageMap?: Map<string, string>,

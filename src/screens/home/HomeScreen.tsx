@@ -17,68 +17,217 @@ import {
   JellyfinLibrary,
   JellyfinItem,
 } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { MediaCard } from '../../components/media/MediaCard';
+import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
+import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
+import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
+import { LocalMediaModal } from '../../components/media/LocalMediaModal';
 import { CustomSourceStorageService } from '../../services/storage/storage-service';
+import { usePan115Store } from '../../stores/pan115-store';
+import { useDownloadStore, DownloadItem } from '../../services/storage/download-store';
+import { useLocalMediaStore } from '../../services/storage/local-media-store';
+import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
+import { deduplicateNextUpEpisodes } from '../../services/api/library-filter-helper';
 import { useToast } from '../../components/common/Toast';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 interface HomeScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
+  onPlayMedia?: (item: JellyfinItem) => void;
   onOpenLibraries?: (library?: JellyfinLibrary) => void;
-  onOpenLibrariesMode?: (mode: 'server' | 'custom') => void;
+  onOpenLibrariesMode?: (mode: 'server' | 'custom' | 'pan115') => void;
   onNavigateToTab?: (tab: string) => void;
   onAddNewServer?: () => void;
   onOpenSourceCenter?: () => void;
+  onPlayUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    streamUrl?: string,
+    headers?: Record<string, string>,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
+  onPlayOffline?: (item: DownloadItem) => void;
+  onPlayLocalVideo?: (video: LocalVideoFile) => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectMedia,
+  onPlayMedia,
   onOpenLibraries,
   onOpenLibrariesMode,
   onNavigateToTab,
   onAddNewServer,
   onOpenSourceCenter,
+  onPlayUnifiedMedia,
+  onPlayLocalVideo,
 }) => {
+  const { colors, isDark } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { activeServer, logout, reconnect, reconnectStatus, isReconnecting } =
     useAuthStore();
   const { showSuccess, showError, showInfo } = useToast();
 
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
+  const [librarySections, setLibrarySections] = useState<
+    { library: JellyfinLibrary; items: JellyfinItem[] }[]
+  >([]);
   const [continueWatching, setContinueWatching] = useState<JellyfinItem[]>([]);
+  const [nextUpItems, setNextUpItems] = useState<JellyfinItem[]>([]);
   const [latestItems, setLatestItems] = useState<JellyfinItem[]>([]);
+  const [collections, setCollections] = useState<JellyfinItem[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(activeServer));
   const [refreshing, setRefreshing] = useState(false);
   const [showServerSwitcher, setShowServerSwitcher] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
+
+  const localVideos = useLocalMediaStore((s) => s.items);
+  const { isLoggedIn: isPan115LoggedIn, user: pan115User } = usePan115Store();
+  const customSources = CustomSourceStorageService.getCustomSources();
+  const hasAnyFallbackSource = customSources.length > 0 || isPan115LoggedIn;
+  const [playlistTargetItem, setPlaylistTargetItem] = useState<JellyfinItem | null>(null);
+  const [quickActionItem, setQuickActionItem] = useState<JellyfinItem | null>(null);
+
+  const handleCardLongPress = useCallback((item: JellyfinItem) => {
+    setQuickActionItem(item);
+  }, []);
+
+  const updateItemUserData = useCallback(
+    (itemId: string, patch: Partial<NonNullable<JellyfinItem['UserData']>>) => {
+      const patchList = (list: JellyfinItem[]) =>
+        list.map((it) =>
+          it.Id === itemId ? { ...it, UserData: { ...it.UserData, ...patch } } : it
+        );
+      setLatestItems(patchList);
+      setCollections(patchList);
+      setLibrarySections((prev) =>
+        prev.map((sec) => ({ ...sec, items: patchList(sec.items) }))
+      );
+    },
+    []
+  );
+
+  const handleTogglePlayedFromQuickAction = useCallback(
+    async (targetItem: JellyfinItem) => {
+      const client = clientManager.getActiveClient();
+      if (!client) return;
+      const wasPlayed = Boolean(targetItem.UserData?.Played);
+      const next = !wasPlayed;
+
+      updateItemUserData(targetItem.Id, { Played: next });
+
+      try {
+        if (next) {
+          await client.markPlayed(targetItem.Id);
+          showSuccess(`《${targetItem.Name}》已标记为已看`);
+        } else {
+          await client.unmarkPlayed(targetItem.Id);
+          showInfo(`《${targetItem.Name}》已标记为未看`);
+        }
+      } catch {
+        updateItemUserData(targetItem.Id, { Played: wasPlayed });
+        showError('同步观看状态失败');
+      }
+    },
+    [updateItemUserData, showSuccess, showInfo, showError]
+  );
+
+  const handleToggleFavoriteFromQuickAction = useCallback(
+    async (targetItem: JellyfinItem) => {
+      const client = clientManager.getActiveClient();
+      if (!client) return;
+      const wasFav = Boolean(targetItem.UserData?.IsFavorite);
+      const next = !wasFav;
+
+      updateItemUserData(targetItem.Id, { IsFavorite: next });
+
+      try {
+        if (next) {
+          await client.markFavorite(targetItem.Id);
+          showSuccess(`已将《${targetItem.Name}》加入收藏`);
+        } else {
+          await client.unmarkFavorite(targetItem.Id);
+          showInfo(`已将《${targetItem.Name}》移出收藏`);
+        }
+      } catch {
+        updateItemUserData(targetItem.Id, { IsFavorite: wasFav });
+        showError('同步收藏状态失败');
+      }
+    },
+    [updateItemUserData, showSuccess, showInfo, showError]
+  );
+
+  const fetchHomePayload = useCallback(async () => {
+    const client = clientManager.getActiveClient();
+    if (!client) return null;
+
+    const [viewsResult, continueResult, nextUpResult, latestResult, collectionsResult] =
+      await Promise.allSettled([
+        client.getViews(),
+        client.getContinueWatching(),
+        typeof client.getNextUpEpisodes === 'function'
+          ? client.getNextUpEpisodes(16)
+          : Promise.resolve([]),
+        client.getLatestMedia(undefined, 16),
+        client.getCollections(),
+      ]);
+
+    const resolvedContinue =
+      continueResult.status === 'fulfilled' ? continueResult.value : undefined;
+    const resolvedNextUp =
+      nextUpResult.status === 'fulfilled'
+        ? deduplicateNextUpEpisodes(nextUpResult.value, resolvedContinue ?? [])
+        : undefined;
+    const resolvedLatest =
+      latestResult.status === 'fulfilled' ? latestResult.value : undefined;
+    const resolvedCollections =
+      collectionsResult.status === 'fulfilled' ? collectionsResult.value : undefined;
+
+    let resolvedSections: { library: JellyfinLibrary; items: JellyfinItem[] }[] | undefined;
+    if (viewsResult.status === 'fulfilled') {
+      const excludedTypes = new Set(['music', 'audio', 'boxsets', 'playlists']);
+      const mediaLibraries = viewsResult.value.filter(
+        (lib) => !excludedTypes.has((lib.CollectionType || '').toLowerCase())
+      );
+      const sectionResults = await Promise.allSettled(
+        mediaLibraries.map(async (lib) => ({
+          library: lib,
+          items: await client.getLatestMedia(lib.Id, 12),
+        }))
+      );
+      resolvedSections = sectionResults
+        .filter(
+          (res): res is PromiseFulfilledResult<{ library: JellyfinLibrary; items: JellyfinItem[] }> =>
+            res.status === 'fulfilled' && res.value.items.length > 0
+        )
+        .map((res) => res.value);
+    }
+
+    return {
+      continueWatching: resolvedContinue,
+      nextUpItems: resolvedNextUp,
+      latestItems: resolvedLatest,
+      collections: resolvedCollections,
+      librarySections: resolvedSections,
+    };
+  }, []);
+
+  const applyHomePayload = useCallback(
+    (payload: Awaited<ReturnType<typeof fetchHomePayload>>) => {
+      if (!payload) return;
+      if (payload.continueWatching) setContinueWatching(payload.continueWatching);
+      if (payload.nextUpItems) setNextUpItems(payload.nextUpItems);
+      if (payload.latestItems) setLatestItems(payload.latestItems);
+      if (payload.collections) setCollections(payload.collections);
+      if (payload.librarySections) setLibrarySections(payload.librarySections);
+    },
+    []
+  );
 
   const fetchHomeContent = useCallback(async () => {
-    const client = clientManager.getActiveClient();
-    if (!client) return;
-
     try {
-      // Parallel fetch views, continue watching, and latest items
-      const [viewsResult, continueResult, latestResult] =
-        await Promise.allSettled([
-          client.getViews(),
-          client.getContinueWatching(),
-          client.getLatestMedia(undefined, 16),
-        ]);
-
-      if (viewsResult.status === 'fulfilled') {
-        setLibraries(
-          viewsResult.value.filter(
-            (v) =>
-              v.CollectionType?.toLowerCase() !== 'music' &&
-              v.CollectionType?.toLowerCase() !== 'audio'
-          )
-        );
-      }
-      if (continueResult.status === 'fulfilled') {
-        setContinueWatching(continueResult.value);
-      }
-      if (latestResult.status === 'fulfilled') {
-        setLatestItems(latestResult.value);
-      }
+      const payload = await fetchHomePayload();
+      applyHomePayload(payload);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '加载首页数据失败';
       showError(msg);
@@ -86,45 +235,56 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [showError]);
+  }, [fetchHomePayload, applyHomePayload, showError]);
 
   // Load home data on active server change
   useEffect(() => {
     let isMounted = true;
     if (activeServer) {
-      const client = clientManager.getActiveClient();
-      if (client) {
-        Promise.allSettled([
-          client.getViews(),
-          client.getContinueWatching(),
-          client.getLatestMedia(undefined, 16),
-        ]).then(([viewsRes, continueRes, latestRes]) => {
+      fetchHomePayload()
+        .then((payload) => {
           if (isMounted) {
-            if (viewsRes.status === 'fulfilled') {
-              setLibraries(
-                viewsRes.value.filter(
-                  (v) =>
-                    v.CollectionType?.toLowerCase() !== 'music' &&
-                    v.CollectionType?.toLowerCase() !== 'audio'
-                )
-              );
-            }
-            if (continueRes.status === 'fulfilled') setContinueWatching(continueRes.value);
-            if (latestRes.status === 'fulfilled') setLatestItems(latestRes.value);
+            applyHomePayload(payload);
+            setIsLoading(false);
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
             setIsLoading(false);
           }
         });
-      }
     }
     return () => {
       isMounted = false;
     };
-  }, [activeServer]);
+  }, [activeServer, fetchHomePayload, applyHomePayload]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchHomeContent();
   }, [fetchHomeContent]);
+
+  const handleContinueWatchingLongPress = useCallback(
+    (item: JellyfinItem) => {
+      setQuickActionItem(item);
+    },
+    []
+  );
+
+  const handleClearContinueProgress = useCallback(
+    async (item: JellyfinItem) => {
+      const client = clientManager.getActiveClient();
+      if (!client) return;
+      try {
+        await client.clearPlaybackProgress(item.Id);
+        setContinueWatching((prev) => prev.filter((i) => i.Id !== item.Id));
+        showSuccess('已从继续观看中移除');
+      } catch {
+        showError('移除失败，请稍后重试');
+      }
+    },
+    [showSuccess, showError]
+  );
 
   const handleManualReconnect = async () => {
     showInfo('正在重新连接服务器...');
@@ -137,28 +297,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const getLibraryIcon = (collectionType: string) => {
-    switch (collectionType?.toLowerCase()) {
-      case 'movies':
-        return 'movie-roll' as const;
-      case 'tvshows':
-      case 'series':
-        return 'television-classic' as const;
-      case 'music':
-      case 'audio':
-        return 'music' as const;
-      case 'books':
-        return 'book-open-page-variant' as const;
-      case 'photos':
-        return 'image-multiple' as const;
-      default:
-        return 'folder-play-outline' as const;
-    }
-  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -178,39 +323,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={styles.appTitle} numberOfLines={1}>
                 QY Player
               </Text>
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                播放器
-              </Text>
             </View>
           </View>
 
-          {/* Floating Media Source Switcher Button */}
-          <TouchableOpacity
-            style={styles.floatingSourceButton}
-            onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
-            activeOpacity={0.75}
-          >
-            <View
-              style={[
-                styles.serverStatusDot,
-                {
-                  backgroundColor: !activeServer
-                    ? colors.primary
-                    : reconnectStatus === 'connected'
-                    ? colors.success
-                    : colors.warning,
-                },
-              ]}
-            />
-            <Text style={styles.sourcePillText} numberOfLines={1}>
-              {activeServer?.name || '添加媒体源'}
-            </Text>
-            <MaterialCommunityIcons
-              name="chevron-down"
-              size={15}
-              color={colors.textSecondary}
-            />
-          </TouchableOpacity>
+          <View style={styles.headerRightActions}>
+            {/* Search Button */}
+            <TouchableOpacity
+              style={styles.headerSearchBtn}
+              onPress={() => setShowSearch(true)}
+              activeOpacity={0.75}
+              accessibilityLabel="搜索"
+            >
+              <MaterialCommunityIcons name="magnify" size={20} color={colors.textPrimary} />
+            </TouchableOpacity>
+
+            {/* Floating Media Source Switcher Button */}
+            <TouchableOpacity
+              style={styles.floatingSourceButton}
+              onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+              activeOpacity={0.75}
+            >
+              <View
+                style={[
+                  styles.serverStatusDot,
+                  {
+                    backgroundColor: !activeServer
+                      ? colors.primary
+                      : reconnectStatus === 'connected'
+                      ? colors.success
+                      : colors.warning,
+                  },
+                ]}
+              />
+              <Text style={styles.sourcePillText} numberOfLines={1}>
+                {activeServer?.name || '添加媒体源'}
+              </Text>
+              <MaterialCommunityIcons
+                name="chevron-down"
+                size={15}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Server Status Ribbon if offline or checking */}
@@ -248,22 +402,49 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {!activeServer ? (
           <View style={styles.welcomeSection}>
             <View style={styles.welcomeHeroCard}>
-              <Text style={styles.welcomeHeroTitle}>未连接媒体源</Text>
+              <Text style={styles.welcomeHeroTitle}>
+                {hasAnyFallbackSource ? '已挂载媒体源' : '未连接媒体源'}
+              </Text>
               <Text style={styles.welcomeHeroSubtitle}>
-                连接媒体服务器或挂载网盘开始播放
+                {hasAnyFallbackSource
+                  ? `${customSources.length} 个挂载源${
+                      isPan115LoggedIn ? ` · 115网盘 (${pan115User?.userName || '已登录'})` : ''
+                    }已就绪`
+                  : '连接媒体服务器或挂载网盘开始播放'}
               </Text>
 
               <TouchableOpacity
                 style={styles.welcomePrimaryBtn}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={
+                  hasAnyFallbackSource && onOpenLibrariesMode
+                    ? () => onOpenLibrariesMode(customSources.length > 0 ? 'custom' : 'pan115')
+                    : onOpenSourceCenter || (() => setShowServerSwitcher(true))
+                }
                 activeOpacity={0.8}
               >
-                <MaterialCommunityIcons name="plus-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.welcomePrimaryBtnText}>添加媒体源</Text>
+                <MaterialCommunityIcons
+                  name={hasAnyFallbackSource ? 'folder-play' : 'plus-circle'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.welcomePrimaryBtnText}>
+                  {hasAnyFallbackSource ? '浏览媒体库' : '添加媒体源'}
+                </Text>
               </TouchableOpacity>
+
+              {hasAnyFallbackSource && (
+                <TouchableOpacity
+                  style={styles.welcomeSecondaryBtn}
+                  onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.primary} />
+                  <Text style={styles.welcomeSecondaryBtnText}>管理媒体源</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
-            <Text style={styles.guideSectionTitle}>支持的源类型</Text>
+            <Text style={styles.guideSectionTitle}>媒体源</Text>
             <View style={styles.guideCardsGrid}>
               <TouchableOpacity
                 style={styles.guideCard}
@@ -289,14 +470,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <MaterialCommunityIcons name="folder-network" size={24} color={colors.primary} style={styles.guideIcon} />
                 <Text style={styles.guideCardTitle}>WebDAV</Text>
-                <Text style={styles.guideCardDesc}>网络挂载与本地刮削</Text>
+                <Text style={styles.guideCardDesc}>文件挂载</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.guideCard}
                 onPress={() => {
-                  if (onNavigateToTab) {
-                    onNavigateToTab('Pan115Tab');
+                  if (onOpenLibrariesMode) {
+                    onOpenLibrariesMode('pan115');
+                  } else if (onNavigateToTab) {
+                    onNavigateToTab('LibrariesTab');
                   } else {
                     onOpenSourceCenter?.();
                   }
@@ -305,7 +488,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <MaterialCommunityIcons name="cloud" size={24} color={colors.primary} style={styles.guideIcon} />
                 <Text style={styles.guideCardTitle}>115 网盘</Text>
-                <Text style={styles.guideCardDesc}>个人网盘直链播放</Text>
+                <Text style={styles.guideCardDesc}>云盘直链</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -322,9 +505,64 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <MaterialCommunityIcons name="cloud-sync" size={24} color={colors.primary} style={styles.guideIcon} />
                 <Text style={styles.guideCardTitle}>AList</Text>
-                <Text style={styles.guideCardDesc}>聚合网盘挂载</Text>
+                <Text style={styles.guideCardDesc}>聚合盘</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.guideCard}
+                onPress={() => setShowLocalMediaModal(true)}
+                activeOpacity={0.75}
+              >
+                <MaterialCommunityIcons name="folder-play" size={24} color={colors.primary} style={styles.guideIcon} />
+                <Text style={styles.guideCardTitle}>本地视频</Text>
+                <Text style={styles.guideCardDesc}>本机文件</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Local Imported Videos Section in Welcome Mode */}
+            {localVideos.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>本地视频</Text>
+                  <TouchableOpacity
+                    onPress={() => setShowLocalMediaModal(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.sectionMoreText}>
+                      管理 ({localVideos.length})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {localVideos.map((vid) => (
+                    <TouchableOpacity
+                      key={vid.id}
+                      style={styles.localVideoCard}
+                      onPress={() => onPlayLocalVideo?.(vid)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.localVideoCardIconTile}>
+                        <Text style={styles.localVideoFormatBadge}>
+                          {vid.extension.toUpperCase()}
+                        </Text>
+                        <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
+                      </View>
+                      <Text style={styles.localVideoCardTitle} numberOfLines={1}>
+                        {vid.title}
+                      </Text>
+                      <Text style={styles.localVideoCardSize} numberOfLines={1}>
+                        {formatFileSize(vid.size)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
           </View>
         ) : (
           <>
@@ -333,7 +571,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <View style={styles.sectionContainer}>
                 <View style={styles.sectionHeader}>
                   <Text style={styles.sectionTitle}>继续观看</Text>
-                  <Text style={styles.sectionCount}>{continueWatching.length} 部未完</Text>
                 </View>
 
                 <ScrollView
@@ -347,6 +584,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       item={item}
                       variant="backdrop"
                       onPress={onSelectMedia}
+                      onLongPress={handleContinueWatchingLongPress}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Section 1.5: Next Up Episodes (剧集追更) */}
+            {nextUpItems.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.franchiseTitleRow}>
+                    <MaterialCommunityIcons name="television-play" size={17} color="#10B981" />
+                    <Text style={styles.sectionTitle}>接下来看</Text>
+                  </View>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {nextUpItems.map((item) => (
+                    <MediaCard
+                      key={`nextup_${item.Id}`}
+                      item={item}
+                      variant="backdrop"
+                      onPress={onSelectMedia}
+                      onLongPress={handleCardLongPress}
                     />
                   ))}
                 </ScrollView>
@@ -357,15 +623,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <View style={styles.sectionContainer}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>最新入库</Text>
-                {latestItems.length > 0 && (
-                  <Text style={styles.sectionCount}>{latestItems.length} 部更新</Text>
-                )}
               </View>
 
               {isLoading && latestItems.length === 0 ? (
                 <View style={styles.loadingBox}>
                   <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.loadingText}>正在载入媒体海报墙...</Text>
+                  <Text style={styles.loadingText}>加载中...</Text>
                 </View>
               ) : latestItems.length === 0 ? (
                 <View style={styles.emptyBox}>
@@ -384,64 +647,117 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       item={item}
                       variant="poster"
                       onPress={onSelectMedia}
+                      onLongPress={handleCardLongPress}
                     />
                   ))}
                 </ScrollView>
               )}
             </View>
 
-            {/* Section 3: Media Libraries Classification */}
-            <View style={styles.sectionContainer}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>媒体库</Text>
-                <TouchableOpacity
-                  onPress={() => onOpenLibraries?.()}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.sectionMore}>查看全部</Text>
-                </TouchableOpacity>
-              </View>
+            {/* Section: Film Collections / Franchises (BoxSet) */}
+            {collections.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.franchiseTitleRow}>
+                    <MaterialCommunityIcons name="folder-multiple" size={17} color="#60A5FA" />
+                    <Text style={styles.sectionTitle}>影视合集</Text>
+                  </View>
+                </View>
 
-              {libraries.length === 0 ? (
-                <View style={styles.emptyBox}>
-                  <MaterialCommunityIcons name="folder-outline" size={32} color="#7a8296" />
-                  <Text style={styles.emptyTitle}>暂无媒体库分类</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {collections.map((item) => (
+                    <MediaCard
+                      key={item.Id}
+                      item={item}
+                      variant="poster"
+                      onPress={onSelectMedia}
+                      onLongPress={handleCardLongPress}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Section 3: Media Items by Library */}
+            {librarySections.map(({ library, items }) => (
+              <View key={library.Id} style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>{library.Name}</Text>
                   <TouchableOpacity
-                    style={styles.emptyActionBtn}
-                    onPress={() => onOpenLibraries?.()}
-                    activeOpacity={0.8}
+                    onPress={() => onOpenLibraries?.(library)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    activeOpacity={0.7}
                   >
-                    <Text style={styles.emptyActionBtnText}>前往片库中心</Text>
+                    <Text style={styles.sectionMore}>查看全部</Text>
                   </TouchableOpacity>
                 </View>
-              ) : (
-                <View style={styles.libraryGrid}>
-                  {libraries.map((lib) => (
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {items.map((item) => (
+                    <MediaCard
+                      key={`${library.Id}_${item.Id}`}
+                      item={item}
+                      variant="poster"
+                      onPress={onSelectMedia}
+                      onLongPress={handleCardLongPress}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            ))}
+
+            {/* Local Imported Videos Section (kept after primary server content) */}
+            {localVideos.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>本地视频</Text>
+                  <TouchableOpacity
+                    onPress={() => setShowLocalMediaModal(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.sectionMoreText}>
+                      管理 ({localVideos.length})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalScroll}
+                >
+                  {localVideos.map((vid) => (
                     <TouchableOpacity
-                      key={lib.Id}
-                      style={styles.libraryCard}
-                      activeOpacity={0.75}
-                      onPress={() => onOpenLibraries?.(lib)}
+                      key={vid.id}
+                      style={styles.localVideoCard}
+                      onPress={() => onPlayLocalVideo?.(vid)}
+                      activeOpacity={0.8}
                     >
-                      <View style={styles.libraryIconWrapper}>
-                        <MaterialCommunityIcons
-                          name={getLibraryIcon(lib.CollectionType)}
-                          size={22}
-                          color={colors.primary}
-                        />
+                      <View style={styles.localVideoCardIconTile}>
+                        <Text style={styles.localVideoFormatBadge}>
+                          {vid.extension.toUpperCase()}
+                        </Text>
+                        <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
                       </View>
-                      <Text style={styles.libraryName} numberOfLines={1}>
-                        {lib.Name}
+                      <Text style={styles.localVideoCardTitle} numberOfLines={1}>
+                        {vid.title}
                       </Text>
-                      <Text style={styles.libraryType}>
-                        {lib.CollectionType || 'mixed'}
+                      <Text style={styles.localVideoCardSize} numberOfLines={1}>
+                        {formatFileSize(vid.size)}
                       </Text>
                     </TouchableOpacity>
                   ))}
-                </View>
-              )}
-            </View>
+                </ScrollView>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -455,11 +771,74 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           logout();
         }}
       />
+
+      {/* Global Search Modal */}
+      <GlobalSearchModal
+        visible={showSearch}
+        onClose={() => setShowSearch(false)}
+        onSelectMedia={onSelectMedia}
+        onPlayUnifiedMedia={onPlayUnifiedMedia}
+      />
+
+      {/* Media Card Long-Press Quick Action Sheet */}
+      <MediaQuickActionModal
+        visible={Boolean(quickActionItem)}
+        item={quickActionItem}
+        onClose={() => setQuickActionItem(null)}
+        onPlay={(item) => {
+          if (onPlayMedia) {
+            onPlayMedia(item);
+          } else {
+            onSelectMedia(item);
+          }
+        }}
+        onViewDetail={onSelectMedia}
+        onTogglePlayed={handleTogglePlayedFromQuickAction}
+        onToggleFavorite={handleToggleFavoriteFromQuickAction}
+        onAddToPlaylist={(item) => setPlaylistTargetItem(item)}
+        onClearProgress={handleClearContinueProgress}
+        onDownload={async (item) => {
+          const client = clientManager.getActiveClient();
+          if (!client) return;
+          try {
+            showInfo(`正在建立「${item.Name}」离线下载任务...`);
+            const mediaSourceId = item.MediaSources?.[0]?.Id || item.Id;
+            const streamUrl = client.getStreamingUrl(item.Id, mediaSourceId, 'direct');
+            const posterUrl = client.getImageUrl(item.Id, 'Primary', 400);
+            await useDownloadStore.getState().addDownload(item, streamUrl, {
+              headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
+              posterUrl,
+            });
+            showSuccess(`已添加「${item.Name}」至离线下载队列`);
+          } catch (err: any) {
+            showError(`下载任务创建失败: ${err?.message || '未知错误'}`);
+          }
+        }}
+      />
+
+      {/* Local Media Library Modal */}
+      <LocalMediaModal
+        visible={showLocalMediaModal}
+        onClose={() => setShowLocalMediaModal(false)}
+        onPlayLocalVideo={(video) => onPlayLocalVideo?.(video)}
+      />
+
+      {/* Add To Custom Playlist Modal */}
+      <AddToPlaylistModal
+        visible={Boolean(playlistTargetItem)}
+        item={playlistTargetItem}
+        posterUrl={
+          clientManager.getActiveClient() && playlistTargetItem?.Id
+            ? clientManager.getActiveClient()!.getImageUrl(playlistTargetItem.Id, 'Primary', 300)
+            : undefined
+        }
+        onClose={() => setPlaylistTargetItem(null)}
+      />
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -471,9 +850,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 8,
   },
   topBarLeft: {
     flexDirection: 'row',
@@ -482,10 +861,24 @@ const styles = StyleSheet.create({
     marginRight: 12,
     gap: 12,
   },
-  menuButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+  titleColumn: {
+    flex: 1,
+  },
+  appTitle: {
+    color: colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerSearchBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -493,24 +886,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 0, 0, 0.06)',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 4,
     elevation: 2,
-  },
-  titleColumn: {
-    flex: 1,
-  },
-  appTitle: {
-    color: colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '500',
-    marginTop: 1,
+    position: 'relative',
   },
   floatingSourceButton: {
     flexDirection: 'row',
@@ -543,14 +922,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   statusRibbon: {
-    marginHorizontal: 20,
-    marginBottom: 20,
+    marginHorizontal: 18,
+    marginBottom: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.05)',
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -574,31 +953,81 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   sectionContainer: {
-    marginBottom: 28,
+    marginBottom: 18,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: 18,
+    marginBottom: 8,
+  },
+  franchiseTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   sectionTitle: {
     color: colors.textPrimary,
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  sectionCount: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.3,
   },
   sectionMore: {
     color: colors.primary,
     fontSize: 13,
     fontWeight: '600',
+  },
+  sectionMoreText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  localVideoCard: {
+    width: 140,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 10,
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.04)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  localVideoCardIconTile: {
+    width: '100%',
+    height: 80,
+    borderRadius: 8,
+    backgroundColor: '#1E293B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+    position: 'relative',
+  },
+  localVideoFormatBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#93C5FD',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 3,
+  },
+  localVideoCardTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  localVideoCardSize: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 2,
   },
   horizontalScroll: {
     paddingLeft: 20,
@@ -632,98 +1061,43 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontWeight: '500',
   },
-  emptyActionBtn: {
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-  },
-  emptyActionBtnText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  libraryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 20,
-    justifyContent: 'space-between',
-  },
-  libraryCard: {
-    width: '48%',
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
-    alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  libraryIconWrapper: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  libraryName: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-    textAlign: 'center',
-    letterSpacing: -0.2,
-  },
-  libraryType: {
-    color: colors.textMuted,
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: '500',
-  },
   welcomeSection: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: 18,
+    paddingTop: 2,
   },
   welcomeHeroCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 15,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 3,
-    marginBottom: 24,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+    marginBottom: 14,
   },
   welcomeHeroTitle: {
     color: colors.textPrimary,
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: '800',
     letterSpacing: -0.4,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   welcomeHeroSubtitle: {
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 20,
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 12,
   },
   welcomePrimaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: 13,
-    borderRadius: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
     gap: 8,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
@@ -735,6 +1109,21 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  welcomeSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryLight,
+    paddingVertical: 11,
+    borderRadius: 12,
+    gap: 6,
+    marginTop: 10,
+  },
+  welcomeSecondaryBtnText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   guideSectionTitle: {
     color: colors.textPrimary,
@@ -750,11 +1139,11 @@ const styles = StyleSheet.create({
   },
   guideCard: {
     width: '48%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.04,

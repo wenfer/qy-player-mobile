@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { networkService } from '../../services/network/network-service';
-import { colors } from '../../theme';
+import { ThemeColors, useAppTheme } from '../../theme';
 
 export interface CellularWarningModalProps {
   visible: boolean;
@@ -21,6 +21,8 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { colors } = useAppTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   if (!visible) return null;
 
   const handleAllowOnce = () => {
@@ -83,7 +85,7 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
