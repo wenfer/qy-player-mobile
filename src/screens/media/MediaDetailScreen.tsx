@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -35,6 +36,7 @@ import {
 import { evaluateAndRankVersions } from '../../services/playback/smart-version-selector';
 import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
 import { useDownloadStore, formatBytes } from '../../services/storage/download-store';
+import { getRecentPlaybackProgress } from '../../services/storage/watch-history-store';
 import { doubanService, DoubanMovieInfo } from '../../services/sync/douban-service';
 import { traktService } from '../../services/sync/trakt-service';
 import { useSyncSettingsStore } from '../../services/storage/sync-settings';
@@ -85,6 +87,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   // Similar items and overview expand state
   const [similarItems, setSimilarItems] = useState<JellyfinItem[]>([]);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
+  const [backdropLoadFailed, setBackdropLoadFailed] = useState(false);
   const [doubanInfo, setDoubanInfo] = useState<DoubanMovieInfo | null>(null);
   const [isPlaylistModalVisible, setIsPlaylistModalVisible] = useState(false);
   const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
@@ -439,6 +442,102 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     };
   }, [client, item, selectedSeasonId, showError]);
 
+  // Refresh playback progress when returning to MediaDetailScreen from player
+  const hasMountedFocusRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasMountedFocusRef.current) {
+        hasMountedFocusRef.current = true;
+        return;
+      }
+
+      // 1. Immediately apply cached exit progress so UI updates without waiting for server
+      const recentItem = getRecentPlaybackProgress(itemId);
+      if (recentItem) {
+        const ticks = Math.floor(recentItem.positionSeconds * 10000000);
+        setItem((prev) =>
+          prev
+            ? {
+                ...prev,
+                UserData: {
+                  ...prev.UserData,
+                  PlaybackPositionTicks: ticks,
+                  ...(recentItem.isFinished ? { Played: true } : {}),
+                },
+              }
+            : prev
+        );
+      }
+
+      setEpisodes((prev) =>
+        prev.map((ep) => {
+          const epProgress = getRecentPlaybackProgress(ep.Id);
+          if (!epProgress) return ep;
+          return {
+            ...ep,
+            UserData: {
+              ...ep.UserData,
+              PlaybackPositionTicks: Math.floor(epProgress.positionSeconds * 10000000),
+              ...(epProgress.isFinished ? { Played: true } : {}),
+            },
+          };
+        })
+      );
+
+      // 2. Sync latest details & episodes from server
+      let isActive = true;
+      if (client) {
+        client
+          .getItemDetails(itemId)
+          .then((detail) => {
+            if (!isActive) return;
+            const latestLocal = getRecentPlaybackProgress(itemId, 15000);
+            if (latestLocal) {
+              const localTicks = Math.floor(latestLocal.positionSeconds * 10000000);
+              setItem({
+                ...detail,
+                UserData: {
+                  ...detail.UserData,
+                  PlaybackPositionTicks: localTicks,
+                  ...(latestLocal.isFinished ? { Played: true } : {}),
+                },
+              });
+            } else {
+              setItem(detail);
+            }
+          })
+          .catch(() => {});
+
+        if (selectedSeasonId) {
+          client
+            .getEpisodes(itemId, selectedSeasonId)
+            .then((loadedEpisodes) => {
+              if (!isActive) return;
+              setEpisodes(
+                loadedEpisodes.map((ep) => {
+                  const latestEp = getRecentPlaybackProgress(ep.Id, 15000);
+                  if (!latestEp) return ep;
+                  return {
+                    ...ep,
+                    UserData: {
+                      ...ep.UserData,
+                      PlaybackPositionTicks: Math.floor(latestEp.positionSeconds * 10000000),
+                      ...(latestEp.isFinished ? { Played: true } : {}),
+                    },
+                  };
+                })
+              );
+            })
+            .catch(() => {});
+        }
+      }
+
+      return () => {
+        isActive = false;
+      };
+    }, [client, itemId, selectedSeasonId])
+  );
+
   // Load similar items
   useEffect(() => {
     let isMounted = true;
@@ -492,13 +591,19 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     );
   }
 
-  // Backdrop and Primary Image URLs
-  const backdropUrl = client
-    ? client.getImageUrl(item.Id, 'Backdrop', 720)
-    : undefined;
-  const primaryUrl = client
-    ? client.getImageUrl(item.Id, 'Primary', 400)
-    : undefined;
+  // Backdrop and Primary Image URLs (for episodes, fall back to Series/Parent backdrop)
+  const hasOwnBackdrop =
+    Array.isArray(item?.BackdropImageTags) && item.BackdropImageTags.length > 0;
+  const backdropTargetId = item
+    ? hasOwnBackdrop
+      ? item.Id
+      : item.SeriesId || item.Id
+    : itemId;
+  const backdropUrl =
+    client && item && !backdropLoadFailed
+      ? client.getImageUrl(backdropTargetId, 'Backdrop', 720)
+      : undefined;
+  const primaryUrl = client && item ? client.getImageUrl(item.Id, 'Primary', 400) : undefined;
 
   // Format runtime
   const formatRuntime = (ticks?: number) => {
@@ -525,10 +630,12 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     item.RunTimeTicks &&
     item.RunTimeTicks > 0
   ) {
-    const resumeMins = Math.floor(
-      item.UserData.PlaybackPositionTicks / (10000 * 1000 * 60)
-    );
-    resumeText = `继续播放 (${resumeMins}分钟处)`;
+    const resumeSecs = Math.floor(item.UserData.PlaybackPositionTicks / 10000000);
+    if (resumeSecs >= 60) {
+      resumeText = `继续播放 (${Math.floor(resumeSecs / 60)}分钟处)`;
+    } else if (resumeSecs > 0) {
+      resumeText = `继续播放 (${resumeSecs}秒处)`;
+    }
   }
 
   const getPlayableItemWithSelectedSource = (baseItem: JellyfinItem): JellyfinItem => {
@@ -1357,6 +1464,11 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               style={styles.backdropImage}
               contentFit="cover"
               cachePolicy="memory-disk"
+              onError={() => {
+                if (!backdropLoadFailed) {
+                  setBackdropLoadFailed(true);
+                }
+              }}
             />
           ) : (
             <View style={styles.backdropPlaceholder} />
@@ -1431,7 +1543,30 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
             </Text>
 
             {item.SeriesName && (
-              <Text style={styles.heroSeriesName}>{item.SeriesName}</Text>
+              item.SeriesId && onSelectMedia ? (
+                <TouchableOpacity
+                  style={styles.heroSeriesLink}
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    onSelectMedia({
+                      Id: item.SeriesId!,
+                      Name: item.SeriesName!,
+                      Type: 'Series',
+                    } as JellyfinItem)
+                  }
+                >
+                  <Text style={styles.heroSeriesName} numberOfLines={1}>
+                    {item.SeriesName}
+                  </Text>
+                  <MaterialCommunityIcons
+                    name="chevron-right"
+                    size={16}
+                    color="rgba(255, 255, 255, 0.85)"
+                  />
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.heroSeriesName}>{item.SeriesName}</Text>
+              )
             )}
 
             <View style={styles.metaBadgesRow}>
@@ -1465,7 +1600,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
               {typeof item.CriticRating === 'number' && item.CriticRating > 0 && (
                 <View style={[styles.heroBadge, styles.heroCriticBadge]}>
-                  <Text style={styles.criticRatingIcon}>🍅</Text>
+                  <MaterialCommunityIcons name="thumb-up-outline" size={12} color="#FCA5A5" style={{ marginRight: 3 }} />
                   <Text style={[styles.heroBadgeText, { color: '#FCA5A5' }]}>
                     {Math.round(item.CriticRating)}%
                   </Text>
@@ -1925,11 +2060,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
-  heroSeriesName: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 13.5,
+  heroSeriesLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
     marginTop: 4,
-    fontWeight: '500',
+    gap: 2,
+  },
+  heroSeriesName: {
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   heroBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.16)',

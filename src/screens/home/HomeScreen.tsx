@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -238,26 +239,63 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [fetchHomePayload, applyHomePayload, showError]);
 
   // Load home data on active server change
+  const activeServerId = activeServer?.id ?? null;
+  const hasMountedFocusRef = useRef(false);
+
   useEffect(() => {
     let isMounted = true;
-    if (activeServer) {
-      fetchHomePayload()
-        .then((payload) => {
-          if (isMounted) {
-            applyHomePayload(payload);
-            setIsLoading(false);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setIsLoading(false);
-          }
-        });
-    }
+    Promise.resolve().then(() => {
+      if (!isMounted) return;
+      setContinueWatching([]);
+      setNextUpItems([]);
+      setLatestItems([]);
+      setCollections([]);
+      setLibrarySections([]);
+
+      if (activeServerId) {
+        setIsLoading(true);
+        fetchHomePayload()
+          .then((payload) => {
+            if (isMounted) {
+              applyHomePayload(payload);
+              setIsLoading(false);
+            }
+          })
+          .catch(() => {
+            if (isMounted) {
+              setIsLoading(false);
+            }
+          });
+      } else {
+        setIsLoading(false);
+      }
+    });
     return () => {
       isMounted = false;
     };
-  }, [activeServer, fetchHomePayload, applyHomePayload]);
+  }, [activeServerId, fetchHomePayload, applyHomePayload]);
+
+  // Silently refresh home continue watching / next-up when returning from player or detail
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasMountedFocusRef.current) {
+        hasMountedFocusRef.current = true;
+        return;
+      }
+      if (!activeServerId) return;
+      let isActive = true;
+      fetchHomePayload()
+        .then((payload) => {
+          if (isActive) {
+            applyHomePayload(payload);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        isActive = false;
+      };
+    }, [activeServerId, fetchHomePayload, applyHomePayload])
+  );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);

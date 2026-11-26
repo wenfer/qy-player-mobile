@@ -1,11 +1,14 @@
 import {
   parseDanmakuXml,
   parseDanmakuJson,
+  parseDandanplayComments,
+  buildDanmakuMatchFileName,
+  fetchOnlineDanmaku,
   filterVisibleDanmaku,
-  generateSampleDanmaku,
   DanmakuStorageService,
   useDanmakuSettingsStore,
   DEFAULT_DANMAKU_SETTINGS,
+  DANMAKU_API_BASE_URL,
 } from '../services/danmaku/danmaku-service';
 import { DanmakuComment } from '../services/danmaku/danmaku-types';
 
@@ -108,12 +111,85 @@ describe('Danmaku Service & Parser', () => {
     });
   });
 
-  describe('generateSampleDanmaku', () => {
-    it('should generate ordered sample comments', () => {
-      const samples = generateSampleDanmaku('进击的巨人', 120);
-      expect(samples.length).toBeGreaterThan(5);
-      expect(samples[0].time).toBeLessThan(samples[samples.length - 1].time);
-      expect(samples.some((s) => s.text.includes('进击的巨人'))).toBe(true);
+  describe('parseDandanplayComments & fetchOnlineDanmaku', () => {
+    it('should parse Dandanplay/LogVar comment format (p & m)', () => {
+      const comments = parseDandanplayComments([
+        { cid: 101, p: '18.5,5,16711680,1001', m: '顶部红字' },
+        { cid: 102, p: '4.2,1,16777215,1002', m: '滚动白字' },
+        { cid: 103, p: '22.0,4,65280,1003', m: '底部绿字' },
+      ]);
+
+      expect(comments).toHaveLength(3);
+      expect(comments[0]).toEqual({
+        id: '102',
+        time: 4.2,
+        text: '滚动白字',
+        mode: 'scroll',
+        color: '#FFFFFF',
+      });
+      expect(comments[1].mode).toBe('top');
+      expect(comments[1].color).toBe('#FF0000');
+      expect(comments[2].mode).toBe('bottom');
+      expect(comments[2].color).toBe('#00FF00');
+    });
+
+    it('should build match fileName for series and movies', () => {
+      expect(
+        buildDanmakuMatchFileName({
+          seriesName: '进击的巨人',
+          seasonNumber: 1,
+          episodeNumber: 3,
+          title: '绝望中的微光',
+        })
+      ).toBe('进击的巨人 S01E03');
+
+      expect(
+        buildDanmakuMatchFileName({
+          title: '流浪地球2',
+          path: '/movies/流浪地球2.2023.2160p.mkv',
+        })
+      ).toBe('流浪地球2.2023.2160p.mkv');
+    });
+
+    it('should fetch matched episode comments from configured API', async () => {
+      const originalFetch = globalThis.fetch;
+      const mockFetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            isMatched: true,
+            matches: [{ episodeId: 9001, animeTitle: '测试番剧' }],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            comments: [{ cid: 1, p: '12.5,1,16777215,0', m: '真实弹幕' }],
+          }),
+        });
+      globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+      try {
+        const result = await fetchOnlineDanmaku({
+          seriesName: '测试番剧',
+          seasonNumber: 1,
+          episodeNumber: 1,
+        });
+
+        expect(DANMAKU_API_BASE_URL).toBe('https://dm.wodenas.xin/xiatianembydmwc');
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+        expect(mockFetch.mock.calls[0][0]).toBe(
+          'https://dm.wodenas.xin/xiatianembydmwc/api/v2/match'
+        );
+        expect(mockFetch.mock.calls[1][0]).toBe(
+          'https://dm.wodenas.xin/xiatianembydmwc/api/v2/comment/9001?format=json'
+        );
+        expect(result).toHaveLength(1);
+        expect(result[0].text).toBe('真实弹幕');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
   });
 

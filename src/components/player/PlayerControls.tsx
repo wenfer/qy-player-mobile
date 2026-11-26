@@ -38,7 +38,6 @@ import { useGestureSettingsStore } from '../../services/storage/gesture-settings
 import { JellyfinItem, JellyfinMediaSource } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { ChapterOption } from '../../services/playback/chapter-helper';
-import { ChapterDrawer } from './ChapterDrawer';
 import { PlaybackBookmark } from '../../services/storage/bookmark-store';
 import {
   extractSourceSpecs,
@@ -171,9 +170,11 @@ export interface PlayerControlsProps {
   onToggleResizeMode: () => void;
   onSelectRate: (rate: number) => void;
   onEnterPictureInPicture?: () => void;
+  onEnterInAppPiP?: () => void;
+  autoEnterSystemPiP?: boolean;
+  onToggleAutoEnterSystemPiP?: () => void;
   onCast?: () => void;
   onOpenExternalPlayer?: () => void;
-  onOpenShareCard?: () => void;
   bookmarks?: PlaybackBookmark[];
   onOpenBookmarks?: () => void;
   isAudioOnly?: boolean;
@@ -258,9 +259,11 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   onToggleResizeMode,
   onSelectRate,
   onEnterPictureInPicture,
+  onEnterInAppPiP,
+  autoEnterSystemPiP = true,
+  onToggleAutoEnterSystemPiP,
   onCast,
   onOpenExternalPlayer,
-  onOpenShareCard,
   bookmarks = [],
   onOpenBookmarks,
   mediaSources,
@@ -279,7 +282,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   const [showDanmakuMenu, setShowDanmakuMenu] = useState(false);
   const [showSleepMenu, setShowSleepMenu] = useState(false);
   const [showEpisodeMenu, setShowEpisodeMenu] = useState(false);
-  const [showChapterDrawer, setShowChapterDrawer] = useState(false);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [showABBar, setShowABBar] = useState(false);
   const [showVersionMenu, setShowVersionMenu] = useState(false);
@@ -364,6 +366,19 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   const [unlockOpacity] = useState(() => new Animated.Value(1));
   const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const hasOpenMenuRef = useRef(false);
+  hasOpenMenuRef.current =
+    showSpeedMenu ||
+    showSubtitleMenu ||
+    showAudioMenu ||
+    showDanmakuMenu ||
+    showSleepMenu ||
+    showEpisodeMenu ||
+    showFilterMenu ||
+    showVersionMenu ||
+    showQualityMenu ||
+    showMoreDrawer;
+
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resetUnlockTimer = useCallback(() => {
@@ -399,7 +414,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
       clearTimeout(hideTimerRef.current);
     }
     hideTimerRef.current = setTimeout(() => {
-      if (isPlaying) {
+      if (isPlaying && !hasOpenMenuRef.current) {
         Animated.timing(controlsOpacity, {
           toValue: 0,
           duration: 300,
@@ -448,7 +463,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         setShowVersionMenu(false);
         setShowQualityMenu(false);
         setShowEpisodeMenu(false);
-        setShowChapterDrawer(false);
         setShowFilterMenu(false);
         setShowMoreDrawer(false);
       });
@@ -807,6 +821,23 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             </View>
 
             <View style={styles.topRightActions}>
+              {/* Floating In-App PiP quick button */}
+              {onEnterInAppPiP && (
+                <TouchableOpacity
+                  style={styles.modePill}
+                  onPress={onEnterInAppPiP}
+                  activeOpacity={0.8}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name="picture-in-picture-bottom-right"
+                    size={16}
+                    color="#E5E7EB"
+                  />
+                  <Text style={styles.versionBtnText}>小窗</Text>
+                </TouchableOpacity>
+              )}
+
               {/* Strategy Badge (HDR, Dolby Vision, SDR etc.) */}
               {strategyBadge ? (
                 <View style={styles.strategyPill}>
@@ -1138,83 +1169,48 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     )}
                   </View>
 
-                  {/* Subtitle delay calibration with reset & presets */}
+                  {/* Subtitle delay calibration: compact [-] value [+] */}
                   {onAdjustSubtitleDelay && (
                     <View style={styles.delayBox}>
-                      <View style={styles.delayHeaderRow}>
+                      <View style={styles.delayCompactRow}>
                         <Text style={styles.delayLabel}>时间轴同步</Text>
-                        {subtitleDelay !== 0 && (
+                        <View style={styles.delayRow}>
+                          <TouchableOpacity
+                            style={styles.delayBtn}
+                            onPress={() => {
+                              onAdjustSubtitleDelay(-0.5);
+                              resetHideTimer();
+                            }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <MaterialCommunityIcons name="minus" size={16} color="#FFFFFF" />
+                          </TouchableOpacity>
                           <TouchableOpacity
                             onPress={() => {
                               if (onSetSubtitleDelay) {
                                 onSetSubtitleDelay(0);
-                              } else if (onAdjustSubtitleDelay) {
+                              } else {
                                 onAdjustSubtitleDelay(-subtitleDelay);
                               }
                               resetHideTimer();
                             }}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
-                            <Text style={styles.delayResetText}>复位 0s</Text>
+                            <Text style={styles.delayValueText}>
+                              {subtitleDelay === 0 ? '0.0s' : `${subtitleDelay > 0 ? '+' : ''}${subtitleDelay.toFixed(1)}s`}
+                            </Text>
                           </TouchableOpacity>
-                        )}
-                      </View>
-                      <View style={styles.delayRow}>
-                        <TouchableOpacity
-                          style={styles.delayBtn}
-                          onPress={() => {
-                            onAdjustSubtitleDelay(-0.5);
-                            resetHideTimer();
-                          }}
-                        >
-                          <Text style={styles.delayBtnText}>-0.5s</Text>
-                        </TouchableOpacity>
-                        <Text style={styles.delayValueText}>
-                          {subtitleDelay === 0 ? '0.0s' : `${subtitleDelay > 0 ? '+' : ''}${subtitleDelay.toFixed(1)}s`}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.delayBtn}
-                          onPress={() => {
-                            onAdjustSubtitleDelay(0.5);
-                            resetHideTimer();
-                          }}
-                        >
-                          <Text style={styles.delayBtnText}>+0.5s</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Quick preset chips */}
-                      <View style={styles.delayPresetRow}>
-                        {[-2.0, -1.0, 0.0, 1.0, 2.0].map((presetVal) => {
-                          const isSel = Math.abs(subtitleDelay - presetVal) < 0.05;
-                          return (
-                            <TouchableOpacity
-                              key={presetVal}
-                              style={[
-                                styles.delayPresetChip,
-                                isSel && styles.delayPresetChipActive,
-                              ]}
-                              onPress={() => {
-                                if (onSetSubtitleDelay) {
-                                  onSetSubtitleDelay(presetVal);
-                                } else if (onAdjustSubtitleDelay) {
-                                  onAdjustSubtitleDelay(presetVal - subtitleDelay);
-                                }
-                                resetHideTimer();
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <Text
-                                style={[
-                                  styles.delayPresetChipText,
-                                  isSel && styles.delayPresetChipTextActive,
-                                ]}
-                              >
-                                {presetVal === 0 ? '0s' : `${presetVal > 0 ? '+' : ''}${presetVal}s`}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
+                          <TouchableOpacity
+                            style={styles.delayBtn}
+                            onPress={() => {
+                              onAdjustSubtitleDelay(0.5);
+                              resetHideTimer();
+                            }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     </View>
                   )}
@@ -2462,6 +2458,26 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     </TouchableOpacity>
                   )}
 
+                  {onEnterInAppPiP && (
+                    <TouchableOpacity
+                      style={styles.moreDrawerTile}
+                      onPress={() => {
+                        setShowMoreDrawer(false);
+                        onEnterInAppPiP();
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <MaterialCommunityIcons
+                        name="picture-in-picture-bottom-right"
+                        size={18}
+                        color="#93C5FD"
+                      />
+                      <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
+                        小窗播放
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
                   {onEnterPictureInPicture && (
                     <TouchableOpacity
                       style={styles.moreDrawerTile}
@@ -2472,19 +2488,19 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                       activeOpacity={0.75}
                     >
                       <MaterialCommunityIcons
-                        name="picture-in-picture-bottom-right"
+                        name="picture-in-picture-top-right"
                         size={18}
                         color="#93C5FD"
                       />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        画中画
+                        系统画中画
                       </Text>
                     </TouchableOpacity>
                   )}
                 </View>
 
                 {/* 2. Playback & Study */}
-                <Text style={styles.moreDrawerSectionTitle}>播放与辅助</Text>
+                <Text style={styles.moreDrawerSectionTitle}>播放设置</Text>
                 <View style={styles.moreDrawerGrid}>
                   {onToggleRepeatMode && (
                     <TouchableOpacity
@@ -2535,30 +2551,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     </Text>
                   </TouchableOpacity>
 
-                  {chapters && chapters.length > 0 && onSelectChapter && (
-                    <TouchableOpacity
-                      style={[
-                        styles.moreDrawerTile,
-                        showChapterDrawer && styles.moreDrawerTileActive,
-                      ]}
-                      onPress={() => {
-                        setShowMoreDrawer(false);
-                        setShowChapterDrawer(true);
-                        resetHideTimer();
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <MaterialCommunityIcons
-                        name="bookmark-multiple-outline"
-                        size={18}
-                        color="#E5E7EB"
-                      />
-                      <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        章节列表
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
                   {onSetPointA && (
                     <TouchableOpacity
                       style={[
@@ -2586,10 +2578,10 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                       />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
                         {abRepeatState?.isActive
-                          ? 'A-B 复读'
+                          ? 'AB循环'
                           : abRepeatState?.pointA !== null && abRepeatState?.pointA !== undefined
                           ? `A: ${formatABTime(abRepeatState.pointA)}`
-                          : 'A-B 复读'}
+                          : 'AB循环'}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -2609,7 +2601,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                         color={isAudioOnly ? '#34D399' : '#E5E7EB'}
                       />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        {isAudioOnly ? '听剧已开' : '听剧省电'}
+                        {isAudioOnly ? '仅音频 开' : '仅音频'}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -2633,14 +2625,14 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                         color={bookmarks.length > 0 ? '#FBBF24' : '#E5E7EB'}
                       />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        {bookmarks.length > 0 ? `书签 (${bookmarks.length})` : '高光书签'}
+                        {bookmarks.length > 0 ? `书签 (${bookmarks.length})` : '书签'}
                       </Text>
                     </TouchableOpacity>
                   )}
                 </View>
 
                 {/* 3. Cast, External & Tools */}
-                <Text style={styles.moreDrawerSectionTitle}>投屏与工具</Text>
+                <Text style={styles.moreDrawerSectionTitle}>扩展工具</Text>
                 <View style={styles.moreDrawerGrid}>
                   {onCast && (
                     <TouchableOpacity
@@ -2653,7 +2645,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     >
                       <MaterialCommunityIcons name="cast-connected" size={18} color="#E5E7EB" />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        无线投屏
+                        投屏
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -2674,22 +2666,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     </TouchableOpacity>
                   )}
 
-                  {onOpenShareCard && (
-                    <TouchableOpacity
-                      style={styles.moreDrawerTile}
-                      onPress={() => {
-                        setShowMoreDrawer(false);
-                        onOpenShareCard();
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <MaterialCommunityIcons name="card-text-outline" size={18} color="#E5E7EB" />
-                      <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        台词卡片
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
                   {onToggleStats && (
                     <TouchableOpacity
                       style={styles.moreDrawerTile}
@@ -2705,7 +2681,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                         color="#E5E7EB"
                       />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        极客统计
+                        播放信息
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -2721,7 +2697,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     >
                       <MaterialCommunityIcons name="keyboard-outline" size={18} color="#E5E7EB" />
                       <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        键位指南
+                        快捷键
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -3205,51 +3181,14 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             </View>
 
             <View style={styles.bottomRow}>
-              {/* Time display & Current Chapter Chip */}
+              {/* Time display */}
               <View style={styles.timeAndChapterRow}>
                 <Text style={styles.timeText}>
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </Text>
-                {currentChapter && onSelectChapter && (
-                  <TouchableOpacity
-                    style={styles.currentChapterChip}
-                    onPress={() => {
-                      setShowChapterDrawer(true);
-                      resetHideTimer();
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <MaterialCommunityIcons name="bookmark-outline" size={12} color={colors.primary} />
-                    <Text style={styles.currentChapterChipText} numberOfLines={1}>
-                      {currentChapter.name}
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </View>
 
               <View style={styles.bottomRightActions}>
-                {/* Chapters drawer pill button in bottom bar (hidden in portrait when crowded; still accessible via chapter chip & More drawer) */}
-                {chapters && chapters.length > 0 && onSelectChapter && !isPortrait && (
-                  <TouchableOpacity
-                    style={styles.bottomEpisodeBtn}
-                    onPress={() => {
-                      setShowChapterDrawer(true);
-                      setShowSpeedMenu(false);
-                      setShowSubtitleMenu(false);
-                      setShowAudioMenu(false);
-                      setShowDanmakuMenu(false);
-                      setShowSleepMenu(false);
-                      setShowEpisodeMenu(false);
-                      resetHideTimer();
-                    }}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                  >
-                    <MaterialCommunityIcons name="bookmark-multiple-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.bottomNextEpText}>章节</Text>
-                  </TouchableOpacity>
-                )}
-
                 {/* Quick next episode pill button in bottom bar */}
                 {isSeries && hasNextEpisode && onPlayNextEpisode && (
                   <TouchableOpacity
@@ -3454,18 +3393,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             <Text style={styles.lockedUnlockText}>点击解锁</Text>
           </TouchableOpacity>
         </Animated.View>
-      )}
-
-      {/* Chapter Selection Drawer */}
-      {chapters && chapters.length > 0 && onSelectChapter && (
-        <ChapterDrawer
-          visible={showChapterDrawer}
-          chapters={chapters}
-          currentChapterIndex={currentChapter?.index}
-          currentTime={currentTime}
-          onSelectChapter={onSelectChapter}
-          onClose={() => setShowChapterDrawer(false)}
-        />
       )}
     </View>
   );
@@ -4124,12 +4051,17 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: 'rgba(238, 240, 245, 0.08)',
   },
+  delayCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   delayLabel: {
     color: '#9ca3af',
     fontSize: 11,
     fontWeight: '600',
-    marginBottom: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   delayRow: {
     flexDirection: 'row',
@@ -4138,6 +4070,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#181c26',
     borderRadius: 6,
     padding: 3,
+    gap: 10,
   },
   delayBtn: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -4299,6 +4232,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   onlineSubtitleSearchBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4306,8 +4240,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(96, 165, 250, 0.35)',
     borderRadius: 8,
-    paddingVertical: 7,
-    marginTop: 8,
+    paddingVertical: 8,
     gap: 6,
   },
   onlineSubtitleSearchText: {

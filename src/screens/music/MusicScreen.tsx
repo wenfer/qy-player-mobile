@@ -5,19 +5,25 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
+  ScrollView,
   TextInput,
   ActivityIndicator,
   RefreshControl,
   Dimensions,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
 import { useAuthStore } from '../../stores/auth-store';
 import { useMusicStore } from '../../stores/music-player-store';
+import { useMusicSourceStore } from '../../services/music-source/music-source-store';
+import { SubsonicClient } from '../../services/music-source/subsonic-client';
+import { searchLxSourceTracks } from '../../services/music-source/lx-music-source';
+import { MusicTrackItem } from '../../services/music-source/types';
+import { ImportMusicSourceModal } from '../../components/music/ImportMusicSourceModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 
@@ -33,85 +39,149 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { currentTrack, isPlaying, playSong, playAll } = useMusicStore();
-  const { showError, showInfo } = useToast();
+  const { showError, showInfo, showSuccess } = useToast();
   const activeServerId = useAuthStore((s) => s.activeServer?.id);
   const client = clientManager.getActiveClient();
+  const importedSources = useMusicSourceStore((s) => s.sources);
+  const activeSourceId = useMusicSourceStore((s) => s.activeSourceId);
+  const setActiveSourceId = useMusicSourceStore((s) => s.setActiveSourceId);
+  const removeSource = useMusicSourceStore((s) => s.removeSource);
 
+  const activeImportedSource = useMemo(
+    () => (activeSourceId === 'emby' ? undefined : importedSources.find((s) => s.id === activeSourceId)),
+    [activeSourceId, importedSources]
+  );
+
+  const [showImportModal, setShowImportModal] = useState(false);
   const [activeTab, setActiveTab] = useState<MusicTab>('songs');
-  const [songs, setSongs] = useState<JellyfinItem[]>([]);
-  const [albums, setAlbums] = useState<JellyfinItem[]>([]);
-  const [artists, setArtists] = useState<JellyfinItem[]>([]);
-  const [loadedServerKey, setLoadedServerKey] = useState<string | null>(null);
+  const [songs, setSongs] = useState<MusicTrackItem[]>([]);
+  const [albums, setAlbums] = useState<MusicTrackItem[]>([]);
+  const [artists, setArtists] = useState<MusicTrackItem[]>([]);
+  const [loadedSourceKey, setLoadedSourceKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const serverKey = client ? activeServerId || '__active__' : null;
-  const isLoading = Boolean(serverKey && loadedServerKey !== serverKey);
+
+  const effectiveSourceKey = activeImportedSource
+    ? `imported:${activeImportedSource.id}`
+    : client
+      ? `emby:${activeServerId || '__active__'}`
+      : null;
+
+  const isLoading = Boolean(effectiveSourceKey && loadedSourceKey !== effectiveSourceKey);
 
   const fetchMusicData = useCallback(async () => {
-    if (!client) return;
+    if (activeImportedSource?.type === 'subsonic') {
+      try {
+        const subClient = new SubsonicClient(activeImportedSource);
+        const [songsRes, albumsRes, artistsRes] = await Promise.allSettled([
+          subClient.getRandomSongs(100),
+          subClient.getAlbums(60),
+          subClient.getArtists(),
+        ]);
+        setSongs(songsRes.status === 'fulfilled' ? songsRes.value : []);
+        setAlbums(albumsRes.status === 'fulfilled' ? albumsRes.value : []);
+        setArtists(artistsRes.status === 'fulfilled' ? artistsRes.value : []);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '加载 Subsonic 曲库失败';
+        showError(msg);
+      } finally {
+        setLoadedSourceKey(effectiveSourceKey);
+        setRefreshing(false);
+      }
+      return;
+    }
+
+    if (activeImportedSource?.type === 'lx') {
+      setAlbums([]);
+      setArtists([]);
+      if (searchQuery.trim()) {
+        try {
+          const found = await searchLxSourceTracks(activeImportedSource, searchQuery);
+          setSongs(found);
+        } catch {
+          setSongs([]);
+        }
+      } else {
+        setSongs([]);
+      }
+      setLoadedSourceKey(effectiveSourceKey);
+      setRefreshing(false);
+      return;
+    }
+
+    if (!client) {
+      setSongs([]);
+      setAlbums([]);
+      setArtists([]);
+      setLoadedSourceKey(null);
+      setRefreshing(false);
+      return;
+    }
 
     try {
-      // Parallel query for songs, albums, and artists
       const [songsRes, albumsRes, artistsRes] = await Promise.allSettled([
         client.getMusicSongs(undefined, 200),
         client.getMusicAlbums(undefined, 60),
         client.getMusicArtists(undefined, 60),
       ]);
 
-      if (songsRes.status === 'fulfilled') {
-        setSongs(songsRes.value);
-      }
-      if (albumsRes.status === 'fulfilled') {
-        setAlbums(albumsRes.value);
-      }
-      if (artistsRes.status === 'fulfilled') {
-        setArtists(artistsRes.value);
-      }
+      setSongs(songsRes.status === 'fulfilled' ? songsRes.value : []);
+      setAlbums(albumsRes.status === 'fulfilled' ? albumsRes.value : []);
+      setArtists(artistsRes.status === 'fulfilled' ? artistsRes.value : []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '获取音乐库失败';
       showError(msg);
     } finally {
-      setLoadedServerKey(serverKey);
+      setLoadedSourceKey(effectiveSourceKey);
       setRefreshing(false);
     }
-  }, [client, serverKey, showError]);
+  }, [activeImportedSource, client, effectiveSourceKey, searchQuery, showError]);
 
   useEffect(() => {
     let isMounted = true;
-    if (!client) {
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    Promise.allSettled([
-      client.getMusicSongs(undefined, 200),
-      client.getMusicAlbums(undefined, 60),
-      client.getMusicArtists(undefined, 60),
-    ])
-      .then(([songsRes, albumsRes, artistsRes]) => {
-        if (!isMounted) return;
-        setSongs(songsRes.status === 'fulfilled' ? songsRes.value : []);
-        setAlbums(albumsRes.status === 'fulfilled' ? albumsRes.value : []);
-        setArtists(artistsRes.status === 'fulfilled' ? artistsRes.value : []);
-        setLoadedServerKey(serverKey);
-        setRefreshing(false);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        setLoadedServerKey(serverKey);
-        setRefreshing(false);
-        const msg = err instanceof Error ? err.message : '获取音乐库失败';
-        showError(msg);
-      });
+    Promise.resolve().then(() => {
+      if (!isMounted) return;
+      fetchMusicData();
+    });
     return () => {
       isMounted = false;
     };
-  }, [client, serverKey, showError]);
+  }, [effectiveSourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRefresh = () => {
     setRefreshing(true);
     fetchMusicData();
+  };
+
+  const handleRemoteSearch = async () => {
+    if (!activeImportedSource) return;
+    if (activeImportedSource.type === 'subsonic') {
+      setRefreshing(true);
+      try {
+        const subClient = new SubsonicClient(activeImportedSource);
+        const res = await subClient.search(searchQuery);
+        setSongs(res);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '搜索失败';
+        showError(msg);
+      } finally {
+        setRefreshing(false);
+      }
+    } else if (activeImportedSource.type === 'lx') {
+      if (!searchQuery.trim()) return;
+      setRefreshing(true);
+      try {
+        const res = await searchLxSourceTracks(activeImportedSource, searchQuery);
+        setSongs(res);
+        if (res.length === 0) {
+          showInfo('未搜索到匹配曲目（或该洛雪源仅支持直接解析播放）');
+        }
+      } catch {
+        showError('洛雪源搜索失败');
+      } finally {
+        setRefreshing(false);
+      }
+    }
   };
 
   // Filter songs by search query
@@ -147,10 +217,20 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const handlePlayAlbum = async (album: JellyfinItem) => {
-    if (!client) return;
+  const handlePlayAlbum = async (album: MusicTrackItem) => {
     try {
       showInfo(`正在加载专辑: ${album.Name}`);
+      if (activeImportedSource?.type === 'subsonic') {
+        const subClient = new SubsonicClient(activeImportedSource);
+        const albumSongs = await subClient.getAlbumSongs(album.Id);
+        if (albumSongs.length > 0) {
+          await playAll(albumSongs, 0, false);
+        } else {
+          showInfo('该专辑暂无音轨');
+        }
+        return;
+      }
+      if (!client) return;
       const albumSongs = await client.getItems(album.Id, {
         includeItemTypes: 'Audio',
         sortBy: 'IndexNumber',
@@ -166,10 +246,20 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
     }
   };
 
-  const handlePlayArtist = async (artist: JellyfinItem) => {
-    if (!client) return;
+  const handlePlayArtist = async (artist: MusicTrackItem) => {
     try {
       showInfo(`正在加载歌手曲目: ${artist.Name}`);
+      if (activeImportedSource?.type === 'subsonic') {
+        const subClient = new SubsonicClient(activeImportedSource);
+        const artistSongs = await subClient.getArtistSongs(artist.Id);
+        if (artistSongs.length > 0) {
+          await playAll(artistSongs, 0, false);
+        } else {
+          showInfo('该歌手暂无曲目');
+        }
+        return;
+      }
+      if (!client) return;
       const artistSongs = await client.getItems(artist.Id, {
         includeItemTypes: 'Audio',
         recursive: true,
@@ -209,18 +299,94 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           <View style={styles.headerTitleCol}>
             <Text style={styles.headerTitle}>音乐库</Text>
           </View>
+          <TouchableOpacity
+            style={styles.importSourceBtn}
+            onPress={() => setShowImportModal(true)}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.primary} />
+            <Text style={styles.importSourceBtnText}>导入音乐源</Text>
+          </TouchableOpacity>
         </View>
       </View>
+
+      {/* Music Source Selector Strip */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.sourceStripContent}
+        style={styles.sourceStrip}
+      >
+        <TouchableOpacity
+          style={[styles.sourceChip, activeSourceId === 'emby' && styles.sourceChipActive]}
+          onPress={() => setActiveSourceId('emby')}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons
+            name="server"
+            size={14}
+            color={activeSourceId === 'emby' ? colors.primary : colors.textSecondary}
+          />
+          <Text
+            style={[
+              styles.sourceChipText,
+              activeSourceId === 'emby' && styles.sourceChipTextActive,
+            ]}
+          >
+            媒体服务器
+          </Text>
+        </TouchableOpacity>
+
+        {importedSources.map((src) => {
+          const isActive = activeSourceId === src.id;
+          return (
+            <TouchableOpacity
+              key={src.id}
+              style={[styles.sourceChip, isActive && styles.sourceChipActive]}
+              onPress={() => setActiveSourceId(src.id)}
+              onLongPress={() => {
+                Alert.alert('移除音乐源', `确定要移除「${src.name}」吗？`, [
+                  { text: '取消', style: 'cancel' },
+                  {
+                    text: '移除',
+                    style: 'destructive',
+                    onPress: () => {
+                      removeSource(src.id);
+                      showSuccess(`已移除「${src.name}」`);
+                    },
+                  },
+                ]);
+              }}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons
+                name={src.type === 'subsonic' ? 'music-box-multiple-outline' : 'script-text-outline'}
+                size={14}
+                color={isActive ? colors.primary : colors.textSecondary}
+              />
+              <Text style={[styles.sourceChipText, isActive && styles.sourceChipTextActive]}>
+                {src.name}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
 
       {/* Search Input */}
       <View style={styles.searchBar}>
         <MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} />
         <TextInput
           style={styles.searchInput}
-          placeholder="搜索歌曲、歌手或专辑..."
+          placeholder={
+            activeImportedSource?.type === 'lx'
+              ? '输入歌名或歌手后回车搜索...'
+              : '搜索歌曲、歌手或专辑...'
+          }
           placeholderTextColor={colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
+          onSubmitEditing={handleRemoteSearch}
+          returnKeyType="search"
           clearButtonMode="while-editing"
         />
         {searchQuery.length > 0 && (
@@ -264,11 +430,18 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       </View>
 
       {/* Content Section */}
-      {!client ? (
+      {!effectiveSourceKey ? (
         <View style={styles.emptyBox}>
           <MaterialCommunityIcons name="music-circle-outline" size={48} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>未连接媒体服务器</Text>
-          <Text style={styles.emptySubtitle}>请先连接 Emby 或 Jellyfin 服务器</Text>
+          <Text style={styles.emptyTitle}>未连接音乐源</Text>
+          <Text style={styles.emptySubtitle}>请连接 Emby/Jellyfin，或点击右上角导入 Subsonic / 洛雪音乐源</Text>
+          <TouchableOpacity
+            style={styles.emptyImportBtn}
+            onPress={() => setShowImportModal(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.emptyImportBtnText}>导入音乐源</Text>
+          </TouchableOpacity>
         </View>
       ) : isLoading ? (
         <View style={styles.loadingBox}>
@@ -325,9 +498,9 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
             const isCurrent = currentTrack?.Id === item.Id;
             const artistName =
               item.Artists?.join(', ') || item.AlbumArtist || '未知歌手';
-            const artworkUrl = client
-              ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 150)
-              : undefined;
+            const artworkUrl =
+              item.ExternalArtworkUrl ||
+              (client ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 150) : undefined);
 
             return (
               <TouchableOpacity
@@ -404,9 +577,9 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
             </View>
           }
           renderItem={({ item }) => {
-            const albumCover = client
-              ? client.getImageUrl(item.Id, 'Primary', 300)
-              : undefined;
+            const albumCover =
+              item.ExternalArtworkUrl ||
+              (client ? client.getImageUrl(item.Id, 'Primary', 300) : undefined);
 
             return (
               <TouchableOpacity
@@ -463,9 +636,9 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
             </View>
           }
           renderItem={({ item }) => {
-            const artistImg = client
-              ? client.getImageUrl(item.Id, 'Primary', 200)
-              : undefined;
+            const artistImg =
+              item.ExternalArtworkUrl ||
+              (client ? client.getImageUrl(item.Id, 'Primary', 200) : undefined);
 
             return (
               <TouchableOpacity
@@ -496,6 +669,11 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           }}
         />
       )}
+
+      <ImportMusicSourceModal
+        visible={showImportModal}
+        onClose={() => setShowImportModal(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -536,6 +714,65 @@ const createStyles = (colors: ThemeColors) =>
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.3,
+  },
+  importSourceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+  },
+  importSourceBtnText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  sourceStrip: {
+    maxHeight: 40,
+    marginTop: 4,
+  },
+  sourceStripContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  sourceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sourceChipActive: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+  },
+  sourceChipText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  sourceChipTextActive: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  emptyImportBtn: {
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  emptyImportBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   searchBar: {
     flexDirection: 'row',

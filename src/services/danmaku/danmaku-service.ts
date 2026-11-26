@@ -7,6 +7,7 @@ import {
   DanmakuDisplayArea,
 } from './danmaku-types';
 
+export const DANMAKU_API_BASE_URL = 'https://dm.wodenas.xin/xiatianembydmwc';
 const DANMAKU_SETTINGS_KEY = 'danmaku_settings';
 
 export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {
@@ -150,6 +151,64 @@ export function parseDanmakuXml(xml: string): DanmakuComment[] {
   return result.sort((a, b) => a.time - b.time);
 }
 
+function colorNumberToHex(colorNum: number): string {
+  if (isNaN(colorNum) || colorNum < 0) return '#FFFFFF';
+  return `#${colorNum.toString(16).padStart(6, '0').toUpperCase()}`;
+}
+
+function mapDanmakuMode(modeNum: number): DanmakuMode {
+  if (modeNum === 4) return 'bottom';
+  if (modeNum === 5) return 'top';
+  return 'scroll';
+}
+
+/**
+ * Parses Dandanplay / LogVar comment array:
+ * - { cid, p: "time,mode,color,uid", m: "text" }
+ * - or generic { id, time, text, color, mode }
+ */
+export function parseDandanplayComments(comments: unknown[]): DanmakuComment[] {
+  if (!Array.isArray(comments) || comments.length === 0) return [];
+  const result: DanmakuComment[] = [];
+
+  for (let idx = 0; idx < comments.length; idx++) {
+    const raw = comments[idx] as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object') continue;
+
+    if (typeof raw.p === 'string') {
+      const text = String(raw.m ?? raw.text ?? raw.content ?? '').trim();
+      if (!text) continue;
+      const parts = raw.p.split(',');
+      const time = parseFloat(parts[0]) || 0;
+      const modeNum = parseInt(parts[1], 10) || 1;
+      const colorNum = parseInt(parts[2], 10);
+      result.push({
+        id: raw.cid !== undefined ? String(raw.cid) : `ddp_${idx}_${Math.round(time * 100)}`,
+        time,
+        text,
+        mode: mapDanmakuMode(modeNum),
+        color: colorNumberToHex(colorNum),
+      });
+    } else {
+      const text = String(raw.text ?? raw.content ?? raw.m ?? '').trim();
+      if (!text) continue;
+      const time =
+        typeof raw.time === 'number' ? raw.time : parseFloat(String(raw.time ?? '0')) || 0;
+      const mode: DanmakuMode =
+        raw.mode === 'top' || raw.mode === 'bottom' ? raw.mode : 'scroll';
+      result.push({
+        id: raw.id !== undefined ? String(raw.id) : `json_${idx}_${Math.round(time * 100)}`,
+        time,
+        text,
+        mode,
+        color: raw.color ? String(raw.color) : '#FFFFFF',
+      });
+    }
+  }
+
+  return result.sort((a, b) => a.time - b.time);
+}
+
 /**
  * Parses JSON formatted comments array
  */
@@ -158,17 +217,7 @@ export function parseDanmakuJson(jsonString: string): DanmakuComment[] {
   try {
     const data = JSON.parse(jsonString);
     const list = Array.isArray(data) ? data : data.comments || data.danmakus || [];
-    return list
-      .map((item: any, idx: number): DanmakuComment => ({
-        id: item.id ? String(item.id) : `json_${idx}_${item.time}`,
-        time: typeof item.time === 'number' ? item.time : parseFloat(item.time) || 0,
-        text: String(item.text || item.content || '').trim(),
-        color: item.color ? String(item.color) : '#FFFFFF',
-        mode: (item.mode === 'top' || item.mode === 'bottom') ? item.mode : 'scroll',
-        size: item.size,
-      }))
-      .filter((c: DanmakuComment) => Boolean(c.text))
-      .sort((a: DanmakuComment, b: DanmakuComment) => a.time - b.time);
+    return parseDandanplayComments(list);
   } catch {
     return [];
   }
@@ -182,62 +231,186 @@ export function filterVisibleDanmaku(
   currentTime: number,
   durationWindowSeconds = 6,
   blockTopBottom = false,
-  timeOffset = 0
+  timeOffset = 0,
+  maxCount = 60
 ): DanmakuComment[] {
   if (!comments || !comments.length) return [];
   const effectiveTime = currentTime + timeOffset;
-  return comments.filter((c) => {
-    if (blockTopBottom && (c.mode === 'top' || c.mode === 'bottom')) return false;
+  const visible: DanmakuComment[] = [];
+  for (let i = 0; i < comments.length; i++) {
+    const c = comments[i];
+    if (blockTopBottom && (c.mode === 'top' || c.mode === 'bottom')) continue;
     const elapsed = effectiveTime - c.time;
-    return elapsed >= 0 && elapsed <= durationWindowSeconds;
-  });
+    if (elapsed >= 0 && elapsed <= durationWindowSeconds) {
+      visible.push(c);
+      if (visible.length >= maxCount) break;
+    }
+  }
+  return visible;
+}
+
+export interface DanmakuMatchParams {
+  title?: string;
+  seriesName?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  path?: string;
 }
 
 /**
- * Generate preview/sample danmaku comments for media items
+ * Builds a fileName string for /api/v2/match from media metadata or file path
  */
-export function generateSampleDanmaku(title: string, durationSeconds = 300): DanmakuComment[] {
-  const templates: { offset: number; text: string; color: string; mode?: DanmakuMode }[] = [
-    { offset: 3, text: '第一！打卡~', color: '#FFFFFF' },
-    { offset: 6, text: `来看《${title || '精彩视频'}》啦！`, color: '#60A5FA' },
-    { offset: 12, text: '画质好清晰，吹爆', color: '#FFFFFF' },
-    { offset: 20, text: '名场面预定！！！', color: '#FBBF24' },
-    { offset: 35, text: '前方高能预警！！！', color: '#EF4444', mode: 'top' },
-    { offset: 42, text: '哈哈哈哈哈哈哈太真实了', color: '#FFFFFF' },
-    { offset: 55, text: '这一段真的封神！', color: '#F472B6' },
-    { offset: 70, text: '背景音乐好赞', color: '#34D399' },
-    { offset: 88, text: '注意右下角细节', color: '#FFFFFF' },
-    { offset: 105, text: '暂停截图当壁纸', color: '#A78BFA' },
-    { offset: 130, text: '弹幕护体 弹幕护体 弹幕护体', color: '#F59E0B', mode: 'bottom' },
-    { offset: 155, text: '绝了！太帅了！', color: '#FFFFFF' },
-    { offset: 180, text: '进度条撑住啊！！', color: '#EF4444' },
-    { offset: 210, text: '泪目...', color: '#60A5FA' },
-    { offset: 240, text: '全程无尿点', color: '#FFFFFF' },
-    { offset: 280, text: '完结撒花~~~', color: '#10B981', mode: 'top' },
-  ];
+export function buildDanmakuMatchFileName(params: DanmakuMatchParams): string {
+  const { title, seriesName, seasonNumber, episodeNumber, path } = params;
 
-  const results: DanmakuComment[] = [];
-  const maxTime = Math.max(durationSeconds, 300);
-  let cycle = 0;
-
-  while (cycle * 240 < maxTime) {
-    const baseOffset = cycle * 240;
-    for (let i = 0; i < templates.length; i++) {
-      const t = templates[i];
-      const commentTime = baseOffset + t.offset;
-      if (commentTime > maxTime) break;
-      results.push({
-        id: `sample_${cycle}_${i}_${commentTime}`,
-        time: commentTime,
-        text: t.text,
-        color: t.color,
-        mode: t.mode || 'scroll',
-      });
-    }
-    cycle++;
-    if (cycle > 10) break; // cap sample generation
+  if (seriesName && episodeNumber !== undefined) {
+    const s = String(seasonNumber ?? 1).padStart(2, '0');
+    const e = String(episodeNumber).padStart(2, '0');
+    return `${seriesName.trim()} S${s}E${e}`;
   }
 
-  return results.sort((a, b) => a.time - b.time);
+  if (path) {
+    const base = path.split(/[\\/]/).pop()?.trim();
+    if (base) return base;
+  }
+
+  return (title || seriesName || '').trim();
+}
+
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 25000,
+  externalSignal?: AbortSignal
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort);
+
+  try {
+    const resp = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return (await resp.json()) as T;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+interface MatchApiResponse {
+  isMatched?: boolean;
+  matches?: {
+    episodeId?: number | string;
+    animeTitle?: string;
+    episodeTitle?: string;
+  }[];
+}
+
+interface SearchEpisodesApiResponse {
+  animes?: {
+    animeId?: number | string;
+    animeTitle?: string;
+    episodes?: {
+      episodeId?: number | string;
+      episodeTitle?: string;
+    }[];
+  }[];
+}
+
+interface CommentApiResponse {
+  comments?: unknown[];
+}
+
+/**
+ * Fetches real danmaku comments from the configured LogVar / Dandanplay v2 API.
+ * 1. POST /api/v2/match with fileName
+ * 2. Fallback GET /api/v2/search/episodes if match returns empty
+ * 3. GET /api/v2/comment/{episodeId}?format=json
+ */
+export async function fetchOnlineDanmaku(
+  params: DanmakuMatchParams,
+  options?: {
+    baseUrl?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  }
+): Promise<DanmakuComment[]> {
+  const baseUrl = (options?.baseUrl || DANMAKU_API_BASE_URL).replace(/\/+$/, '');
+  const timeoutMs = options?.timeoutMs ?? 25000;
+  const signal = options?.signal;
+  const fileName = buildDanmakuMatchFileName(params);
+  if (!fileName) return [];
+
+  let episodeId: string | number | undefined;
+
+  try {
+    const matchRes = await fetchJsonWithTimeout<MatchApiResponse>(
+      `${baseUrl}/api/v2/match`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName }),
+      },
+      timeoutMs,
+      signal
+    );
+    if (matchRes?.isMatched && Array.isArray(matchRes.matches) && matchRes.matches.length > 0) {
+      episodeId = matchRes.matches[0]?.episodeId;
+    }
+  } catch {
+    if (signal?.aborted) return [];
+  }
+
+  if (episodeId === undefined) {
+    const keyword = (params.seriesName || params.title || '').trim();
+    if (keyword) {
+      try {
+        const query = new URLSearchParams({ anime: keyword });
+        if (params.episodeNumber !== undefined) {
+          query.set('episode', String(params.episodeNumber));
+        }
+        const searchRes = await fetchJsonWithTimeout<SearchEpisodesApiResponse>(
+          `${baseUrl}/api/v2/search/episodes?${query.toString()}`,
+          { method: 'GET' },
+          timeoutMs,
+          signal
+        );
+        const firstAnime = searchRes?.animes?.[0];
+        if (firstAnime?.episodes && firstAnime.episodes.length > 0) {
+          if (params.episodeNumber !== undefined) {
+            const idx = Math.max(0, params.episodeNumber - 1);
+            episodeId =
+              firstAnime.episodes[idx]?.episodeId ?? firstAnime.episodes[0]?.episodeId;
+          } else {
+            episodeId = firstAnime.episodes[0]?.episodeId;
+          }
+        }
+      } catch {
+        if (signal?.aborted) return [];
+      }
+    }
+  }
+
+  if (episodeId === undefined || episodeId === null) {
+    return [];
+  }
+
+  try {
+    const commentRes = await fetchJsonWithTimeout<CommentApiResponse>(
+      `${baseUrl}/api/v2/comment/${encodeURIComponent(String(episodeId))}?format=json`,
+      { method: 'GET' },
+      timeoutMs,
+      signal
+    );
+    return parseDandanplayComments(commentRes?.comments || []);
+  } catch {
+    return [];
+  }
 }
 

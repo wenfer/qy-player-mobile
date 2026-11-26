@@ -1,13 +1,15 @@
 import { create } from 'zustand';
 import TrackPlayer, { RepeatMode, State, Event } from 'react-native-track-player';
-import { JellyfinItem } from '../services/api/jellyfin-client';
 import { clientManager } from '../services/api/client-manager';
 import { audioPlayerService } from '../services/playback/audio-player-service';
 import { findCurrentLine, ParsedLrc } from '../core/lrc/lrc-parser';
+import { MusicTrackItem } from '../services/music-source/types';
+import { useMusicSourceStore } from '../services/music-source/music-source-store';
+import { resolveLxTrackStreamUrl } from '../services/music-source/lx-music-source';
 
 export interface MusicPlayerState {
-  currentTrack: JellyfinItem | null;
-  playlist: JellyfinItem[];
+  currentTrack: MusicTrackItem | null;
+  playlist: MusicTrackItem[];
   currentIndex: number;
   isPlaying: boolean;
   isBuffering: boolean;
@@ -21,8 +23,8 @@ export interface MusicPlayerState {
   isListenersAttached: boolean;
 
   // Actions
-  playSong: (song: JellyfinItem, playlist?: JellyfinItem[]) => Promise<void>;
-  playAll: (songs: JellyfinItem[], startIndex?: number, shuffle?: boolean) => Promise<void>;
+  playSong: (song: MusicTrackItem, playlist?: MusicTrackItem[]) => Promise<void>;
+  playAll: (songs: MusicTrackItem[], startIndex?: number, shuffle?: boolean) => Promise<void>;
   togglePlay: () => Promise<void>;
   next: () => Promise<void>;
   previous: () => Promise<void>;
@@ -60,9 +62,7 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
         const found = playlist.find((p) => p.Id === event.track?.id);
         if (found) {
           const client = clientManager.getActiveClient();
-          const lyrics = client
-            ? await audioPlayerService.fetchLyrics(found, client)
-            : null;
+          const lyrics = await audioPlayerService.fetchLyrics(found, client);
           set({
             currentTrack: found,
             currentIndex: playlist.indexOf(found),
@@ -100,35 +100,55 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
     set({ isListenersAttached: true });
   },
 
-  playSong: async (song: JellyfinItem, playlist?: JellyfinItem[]) => {
+  playSong: async (song: MusicTrackItem, playlist?: MusicTrackItem[]) => {
     const client = clientManager.getActiveClient();
-    if (!client) return;
+    let resolvedSong: MusicTrackItem = song;
 
-    const list = playlist && playlist.length > 0 ? playlist : [song];
-    const index = list.findIndex((s) => s.Id === song.Id);
+    if (song.ExternalSourceType === 'lx' && song.ExternalLazyResolve && song.ExternalSourceId) {
+      const lxCfg = useMusicSourceStore
+        .getState()
+        .sources.find((s) => s.id === song.ExternalSourceId && s.type === 'lx');
+      if (lxCfg && lxCfg.type === 'lx') {
+        const resolvedUrl = await resolveLxTrackStreamUrl(lxCfg, song);
+        if (resolvedUrl) {
+          resolvedSong = {
+            ...song,
+            ExternalAudioStreamUrl: resolvedUrl,
+            ExternalLazyResolve: false,
+          };
+        }
+      }
+    }
+
+    if (!client && !resolvedSong.ExternalAudioStreamUrl) return;
+
+    const list = (playlist && playlist.length > 0 ? playlist : [resolvedSong]).map((item) =>
+      item.Id === resolvedSong.Id ? resolvedSong : item
+    );
+    const index = list.findIndex((s) => s.Id === resolvedSong.Id);
     const effectiveIndex = index >= 0 ? index : 0;
 
     get().setupListeners();
 
     set({
-      currentTrack: song,
+      currentTrack: resolvedSong,
       playlist: list,
       currentIndex: effectiveIndex,
       isPlaying: true,
       currentTime: 0,
-      duration: (song.RunTimeTicks || 0) / 10000000,
+      duration: (resolvedSong.RunTimeTicks || 0) / 10000000,
       lyrics: null,
       currentLyricIndex: -1,
     });
 
-    await audioPlayerService.playTrack(song, list, client);
+    await audioPlayerService.playTrack(resolvedSong, list, client);
 
     // Fetch lyrics async
-    const lyrics = await audioPlayerService.fetchLyrics(song, client);
+    const lyrics = await audioPlayerService.fetchLyrics(resolvedSong, client);
     set({ lyrics });
   },
 
-  playAll: async (songs: JellyfinItem[], startIndex = 0, shuffle = false) => {
+  playAll: async (songs: MusicTrackItem[], startIndex = 0, shuffle = false) => {
     if (songs.length === 0) return;
     let list = [...songs];
 

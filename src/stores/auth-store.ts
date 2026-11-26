@@ -227,37 +227,38 @@ export const useAuthStore = create<AuthState>((set, get) => {
         return false;
       }
 
-      set({ isReconnecting: true });
+      // Immediately switch active server so UI updates & modal closes without blocking on network
+      AuthStorageService.setActiveServerId(serverId);
+      clientManager.setActiveServer(targetServer);
 
-      try {
-        // Update active server in storage and client manager
-        AuthStorageService.setActiveServerId(serverId);
-        clientManager.setActiveServer(targetServer);
+      set({
+        activeServerId: serverId,
+        activeServer: targetServer,
+        isAuthenticated: true,
+        isReconnecting: false,
+        reconnectStatus: 'checking',
+      });
 
-        // Optional quick health check
-        let isOnline = true;
-        try {
-          const client = clientManager.getActiveClient();
-          if (client) {
-            await client.discover();
-          }
-        } catch {
-          isOnline = false;
-        }
-
-        set({
-          activeServerId: serverId,
-          activeServer: targetServer,
-          isAuthenticated: true,
-          isReconnecting: false,
-          reconnectStatus: isOnline ? 'connected' : 'offline',
-        });
-
-        return true;
-      } catch {
-        set({ isReconnecting: false });
-        return false;
+      // Verify connectivity in background without blocking caller
+      const client = clientManager.getActiveClient();
+      if (client) {
+        client
+          .discover()
+          .then(() => {
+            if (get().activeServerId === serverId) {
+              set({ reconnectStatus: 'connected' });
+            }
+          })
+          .catch(() => {
+            if (get().activeServerId === serverId) {
+              set({ reconnectStatus: 'offline' });
+            }
+          });
+      } else {
+        set({ reconnectStatus: 'offline' });
       }
+
+      return true;
     },
 
     /**

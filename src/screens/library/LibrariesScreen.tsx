@@ -16,6 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { clientManager } from '../../services/api/client-manager';
+import { useAuthStore } from '../../stores/auth-store';
 import {
   JellyfinLibrary,
   JellyfinItem,
@@ -94,6 +95,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
+  const activeServerId = useAuthStore((s) => s.activeServer?.id ?? null);
   const client = clientManager.getActiveClient();
 
   const { width: windowWidth } = useWindowDimensions();
@@ -390,34 +392,41 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   // Load server libraries
   useEffect(() => {
     let isMounted = true;
-    if (client) {
-      client
-        .getViews()
-        .then((views) => {
-          if (isMounted) {
-            const videoViews = views.filter(
-              (v) =>
-                v.CollectionType?.toLowerCase() !== 'music' &&
-                v.CollectionType?.toLowerCase() !== 'audio'
-            );
-            setLibraries(videoViews);
-            if (videoViews.length > 0) {
-              setSelectedLibraryId((current) => {
-                const targetId = current || initialLibraryId;
-                if (targetId && videoViews.some((v) => v.Id === targetId)) {
-                  return targetId;
-                }
-                return videoViews[0].Id;
-              });
+    Promise.resolve().then(() => {
+      if (!isMounted) return;
+      setLibraries([]);
+      setItems([]);
+      setSelectedLibraryId(initialLibraryId);
+
+      if (client && activeServerId) {
+        client
+          .getViews()
+          .then((views) => {
+            if (isMounted) {
+              const videoViews = views.filter(
+                (v) =>
+                  v.CollectionType?.toLowerCase() !== 'music' &&
+                  v.CollectionType?.toLowerCase() !== 'audio'
+              );
+              setLibraries(videoViews);
+              if (videoViews.length > 0) {
+                setSelectedLibraryId((current) => {
+                  const targetId = current || initialLibraryId;
+                  if (targetId && videoViews.some((v) => v.Id === targetId)) {
+                    return targetId;
+                  }
+                  return videoViews[0].Id;
+                });
+              }
             }
-          }
-        })
-        .catch(() => {});
-    }
+          })
+          .catch(() => {});
+      }
+    });
     return () => {
       isMounted = false;
     };
-  }, [client, initialLibraryId]);
+  }, [client, activeServerId, initialLibraryId]);
 
   // Load server library items
   useEffect(() => {

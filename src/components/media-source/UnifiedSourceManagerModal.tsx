@@ -328,6 +328,11 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+        />
         <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
@@ -431,9 +436,11 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   servers.map((server) => {
                     const isActive = server.id === activeServerId;
                     return (
-                      <View
+                      <TouchableOpacity
                         key={server.id}
                         style={[styles.sourceItemCard, isActive && styles.sourceItemCardActive]}
+                        activeOpacity={0.75}
+                        onPress={() => handleSwitchServer(server)}
                       >
                         <View style={styles.sourceItemLeft}>
                           <View
@@ -465,15 +472,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                         </View>
 
                         <View style={styles.sourceItemRight}>
-                          {!isActive && (
-                            <TouchableOpacity
-                              style={styles.switchButton}
-                              onPress={() => handleSwitchServer(server)}
-                              activeOpacity={0.8}
-                            >
-                              <Text style={styles.switchButtonText}>切换</Text>
-                            </TouchableOpacity>
-                          )}
                           <TouchableOpacity
                             style={styles.deleteIconButton}
                             onPress={() => handleRemoveServer(server)}
@@ -482,7 +480,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                             <MaterialCommunityIcons name="trash-can-outline" size={17} color={colors.textMuted} />
                           </TouchableOpacity>
                         </View>
-                      </View>
+                      </TouchableOpacity>
                     );
                   })
                 )}

@@ -8,6 +8,8 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { MainTabNavigator } from './MainTabNavigator';
 import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
 import { VideoPlayerScreen } from '../screens/player/VideoPlayerScreen';
+import { FloatingPiPPlayer } from '../components/player/FloatingPiPPlayer';
+import { usePiPStore, PiPSession } from '../stores/pip-store';
 import { MusicScreen } from '../screens/music/MusicScreen';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
@@ -28,6 +30,7 @@ export interface VideoPlayerRoutePayload {
   seriesEpisodes?: (JellyfinItem | UnifiedMediaItem)[];
   customStreamUrl?: string;
   customHeaders?: Record<string, string>;
+  initialStartTimeSeconds?: number;
 }
 
 export type RootStackParamList = {
@@ -67,9 +70,24 @@ export const RootNavigator: React.FC = () => {
   };
 
   const launchPlayerScreen = (playData: VideoPlayerRoutePayload) => {
+    usePiPStore.getState().closePiP({ syncProgress: false });
     if (navigationRef.isReady()) {
       (navigationRef as any).navigate('VideoPlayer', playData);
     }
+  };
+
+  const handleExpandPiP = (pipSession: PiPSession) => {
+    usePiPStore.getState().closePiP({ syncProgress: false });
+    launchPlayerScreen({
+      item: pipSession.item,
+      episode: pipSession.episode,
+      previousEpisode: pipSession.previousEpisode,
+      nextEpisode: pipSession.nextEpisode,
+      seriesEpisodes: pipSession.seriesEpisodes,
+      customStreamUrl: pipSession.customStreamUrl,
+      customHeaders: pipSession.customHeaders,
+      initialStartTimeSeconds: pipSession.positionSeconds,
+    });
   };
 
   const handleOpenMusic = () => {
@@ -325,6 +343,7 @@ export const RootNavigator: React.FC = () => {
                   previousEpisode={calculatedPrevEpisode}
                   nextEpisode={calculatedNextEpisode}
                   seriesEpisodes={playingMedia.seriesEpisodes}
+                  initialStartTimeSeconds={playingMedia.initialStartTimeSeconds}
                   onClose={() => navigation.goBack()}
                   onPlayPreviousEpisode={switchEpisode}
                   onPlayNextEpisode={switchEpisode}
@@ -350,6 +369,9 @@ export const RootNavigator: React.FC = () => {
 
       {/* Global Music Player Modal (Vinyl / Lyrics) */}
       <MusicPlayerScreen />
+
+      {/* Global In-App Floating PiP Player */}
+      <FloatingPiPPlayer onExpand={handleExpandPiP} />
 
       {/* Cellular Data Traffic Warning Modal */}
       <CellularWarningModal

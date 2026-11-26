@@ -164,7 +164,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </Text>
             </TouchableOpacity>
 
-            {Boolean(activeServer) && onOpenMusic && (
+            {onOpenMusic && (
               <TouchableOpacity
                 style={styles.quickSourceBadge}
                 onPress={onOpenMusic}

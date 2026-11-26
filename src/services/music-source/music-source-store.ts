@@ -1,0 +1,97 @@
+import { create } from 'zustand';
+import { storageService } from '../storage/storage-service';
+import {
+  ImportedMusicSource,
+  LxMusicSourceConfig,
+  SubsonicSourceConfig,
+} from './types';
+
+const MUSIC_SOURCES_STORAGE_KEY = '@qy_imported_music_sources_v1';
+const ACTIVE_MUSIC_SOURCE_KEY = '@qy_active_music_source_id_v1';
+
+export type ActiveMusicSourceId = 'emby' | string;
+
+interface MusicSourceStoreState {
+  sources: ImportedMusicSource[];
+  activeSourceId: ActiveMusicSourceId;
+  addSubsonicSource: (
+    config: Omit<SubsonicSourceConfig, 'id' | 'type' | 'createdAt'>
+  ) => SubsonicSourceConfig;
+  addLxSource: (
+    config: Omit<LxMusicSourceConfig, 'id' | 'type' | 'createdAt'>
+  ) => LxMusicSourceConfig;
+  removeSource: (id: string) => void;
+  setActiveSourceId: (id: ActiveMusicSourceId) => void;
+  getActiveImportedSource: () => ImportedMusicSource | undefined;
+}
+
+function loadSources(): ImportedMusicSource[] {
+  try {
+    const raw = storageService.preferences.getString(MUSIC_SOURCES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ImportedMusicSource[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSources(sources: ImportedMusicSource[]): void {
+  storageService.preferences.setString(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(sources));
+}
+
+function loadActiveSourceId(): ActiveMusicSourceId {
+  return storageService.preferences.getString(ACTIVE_MUSIC_SOURCE_KEY) || 'emby';
+}
+
+export const useMusicSourceStore = create<MusicSourceStoreState>((set, get) => ({
+  sources: loadSources(),
+  activeSourceId: loadActiveSourceId(),
+
+  addSubsonicSource: (config) => {
+    const created: SubsonicSourceConfig = {
+      ...config,
+      id: `subsonic_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type: 'subsonic',
+      createdAt: Date.now(),
+    };
+    const next = [...get().sources, created];
+    saveSources(next);
+    storageService.preferences.setString(ACTIVE_MUSIC_SOURCE_KEY, created.id);
+    set({ sources: next, activeSourceId: created.id });
+    return created;
+  },
+
+  addLxSource: (config) => {
+    const created: LxMusicSourceConfig = {
+      ...config,
+      id: `lx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type: 'lx',
+      createdAt: Date.now(),
+    };
+    const next = [...get().sources, created];
+    saveSources(next);
+    storageService.preferences.setString(ACTIVE_MUSIC_SOURCE_KEY, created.id);
+    set({ sources: next, activeSourceId: created.id });
+    return created;
+  },
+
+  removeSource: (id) => {
+    const next = get().sources.filter((s) => s.id !== id);
+    saveSources(next);
+    const nextActive = get().activeSourceId === id ? 'emby' : get().activeSourceId;
+    storageService.preferences.setString(ACTIVE_MUSIC_SOURCE_KEY, nextActive);
+    set({ sources: next, activeSourceId: nextActive });
+  },
+
+  setActiveSourceId: (id) => {
+    storageService.preferences.setString(ACTIVE_MUSIC_SOURCE_KEY, id);
+    set({ activeSourceId: id });
+  },
+
+  getActiveImportedSource: () => {
+    const { sources, activeSourceId } = get();
+    if (activeSourceId === 'emby') return undefined;
+    return sources.find((s) => s.id === activeSourceId);
+  },
+}));

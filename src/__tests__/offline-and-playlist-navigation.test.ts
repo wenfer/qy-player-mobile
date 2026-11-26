@@ -14,7 +14,7 @@ describe('Cross-Screen Offline Download, Playlist & Watch History Navigation Int
   });
 
   describe('Offline Download Playback Dispatcher', () => {
-    it('creates synthetic JellyfinItem with localUri for seamless offline video playback', () => {
+    it('creates synthetic JellyfinItem with localUri for offline video playback', () => {
       const mockDownload: DownloadItem = {
         id: 'dl_001',
         title: '奥本海默 (4K Remux)',

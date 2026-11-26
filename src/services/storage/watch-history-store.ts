@@ -169,3 +169,40 @@ export function calculateWatchHistoryAnalytics(records: WatchHistoryRecord[]): W
   };
 }
 
+export interface RecentPlaybackProgress {
+  positionSeconds: number;
+  durationSeconds: number;
+  isFinished?: boolean;
+  updatedAt: number;
+}
+
+const recentPlaybackProgressMap = new Map<string, RecentPlaybackProgress>();
+
+export function setRecentPlaybackProgress(
+  itemId: string,
+  positionSeconds: number,
+  durationSeconds = 0,
+  isFinished?: boolean
+): void {
+  if (!itemId || positionSeconds < 0) return;
+  recentPlaybackProgressMap.set(itemId, {
+    positionSeconds,
+    durationSeconds,
+    isFinished: isFinished ?? (durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95),
+    updatedAt: Date.now(),
+  });
+}
+
+export function getRecentPlaybackProgress(
+  itemId: string,
+  maxAgeMs = 30000
+): RecentPlaybackProgress | undefined {
+  const entry = recentPlaybackProgressMap.get(itemId);
+  if (!entry) return undefined;
+  if (Date.now() - entry.updatedAt > maxAgeMs) {
+    recentPlaybackProgressMap.delete(itemId);
+    return undefined;
+  }
+  return entry;
+}
+

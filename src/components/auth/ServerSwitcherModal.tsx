@@ -92,6 +92,11 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+        />
         <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
@@ -153,12 +158,12 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                 : null;
 
               return (
-                <View style={[styles.serverCard, isActive && styles.activeServerCard]}>
-                  <TouchableOpacity
-                    style={styles.cardMain}
-                    activeOpacity={0.7}
-                    onPress={() => handleSwitch(item)}
-                  >
+                <TouchableOpacity
+                  style={[styles.serverCard, isActive && styles.activeServerCard]}
+                  activeOpacity={0.75}
+                  onPress={() => handleSwitch(item)}
+                >
+                  <View style={styles.cardMain}>
                     <View
                       style={[
                         styles.iconBox,
@@ -205,21 +210,14 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                         )}
                       </View>
                     </View>
-                  </TouchableOpacity>
+                  </View>
 
                   <View style={styles.cardActions}>
-                    {isActive ? (
+                    {isActive && (
                       <View style={styles.activeTag}>
                         <View style={styles.onlineDot} />
                         <Text style={styles.activeTagText}>当前使用</Text>
                       </View>
-                    ) : (
-                      <TouchableOpacity
-                        style={styles.switchBtn}
-                        onPress={() => handleSwitch(item)}
-                      >
-                        <Text style={styles.switchBtnText}>切换</Text>
-                      </TouchableOpacity>
                     )}
 
                     <TouchableOpacity
@@ -230,7 +228,7 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
                       <MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             }}
           />

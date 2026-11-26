@@ -5,13 +5,16 @@ import TrackPlayer, {
   Track,
   State,
 } from 'react-native-track-player';
-import { JellyfinClient, JellyfinItem } from '../api/jellyfin-client';
+import { JellyfinClient } from '../api/jellyfin-client';
 import { parseLrc, ParsedLrc } from '../../core/lrc/lrc-parser';
+import { MusicTrackItem } from '../music-source/types';
+import { useMusicSourceStore } from '../music-source/music-source-store';
+import { SubsonicClient } from '../music-source/subsonic-client';
 
 export class AudioPlayerService {
   private static instance: AudioPlayerService;
   private isInitialized = false;
-  private currentItem: JellyfinItem | null = null;
+  private currentItem: MusicTrackItem | null = null;
   private activeClient: JellyfinClient | null = null;
   private playSessionId: string | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -74,28 +77,32 @@ export class AudioPlayerService {
   }
 
   /**
-   * Convert JellyfinItem to TrackPlayer Track
+   * Convert MusicTrackItem (Jellyfin or external source) to TrackPlayer Track
    */
-  public buildTrack(item: JellyfinItem, client: JellyfinClient): Track {
+  public buildTrack(item: MusicTrackItem, client: JellyfinClient | null): Track {
     const artistName =
       item.Artists?.join(', ') || item.AlbumArtist || '未知歌手';
-    const artworkUrl = client.getImageUrl(
-      item.AlbumId || item.Id,
-      'Primary',
-      500
-    );
+    const artworkUrl =
+      item.ExternalArtworkUrl ||
+      (client ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 500) : undefined);
+    const streamUrl =
+      item.ExternalAudioStreamUrl ||
+      (client ? client.getAudioStreamUrl(item.Id) : '');
+    const headers =
+      item.ExternalHeaders ||
+      (!item.ExternalAudioStreamUrl && client?.accessToken
+        ? { 'X-Emby-Token': client.accessToken }
+        : undefined);
 
     return {
       id: item.Id,
-      url: client.getAudioStreamUrl(item.Id),
+      url: streamUrl,
       title: item.Name,
       artist: artistName,
       album: item.Album || item.Name,
       artwork: artworkUrl,
       duration: item.RunTimeTicks ? item.RunTimeTicks / 10000000 : 0,
-      headers: {
-        'X-Emby-Token': client.accessToken || '',
-      },
+      headers,
     };
   }
 
@@ -103,9 +110,9 @@ export class AudioPlayerService {
    * Play a track or playlist
    */
   public async playTrack(
-    item: JellyfinItem,
-    playlist: JellyfinItem[],
-    client: JellyfinClient
+    item: MusicTrackItem,
+    playlist: MusicTrackItem[],
+    client: JellyfinClient | null
   ): Promise<void> {
     await this.setup();
 
@@ -114,8 +121,12 @@ export class AudioPlayerService {
     this.playSessionId = `audio_session_${item.Id}_${Date.now()}`;
 
     // Convert full playlist to tracks
-    const tracks = playlist.map((p) => this.buildTrack(p, client));
-    const targetIndex = playlist.findIndex((p) => p.Id === item.Id);
+    const tracks = playlist
+      .map((p) => this.buildTrack(p, client))
+      .filter((t) => Boolean(t.url));
+    if (tracks.length === 0) return;
+
+    const targetIndex = tracks.findIndex((t) => t.id === item.Id);
     const initialIndex = targetIndex >= 0 ? targetIndex : 0;
 
     await TrackPlayer.reset();
@@ -123,9 +134,11 @@ export class AudioPlayerService {
     await TrackPlayer.skip(initialIndex);
     await TrackPlayer.play();
 
-    // Start server progress reporting
-    await this.reportStart();
-    this.startHeartbeat();
+    // Start server progress reporting only for Emby/Jellyfin native items
+    if (client && !item.ExternalSourceType) {
+      await this.reportStart();
+      this.startHeartbeat();
+    }
   }
 
   public async pause(): Promise<void> {
@@ -170,10 +183,31 @@ export class AudioPlayerService {
    * Fetch and parse lyrics for a music track
    */
   public async fetchLyrics(
-    item: JellyfinItem,
-    client: JellyfinClient
+    item: MusicTrackItem,
+    client: JellyfinClient | null
   ): Promise<ParsedLrc | null> {
     try {
+      if (item.ExternalLrcContent) {
+        return parseLrc(item.ExternalLrcContent);
+      }
+
+      if (item.ExternalSourceType === 'subsonic' && item.ExternalSourceId) {
+        const subsonicCfg = useMusicSourceStore
+          .getState()
+          .sources.find((s) => s.id === item.ExternalSourceId && s.type === 'subsonic');
+        if (subsonicCfg && subsonicCfg.type === 'subsonic') {
+          const subClient = new SubsonicClient(subsonicCfg);
+          const artist = item.Artists?.[0] || item.AlbumArtist;
+          const rawLyrics = await subClient.getLyrics(artist, item.Name);
+          if (rawLyrics) {
+            return parseLrc(rawLyrics);
+          }
+        }
+        return null;
+      }
+
+      if (!client || item.ExternalSourceType) return null;
+
       const data = await client.getLyrics(item.Id);
       if (!data || !data.Lyrics || data.Lyrics.length === 0) {
         return null;

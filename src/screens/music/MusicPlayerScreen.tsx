@@ -24,6 +24,7 @@ import { RepeatMode } from 'react-native-track-player';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
 import { LrcLine } from '../../core/lrc/lrc-parser';
+import { AudioSpectrumVisualizer } from '../../components/music/AudioSpectrumVisualizer';
 import { colors } from '../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -52,7 +53,7 @@ export const MusicPlayerScreen: React.FC = () => {
     playSong,
   } = useMusicStore();
 
-  const [activeTab, setActiveTab] = useState<'vinyl' | 'lyrics'>('vinyl');
+  const [activeTab, setActiveTab] = useState<'spectrum' | 'vinyl' | 'lyrics'>('spectrum');
   const [showPlaylistDrawer, setShowPlaylistDrawer] = useState(false);
 
   // FlatList ref for lyric auto-scroll
@@ -98,9 +99,11 @@ export const MusicPlayerScreen: React.FC = () => {
   if (!currentTrack || !isPlayerModalVisible) return null;
 
   const client = clientManager.getActiveClient();
-  const artworkUrl = client
-    ? client.getImageUrl(currentTrack.AlbumId || currentTrack.Id, 'Primary', 600)
-    : undefined;
+  const artworkUrl =
+    currentTrack.ExternalArtworkUrl ||
+    (client
+      ? client.getImageUrl(currentTrack.AlbumId || currentTrack.Id, 'Primary', 600)
+      : undefined);
 
   const artistName =
     currentTrack.Artists?.join(', ') || currentTrack.AlbumArtist || '未知歌手';
@@ -145,8 +148,23 @@ export const MusicPlayerScreen: React.FC = () => {
             <MaterialCommunityIcons name="chevron-down" size={28} color="#F3F4F6" />
           </TouchableOpacity>
 
-          {/* Tab Switcher: Vinyl vs Lyrics */}
+          {/* Tab Switcher: Spectrum vs Vinyl vs Lyrics */}
           <View style={styles.tabSwitcher}>
+            <TouchableOpacity
+              style={[styles.tabButton, activeTab === 'spectrum' && styles.tabButtonActive]}
+              onPress={() => setActiveTab('spectrum')}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === 'spectrum' && styles.tabTextActive,
+                ]}
+              >
+                频谱
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[styles.tabButton, activeTab === 'vinyl' && styles.tabButtonActive]}
               onPress={() => setActiveTab('vinyl')}
@@ -158,7 +176,7 @@ export const MusicPlayerScreen: React.FC = () => {
                   activeTab === 'vinyl' && styles.tabTextActive,
                 ]}
               >
-                歌曲
+                封面
               </Text>
             </TouchableOpacity>
 
@@ -188,9 +206,15 @@ export const MusicPlayerScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* 2. Main Middle Area: Vinyl Record or Lyrics */}
+        {/* 2. Main Middle Area: Spectrum, Vinyl Record, or Lyrics */}
         <View style={styles.centerArea}>
-          {activeTab === 'vinyl' ? (
+          {activeTab === 'spectrum' ? (
+            <AudioSpectrumVisualizer
+              isPlaying={isPlaying}
+              artworkUrl={artworkUrl}
+              trackTitle={currentTrack.Name}
+            />
+          ) : activeTab === 'vinyl' ? (
             /* Vinyl Disc with Tonearm (黑胶唱片) */
             <View style={styles.vinylContainer}>
               {/* Tonearm */}
@@ -506,7 +530,7 @@ const styles = StyleSheet.create({
     borderColor: '#263449',
   },
   tabButton: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 16,
   },
