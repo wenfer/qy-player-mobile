@@ -206,3 +206,8 @@ export function getRecentPlaybackProgress(
   return entry;
 }
 
+export function clearRecentPlaybackProgress(itemId: string): void {
+  if (!itemId) return;
+  recentPlaybackProgressMap.delete(itemId);
+}
+

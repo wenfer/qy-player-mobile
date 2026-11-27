@@ -100,7 +100,8 @@ export const RootNavigator: React.FC = () => {
     item: JellyfinItem,
     episode?: JellyfinItem,
     nextEpisode?: JellyfinItem,
-    seriesEpisodes?: JellyfinItem[]
+    seriesEpisodes?: JellyfinItem[],
+    options?: { initialStartTimeSeconds?: number }
   ) => {
     let previousEpisode: JellyfinItem | undefined;
     if (episode && seriesEpisodes && seriesEpisodes.length > 0) {
@@ -119,6 +120,9 @@ export const RootNavigator: React.FC = () => {
       nextEpisode,
       seriesEpisodes,
       customStreamUrl: isOfflineReady ? download?.localUri : undefined,
+      ...(options?.initialStartTimeSeconds !== undefined
+        ? { initialStartTimeSeconds: options.initialStartTimeSeconds }
+        : {}),
     };
 
     if (isOfflineReady) {
@@ -331,6 +335,7 @@ export const RootNavigator: React.FC = () => {
                   episode: targetEp,
                   previousEpisode: upcomingPrev,
                   nextEpisode: upcomingNext,
+                  initialStartTimeSeconds: undefined,
                 });
               };
 

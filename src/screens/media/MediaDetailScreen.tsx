@@ -36,7 +36,15 @@ import {
 import { evaluateAndRankVersions } from '../../services/playback/smart-version-selector';
 import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
 import { useDownloadStore, formatBytes } from '../../services/storage/download-store';
-import { getRecentPlaybackProgress } from '../../services/storage/watch-history-store';
+import {
+  getRecentPlaybackProgress,
+  clearRecentPlaybackProgress,
+} from '../../services/storage/watch-history-store';
+import {
+  mergeRecentProgressIntoItem,
+  pickSeriesTargetEpisodeIndex,
+  resolveItemResumeSeconds,
+} from '../../services/playback/resume-seek-helper';
 import { doubanService, DoubanMovieInfo } from '../../services/sync/douban-service';
 import { traktService } from '../../services/sync/trakt-service';
 import { useSyncSettingsStore } from '../../services/storage/sync-settings';
@@ -51,7 +59,8 @@ interface MediaDetailScreenProps {
     item: JellyfinItem,
     episode?: JellyfinItem,
     nextEpisode?: JellyfinItem,
-    seriesEpisodes?: JellyfinItem[]
+    seriesEpisodes?: JellyfinItem[],
+    options?: { initialStartTimeSeconds?: number }
   ) => void;
   onSelectMedia?: (item: JellyfinItem) => void;
 }
@@ -354,7 +363,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         .getItemDetails(itemId)
         .then((detail) => {
           if (isMounted) {
-            setItem(detail);
+            setItem(mergeRecentProgressIntoItem(detail, getRecentPlaybackProgress(itemId, 120000)));
             setIsLoading(false);
           }
         })
@@ -425,7 +434,11 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         .getEpisodes(item.Id, selectedSeasonId)
         .then((loadedEpisodes) => {
           if (isMounted) {
-            setEpisodes(loadedEpisodes);
+            setEpisodes(
+              loadedEpisodes.map((ep) =>
+                mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000))
+              )
+            );
             setIsLoadingEpisodes(false);
           }
         })
@@ -452,36 +465,13 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       }
 
       // 1. Immediately apply cached exit progress so UI updates without waiting for server
-      const recentItem = getRecentPlaybackProgress(itemId);
+      const recentItem = getRecentPlaybackProgress(itemId, 120000);
       if (recentItem) {
-        const ticks = Math.floor(recentItem.positionSeconds * 10000000);
-        setItem((prev) =>
-          prev
-            ? {
-                ...prev,
-                UserData: {
-                  ...prev.UserData,
-                  PlaybackPositionTicks: ticks,
-                  ...(recentItem.isFinished ? { Played: true } : {}),
-                },
-              }
-            : prev
-        );
+        setItem((prev) => (prev ? mergeRecentProgressIntoItem(prev, recentItem) : prev));
       }
 
       setEpisodes((prev) =>
-        prev.map((ep) => {
-          const epProgress = getRecentPlaybackProgress(ep.Id);
-          if (!epProgress) return ep;
-          return {
-            ...ep,
-            UserData: {
-              ...ep.UserData,
-              PlaybackPositionTicks: Math.floor(epProgress.positionSeconds * 10000000),
-              ...(epProgress.isFinished ? { Played: true } : {}),
-            },
-          };
-        })
+        prev.map((ep) => mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000)))
       );
 
       // 2. Sync latest details & episodes from server
@@ -491,20 +481,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           .getItemDetails(itemId)
           .then((detail) => {
             if (!isActive) return;
-            const latestLocal = getRecentPlaybackProgress(itemId, 15000);
-            if (latestLocal) {
-              const localTicks = Math.floor(latestLocal.positionSeconds * 10000000);
-              setItem({
-                ...detail,
-                UserData: {
-                  ...detail.UserData,
-                  PlaybackPositionTicks: localTicks,
-                  ...(latestLocal.isFinished ? { Played: true } : {}),
-                },
-              });
-            } else {
-              setItem(detail);
-            }
+            setItem(mergeRecentProgressIntoItem(detail, getRecentPlaybackProgress(itemId, 120000)));
           })
           .catch(() => {});
 
@@ -514,18 +491,9 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
             .then((loadedEpisodes) => {
               if (!isActive) return;
               setEpisodes(
-                loadedEpisodes.map((ep) => {
-                  const latestEp = getRecentPlaybackProgress(ep.Id, 15000);
-                  if (!latestEp) return ep;
-                  return {
-                    ...ep,
-                    UserData: {
-                      ...ep.UserData,
-                      PlaybackPositionTicks: Math.floor(latestEp.positionSeconds * 10000000),
-                      ...(latestEp.isFinished ? { Played: true } : {}),
-                    },
-                  };
-                })
+                loadedEpisodes.map((ep) =>
+                  mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000))
+                )
               );
             })
             .catch(() => {});
@@ -614,26 +582,21 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     return hours > 0 ? `${hours}小时 ${mins}分钟` : `${mins}分钟`;
   };
 
-  // Playback resume calculation
+  // Playback resume calculation (consistent with resolveSingleResume 30s..90% rule)
   let resumeText = '开始播放';
-  const hasResume = Boolean(
-    item.Type !== 'BoxSet' &&
-    item.Type !== 'Series' &&
-    item.UserData?.PlaybackPositionTicks &&
-    item.UserData.PlaybackPositionTicks > 0
-  );
+  const resumeSeconds =
+    item.Type !== 'BoxSet' && item.Type !== 'Series'
+      ? resolveItemResumeSeconds(item)
+      : 0;
+  const hasResume = resumeSeconds > 0;
 
   if (item.Type === 'BoxSet') {
     resumeText = collectionItems.length > 0 ? `播放首部 (${collectionItems[0].Name})` : '播放合集影片';
-  } else if (
-    item.UserData?.PlaybackPositionTicks &&
-    item.RunTimeTicks &&
-    item.RunTimeTicks > 0
-  ) {
-    const resumeSecs = Math.floor(item.UserData.PlaybackPositionTicks / 10000000);
+  } else if (hasResume) {
+    const resumeSecs = Math.floor(resumeSeconds);
     if (resumeSecs >= 60) {
       resumeText = `继续播放 (${Math.floor(resumeSecs / 60)}分钟处)`;
-    } else if (resumeSecs > 0) {
+    } else {
       resumeText = `继续播放 (${resumeSecs}秒处)`;
     }
   }
@@ -655,8 +618,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   const handleMainPlayPress = () => {
     if (item.Type === 'Series' && chronologicalEpisodes.length > 0) {
-      const targetIdx = chronologicalEpisodes.findIndex((ep) => !ep.UserData?.Played);
-      const chosenIdx = targetIdx >= 0 ? targetIdx : 0;
+      const chosenIdx = pickSeriesTargetEpisodeIndex(chronologicalEpisodes);
       const targetEp = chronologicalEpisodes[chosenIdx];
       const nextEp = chronologicalEpisodes[chosenIdx + 1];
       onPlay(getPlayableItemWithSelectedSource(item), targetEp, nextEp, chronologicalEpisodes);
@@ -671,13 +633,14 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   const handleRestartPlayPress = () => {
     const baseItem = getPlayableItemWithSelectedSource(item);
+    clearRecentPlaybackProgress(baseItem.Id);
     const restartedItem: JellyfinItem = {
       ...baseItem,
       UserData: baseItem.UserData
         ? { ...baseItem.UserData, PlaybackPositionTicks: 0 }
         : { PlaybackPositionTicks: 0, Played: false, PlayCount: 0, IsFavorite: false },
     };
-    onPlay(restartedItem);
+    onPlay(restartedItem, undefined, undefined, undefined, { initialStartTimeSeconds: 0 });
   };
 
   const targetDownloadItem =
@@ -1862,7 +1825,9 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                               IsFavorite: false,
                             },
                       };
-                      onPlay(seekItem);
+                      onPlay(seekItem, undefined, undefined, undefined, {
+                        initialStartTimeSeconds: bm.timeSeconds,
+                      });
                     }}
                     activeOpacity={0.8}
                   >

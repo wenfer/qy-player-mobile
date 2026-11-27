@@ -10,7 +10,6 @@ import {
   ScrollView,
   PanResponder,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../services/playback/video-playback-service';
@@ -632,120 +631,75 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         ]
       : [styles.subtitleMenu, popoverPos];
 
+  const renderVerticalHud = (
+    value: number,
+    iconName: React.ComponentProps<typeof MaterialCommunityIcons>['name'],
+    accentColor: string,
+    sideStyle: { left: number } | { right: number }
+  ) => {
+    const percent = Math.round(Math.max(0, Math.min(1, value)) * 100);
+    return (
+      <View pointerEvents="none" style={[styles.verticalHudWrapper, sideStyle]}>
+        <View style={styles.verticalHudBox}>
+          <MaterialCommunityIcons name={iconName} size={20} color={accentColor} />
+          <View style={styles.verticalHudBarBg}>
+            <View
+              style={[
+                styles.verticalHudBarFill,
+                {
+                  height: `${percent}%`,
+                  backgroundColor: accentColor,
+                },
+              ]}
+            />
+          </View>
+          <Text style={styles.verticalHudPercent}>{percent}%</Text>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* HUD Floating Overlays (Always visible even if controls are hidden) */}
-      {/* 1. Brightness HUD (Left side) */}
-      {brightnessHud !== null && brightnessHud !== undefined && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.brightnessHudBox,
-            { left: Math.max(insets.left, 20) + 16 },
-          ]}
-        >
-          <MaterialCommunityIcons
-            name={
-              brightnessHud >= 0.7
-                ? 'brightness-7'
-                : brightnessHud >= 0.3
-                ? 'brightness-6'
-                : 'brightness-5'
-            }
-            size={28}
-            color="#FBBF24"
-          />
-          <Text style={styles.hudTitle}>亮度 {Math.round(brightnessHud * 100)}%</Text>
-          <View style={styles.hudBarBg}>
-            <View
-              style={[
-                styles.hudBarFill,
-                {
-                  width: `${Math.round(brightnessHud * 100)}%`,
-                  backgroundColor: '#FBBF24',
-                },
-              ]}
-            />
-          </View>
-        </View>
-      )}
+      {/* 1. Brightness HUD (Left side, vertical) */}
+      {brightnessHud !== null &&
+        brightnessHud !== undefined &&
+        renderVerticalHud(
+          brightnessHud,
+          brightnessHud >= 0.7
+            ? 'brightness-7'
+            : brightnessHud >= 0.3
+            ? 'brightness-6'
+            : 'brightness-5',
+          '#FBBF24',
+          { left: Math.max(insets.left, 20) + 16 }
+        )}
 
-      {/* 2. Volume HUD (Right side) */}
-      {volumeHud !== null && volumeHud !== undefined && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.volumeHudBox,
-            { right: Math.max(insets.right, 20) + 16 },
-          ]}
-        >
-          <MaterialCommunityIcons
-            name={
-              volumeHud === 0
-                ? 'volume-mute'
-                : volumeHud < 0.35
-                ? 'volume-low'
-                : volumeHud < 0.7
-                ? 'volume-medium'
-                : 'volume-high'
-            }
-            size={28}
-            color="#60A5FA"
-          />
-          <Text style={styles.hudTitle}>音量 {Math.round(volumeHud * 100)}%</Text>
-          <View style={styles.hudBarBg}>
-            <View
-              style={[
-                styles.hudBarFill,
-                {
-                  width: `${Math.round(volumeHud * 100)}%`,
-                  backgroundColor: '#60A5FA',
-                },
-              ]}
-            />
-          </View>
-        </View>
-      )}
+      {/* 2. Volume HUD (Right side, vertical) */}
+      {volumeHud !== null &&
+        volumeHud !== undefined &&
+        renderVerticalHud(
+          volumeHud,
+          volumeHud === 0
+            ? 'volume-mute'
+            : volumeHud < 0.35
+            ? 'volume-low'
+            : volumeHud < 0.7
+            ? 'volume-medium'
+            : 'volume-high',
+          '#60A5FA',
+          { right: Math.max(insets.right, 20) + 16 }
+        )}
 
       {/* 3. Fast Seek HUD */}
       {seekHud && (
         <View style={styles.seekHudBox} pointerEvents="none">
-          {seekHudPreview?.mode === 'trickplay' && seekHudPreview.trickplayCrop ? (
-            <View
-              style={[
-                styles.seekHudThumbWrap,
-                {
-                  width: seekHudPreview.trickplayCrop.previewWidth,
-                  height: seekHudPreview.trickplayCrop.previewHeight,
-                },
-              ]}
-            >
-              <Image
-                source={{ uri: seekHudPreview.trickplayCrop.sheetUrl }}
-                style={{
-                  width: seekHudPreview.trickplayCrop.spriteSheetWidth,
-                  height: seekHudPreview.trickplayCrop.spriteSheetHeight,
-                  marginLeft: seekHudPreview.trickplayCrop.offsetX,
-                  marginTop: seekHudPreview.trickplayCrop.offsetY,
-                }}
-                contentFit="fill"
-              />
-            </View>
-          ) : seekHudPreview?.imageUrl ? (
-            <View style={styles.seekHudThumbWrap}>
-              <Image
-                source={{ uri: seekHudPreview.imageUrl }}
-                style={styles.seekHudThumbImage}
-                contentFit="cover"
-              />
-            </View>
-          ) : (
-            <MaterialCommunityIcons
-              name={seekHud.delta >= 0 ? 'fast-forward' : 'rewind'}
-              size={30}
-              color={colors.primary}
-            />
-          )}
+          <MaterialCommunityIcons
+            name={seekHud.delta >= 0 ? 'fast-forward' : 'rewind'}
+            size={30}
+            color={colors.primary}
+          />
           <Text style={styles.seekHudTarget}>
             <Text style={styles.seekHudTargetCurrent}>
               {formatTime(seekHud.targetTime)}
@@ -3052,66 +3006,39 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </View>
             )}
 
-            {/* Floating Scrubbing Thumbnail & Chapter Preview Card */}
-            {scrubTime !== null && duration > 0 && (
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.scrubPreviewCard,
-                  {
-                    left: Math.max(
-                      8,
-                      Math.min(
-                        Math.max(8, seekBarWidth - 156),
-                        (progressPercent / 100) * seekBarWidth - 78
-                      )
-                    ),
-                  },
-                ]}
-              >
-                {scrubPreview?.mode === 'trickplay' && scrubPreview.trickplayCrop ? (
-                  <View
-                    style={[
-                      styles.scrubThumbBox,
-                      {
-                        width: scrubPreview.trickplayCrop.previewWidth,
-                        height: scrubPreview.trickplayCrop.previewHeight,
-                      },
-                    ]}
-                  >
-                    <Image
-                      source={{ uri: scrubPreview.trickplayCrop.sheetUrl }}
-                      style={{
-                        width: scrubPreview.trickplayCrop.spriteSheetWidth,
-                        height: scrubPreview.trickplayCrop.spriteSheetHeight,
-                        marginLeft: scrubPreview.trickplayCrop.offsetX,
-                        marginTop: scrubPreview.trickplayCrop.offsetY,
-                      }}
-                      contentFit="fill"
-                    />
-                  </View>
-                ) : scrubPreview?.imageUrl ? (
-                  <View style={styles.scrubThumbBox}>
-                    <Image
-                      source={{ uri: scrubPreview.imageUrl }}
-                      style={styles.scrubThumbImage}
-                      contentFit="cover"
-                    />
-                  </View>
-                ) : null}
-
-                <View style={styles.scrubMetaBox}>
-                  <Text style={styles.scrubTimeText}>
-                    {formatTime(scrubTime)}
-                  </Text>
-                  {scrubPreview?.chapterName ? (
-                    <Text style={styles.scrubChapterText} numberOfLines={1}>
-                      {scrubPreview.chapterName}
+            {/* Floating Scrubbing Time & Chapter Badge (No Thumbnail Preview) */}
+            {scrubTime !== null && duration > 0 && (() => {
+              const scrubCardWidth = scrubPreview?.chapterName ? 136 : 80;
+              return (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.scrubPreviewCard,
+                    {
+                      width: scrubCardWidth,
+                      left: Math.max(
+                        8,
+                        Math.min(
+                          Math.max(8, seekBarWidth - scrubCardWidth),
+                          (progressPercent / 100) * seekBarWidth - scrubCardWidth / 2
+                        )
+                      ),
+                    },
+                  ]}
+                >
+                  <View style={styles.scrubMetaBox}>
+                    <Text style={styles.scrubTimeText}>
+                      {formatTime(scrubTime)}
                     </Text>
-                  ) : null}
+                    {scrubPreview?.chapterName ? (
+                      <Text style={styles.scrubChapterText} numberOfLines={1}>
+                        {scrubPreview.chapterName}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
-              </View>
-            )}
+              );
+            })()}
 
             {/* Interactive Scrubbing Progress Bar (Supports Both Tap & Drag) */}
             <View
@@ -3899,41 +3826,46 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
-  brightnessHudBox: {
+  verticalHudWrapper: {
     position: 'absolute',
-    top: '35%',
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    zIndex: 90,
+  },
+  verticalHudBox: {
     backgroundColor: 'rgba(11, 13, 20, 0.92)',
-    borderRadius: 12,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: 'rgba(238, 240, 245, 0.14)',
-    paddingVertical: 14,
-    paddingHorizontal: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    zIndex: 90,
-    width: 130,
+    width: 48,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 8,
     elevation: 8,
   },
-  volumeHudBox: {
-    position: 'absolute',
-    top: '35%',
-    backgroundColor: 'rgba(11, 13, 20, 0.92)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(238, 240, 245, 0.14)',
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    zIndex: 90,
-    width: 130,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
+  verticalHudBarBg: {
+    width: 4,
+    height: 100,
+    backgroundColor: 'rgba(238, 240, 245, 0.16)',
+    borderRadius: 2,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    marginVertical: 10,
+  },
+  verticalHudBarFill: {
+    width: '100%',
+    borderRadius: 2,
+  },
+  verticalHudPercent: {
+    color: '#eef0f5',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   hudBox: {
     position: 'absolute',
@@ -3948,24 +3880,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 90,
     width: 140,
-  },
-  hudTitle: {
-    color: '#eef0f5',
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 6,
-    marginBottom: 8,
-  },
-  hudBarBg: {
-    width: '100%',
-    height: 3,
-    backgroundColor: 'rgba(238, 240, 245, 0.12)',
-    borderRadius: 1.5,
-    overflow: 'hidden',
-  },
-  hudBarFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
   },
   seekHudBox: {
     position: 'absolute',
@@ -4616,11 +4530,11 @@ const styles = StyleSheet.create({
   },
   scrubPreviewCard: {
     position: 'absolute',
-    bottom: 66,
-    width: 156,
+    bottom: 64,
     backgroundColor: 'rgba(15, 23, 42, 0.94)',
     borderRadius: 10,
-    padding: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     shadowColor: '#000',
@@ -4629,18 +4543,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 6,
     zIndex: 35,
-  },
-  scrubThumbBox: {
-    width: 148,
-    height: 83,
-    borderRadius: 7,
-    overflow: 'hidden',
-    backgroundColor: '#0B0F1A',
-    marginBottom: 4,
-  },
-  scrubThumbImage: {
-    width: '100%',
-    height: '100%',
   },
   scrubMetaBox: {
     alignItems: 'center',
@@ -4658,20 +4560,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500',
     marginTop: 1,
-  },
-  seekHudThumbWrap: {
-    width: 148,
-    height: 83,
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: '#0B0F1A',
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  seekHudThumbImage: {
-    width: '100%',
-    height: '100%',
   },
   seekHudChapterText: {
     color: '#93C5FD',

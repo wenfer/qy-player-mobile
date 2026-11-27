@@ -16,6 +16,7 @@ import Video, {
   VideoRef,
   OnProgressData,
   OnLoadData,
+  OnSeekData,
   OnVideoErrorData,
   OnPictureInPictureStatusChangedData,
   SelectedTrackType,
@@ -24,7 +25,10 @@ import {
   VideoPlaybackService,
   PlaybackStreamMode,
 } from '../../services/playback/video-playback-service';
-import { resolveSingleResume } from '../../core/resume/resume-resolver';
+import {
+  resolveInitialPlaybackTarget,
+  evaluateInitialSeekProgressWithTimestamp,
+} from '../../services/playback/resume-seek-helper';
 import { JellyfinItem, JellyfinMediaSource } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
@@ -55,6 +59,7 @@ import { useGestureSettingsStore } from '../../services/storage/gesture-settings
 import {
   useWatchHistoryStore,
   setRecentPlaybackProgress,
+  getRecentPlaybackProgress,
 } from '../../services/storage/watch-history-store';
 import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
 import { SleepTimerService } from '../../services/storage/sleep-timer-store';
@@ -510,16 +515,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     formattedTime: string;
   } | null>(null);
 
-  const handlePlayFromBeginning = useCallback(() => {
-    if (videoRef.current) {
-      videoRef.current.seek(0);
-    }
-    currentTimeRef.current = 0;
-    setCurrentTime(0);
-    setResumeBannerInfo(null);
-    showSuccess('已从头开始播放');
-  }, [showSuccess]);
-
   useEffect(() => {
     if (resumeBannerInfo) {
       const timer = setTimeout(() => {
@@ -650,40 +645,19 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   }, [itemId, itemSubtitles, subtitleSettings, itemAudioTracks, seriesKey]);
 
-  // 1. Calculate Resume position using pure business logic (AC-VIDEO-01)
-  const calculateInitialSeekPosition = useCallback((): number => {
-    if ('UserData' in item) {
-      const rawPosTicks = item.UserData?.PlaybackPositionTicks ?? 0;
-      const rawDurTicks = item.RunTimeTicks ?? 0;
-      const posSecs = rawPosTicks / 10000000;
-      const durSecs = rawDurTicks / 10000000;
-
-      const resumeDecision = resolveSingleResume({
-        position: posSecs,
-        duration: durSecs,
-        isFinished: item.UserData?.Played ?? false,
-      });
-
-      return resumeDecision.position;
-    }
-    if ('playbackPositionSeconds' in item && item.playbackPositionSeconds) {
-      return resolveSingleResume({
-        position: item.playbackPositionSeconds,
-        duration: item.durationSeconds || 0,
-        isFinished: false,
-      }).position;
-    }
-    return 0;
-  }, [item]);
-
   const initialSeekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialSeekVerifyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const durationRef = useRef(0);
+  const hasPersistedExitRef = useRef(false);
 
   const persistCurrentProgress = useCallback(
     (markFinished = false) => {
+      hasPersistedExitRef.current = true;
       const exitPos = currentTimeRef.current;
-      const isCompleted = markFinished || (duration > 0 && exitPos >= duration * 0.95);
+      const effectiveDur = duration > 0 ? duration : durationRef.current;
+      const isCompleted = markFinished || (effectiveDur > 0 && exitPos >= effectiveDur * 0.95);
       if (exitPos > 0 || markFinished) {
-        setRecentPlaybackProgress(itemId, exitPos, duration, isCompleted);
+        setRecentPlaybackProgress(itemId, exitPos, effectiveDur, isCompleted);
         const exitTitle =
           'SeriesName' in item && item.SeriesName
             ? item.SeriesName
@@ -703,7 +677,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           posterUrl: client && 'Id' in item ? client.getImageUrl(item.Id, 'Primary', 300) : undefined,
           type: 'Type' in item ? item.Type : 'Video',
           positionSeconds: Math.floor(exitPos),
-          durationSeconds: Math.floor(duration),
+          durationSeconds: Math.floor(effectiveDur),
           isFinished: isCompleted,
           rawItem: item,
         });
@@ -711,7 +685,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
       playbackMetrics.endSession(playSessionId, exitPos, markFinished);
       if ('Id' in item && 'Name' in item) {
-        const dur = duration > 0 ? duration : 1;
+        const dur = effectiveDur > 0 ? effectiveDur : 1;
         const progressPct = markFinished ? 100 : (exitPos / dur) * 100;
         traktService.scrobbleStop(item as JellyfinItem, progressPct);
       }
@@ -731,6 +705,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     if (volumeTimerRef.current) clearTimeout(volumeTimerRef.current);
     if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
     if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
+    if (initialSeekVerifyTimerRef.current) clearTimeout(initialSeekVerifyTimerRef.current);
 
     persistCurrentProgress(false);
     VideoPlaybackService.lockPortrait();
@@ -794,8 +769,72 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     };
   }, [itemId, duration]);
 
+  // Capture initial resume/skip-intro target once per itemId so source stays stable
+  const initialPlaybackTarget = useMemo(() => {
+    return resolveInitialPlaybackTarget({
+      item,
+      initialStartTimeSeconds,
+      recentProgress: getRecentPlaybackProgress(itemId, 120000),
+      isSeries,
+      autoSkipIntro,
+      skipIntroSeconds,
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemId]);
+
+  const initialStartPositionSec = initialPlaybackTarget.positionSeconds;
+
+  const [initialSeekDoneForId, setInitialSeekDoneForId] = useState<string | null>(null);
+  const [qualityResumeSec, setQualityResumeSec] = useState<number | null>(null);
+  const pendingQualitySeekRef = useRef<number | null>(null);
+  const pendingInitialSeekTargetRef = useRef<number | null>(
+    initialStartPositionSec > 0 ? initialStartPositionSec : null
+  );
+  const initialSeekSettledRef = useRef(initialStartPositionSec <= 0);
+  const initialSeekAttemptsRef = useRef(0);
+  const lastInitialSeekAttemptAtRef = useRef(0);
+  const hasShownInitialFeedbackRef = useRef(false);
+
+  const isInitialSeeking = initialStartPositionSec > 0 && initialSeekDoneForId !== itemId;
+
+  const effectiveStartPositionSec = qualityResumeSec ?? initialStartPositionSec;
+
+  const markInitialSeekSettled = useCallback(() => {
+    pendingInitialSeekTargetRef.current = null;
+    initialSeekSettledRef.current = true;
+    if (initialSeekVerifyTimerRef.current) {
+      clearTimeout(initialSeekVerifyTimerRef.current);
+      initialSeekVerifyTimerRef.current = null;
+    }
+    if (initialSeekTimerRef.current) {
+      clearTimeout(initialSeekTimerRef.current);
+      initialSeekTimerRef.current = null;
+    }
+    setInitialSeekDoneForId(itemId);
+  }, [itemId]);
+
+  const handlePlayFromBeginning = useCallback(() => {
+    pendingQualitySeekRef.current = null;
+    markInitialSeekSettled();
+    if (videoRef.current) {
+      videoRef.current.seek(0);
+    }
+    currentTimeRef.current = 0;
+    setCurrentTime(0);
+    setResumeBannerInfo(null);
+    showSuccess('已从头开始播放');
+  }, [markInitialSeekSettled, showSuccess]);
+
   // 2. Initialize Playback Service & KeepAwake
   useEffect(() => {
+    hasPersistedExitRef.current = false;
+    if (
+      currentTimeRef.current === 0 &&
+      initialStartPositionSec > 0 &&
+      !initialSeekSettledRef.current
+    ) {
+      currentTimeRef.current = initialStartPositionSec;
+    }
     // Start QoS session
     playbackMetrics.startSession(playSessionId, itemId, streamMode === 'direct');
 
@@ -805,13 +844,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     if (client && !customStreamUrl && 'MediaSources' in item) {
       // Pick media source ID (or fallback to item.Id)
       const mediaSourceId = effectiveMediaSourceId;
-      const initialSeekSec = calculateInitialSeekPosition();
 
       const service = new VideoPlaybackService({
         client,
         item: item as JellyfinItem,
         mediaSourceId,
-        initialPositionSeconds: initialSeekSec,
+        initialPositionSeconds: initialStartPositionSec,
         mode: streamMode,
         playSessionId,
       });
@@ -820,12 +858,18 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       service.initialize();
 
       return () => {
+        if (!hasPersistedExitRef.current && currentTimeRef.current > 0) {
+          setRecentPlaybackProgress(itemId, currentTimeRef.current, durationRef.current);
+        }
         service.destroy();
         playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
       };
     }
 
     return () => {
+      if (!hasPersistedExitRef.current && currentTimeRef.current > 0) {
+        setRecentPlaybackProgress(itemId, currentTimeRef.current, durationRef.current);
+      }
       playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -846,25 +890,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       )
     : '');
 
-  // Capture initial resume/skip-intro target once per itemId so source stays stable
-  const initialStartPositionSec = useMemo(() => {
-    if (initialStartTimeSeconds !== undefined && initialStartTimeSeconds > 0) {
-      return initialStartTimeSeconds;
-    }
-    const resumePos = calculateInitialSeekPosition();
-    if (resumePos > 0) return resumePos;
-    if (isSeries && autoSkipIntro && skipIntroSeconds > 0) return skipIntroSeconds;
-    return 0;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemId]);
-
-  const [initialSeekDoneForId, setInitialSeekDoneForId] = useState<string | null>(null);
-  const [qualityResumeSec, setQualityResumeSec] = useState<number | null>(null);
-  const pendingQualitySeekRef = useRef<number | null>(null);
-  const isInitialSeeking = initialStartPositionSec > 0 && initialSeekDoneForId !== itemId;
-
-  const effectiveStartPositionSec = qualityResumeSec ?? initialStartPositionSec;
-
   const videoSource = useMemo(() => {
     if (!streamUrl) return null;
     return {
@@ -882,6 +907,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // Player callbacks
   const handleLoad = (data: OnLoadData) => {
     setDuration(data.duration);
+    durationRef.current = data.duration;
     setIsBuffering(false);
     playbackMetrics.recordFirstFrame(playSessionId);
 
@@ -926,44 +952,61 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       }
     }
 
-    // Preserve current position across quality/mode switch without jumping back to initial resume
+    // Preserve current position across quality/mode switch or apply initial resume target
     const qualitySeekTarget = pendingQualitySeekRef.current;
     pendingQualitySeekRef.current = null;
-    if (qualitySeekTarget !== null && qualitySeekTarget > 0) {
-      if (videoRef.current && Math.abs(currentTimeRef.current - qualitySeekTarget) > 3) {
-        videoRef.current.seek(qualitySeekTarget);
+    const seekTarget =
+      qualitySeekTarget !== null && qualitySeekTarget > 0
+        ? qualitySeekTarget
+        : pendingInitialSeekTargetRef.current;
+
+    if (seekTarget !== null && seekTarget > 0) {
+      const clampedTarget =
+        data.duration > 0 ? Math.min(seekTarget, Math.max(0, data.duration - 1)) : seekTarget;
+
+      if (data.currentTime >= clampedTarget - 3) {
+        currentTimeRef.current = data.currentTime;
+        setCurrentTime(data.currentTime);
+        markInitialSeekSettled();
+      } else {
+        pendingInitialSeekTargetRef.current = clampedTarget;
+        initialSeekSettledRef.current = false;
+        // Allow native startPosition a brief window to settle before issuing an explicit seek
+        // so we do not cancel an in-flight AVPlayer startPosition seek on iOS.
+        if (initialSeekVerifyTimerRef.current) clearTimeout(initialSeekVerifyTimerRef.current);
+        initialSeekVerifyTimerRef.current = setTimeout(() => {
+          const pending = pendingInitialSeekTargetRef.current;
+          if (pending !== null && !initialSeekSettledRef.current && videoRef.current) {
+            initialSeekAttemptsRef.current += 1;
+            lastInitialSeekAttemptAtRef.current = Date.now();
+            videoRef.current.seek(pending);
+          }
+        }, 350);
+
+        if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
+        initialSeekTimerRef.current = setTimeout(() => {
+          markInitialSeekSettled();
+        }, 5000);
       }
-    } else {
-      // Apply resume position if > 0 (AC-VIDEO-01)
-      const initialSeekSec = calculateInitialSeekPosition();
-      if (initialSeekSec > 0 && videoRef.current) {
-        if (currentTimeRef.current < initialSeekSec - 3) {
-          videoRef.current.seek(initialSeekSec);
-        }
-        if (initialSeekSec >= 15) {
-          const mins = Math.floor(initialSeekSec / 60);
-          const secs = Math.floor(initialSeekSec % 60);
+
+      if (qualitySeekTarget === null && !hasShownInitialFeedbackRef.current) {
+        hasShownInitialFeedbackRef.current = true;
+        if (initialPlaybackTarget.reason === 'skip-intro') {
+          showInfo(`已自动跳过片头 (${skipIntroSeconds}秒)`);
+        } else if (clampedTarget >= 15) {
+          const mins = Math.floor(clampedTarget / 60);
+          const secs = Math.floor(clampedTarget % 60);
           const formatted = mins > 0 ? `${mins}分${secs > 0 ? `${secs}秒` : ''}` : `${secs}秒`;
           setResumeBannerInfo({
-            resumeTime: initialSeekSec,
+            resumeTime: clampedTarget,
             formattedTime: formatted,
           });
         } else {
-          showInfo(`已续播至 ${Math.floor(initialSeekSec / 60)} 分钟`);
+          showInfo(`已续播至 ${Math.floor(clampedTarget / 60)} 分钟`);
         }
-      } else if (isSeries && autoSkipIntro && skipIntroSeconds > 0 && videoRef.current) {
-        if (currentTimeRef.current < skipIntroSeconds - 3) {
-          videoRef.current.seek(skipIntroSeconds);
-        }
-        showInfo(`已自动跳过片头 (${skipIntroSeconds}秒)`);
       }
-    }
-
-    if (initialStartPositionSec > 0 && initialSeekDoneForId !== itemId) {
-      if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
-      initialSeekTimerRef.current = setTimeout(() => {
-        setInitialSeekDoneForId(itemId);
-      }, 450);
+    } else if (initialStartPositionSec > 0 && initialSeekDoneForId !== itemId) {
+      markInitialSeekSettled();
     }
 
     if ('Id' in item && 'Name' in item) {
@@ -973,16 +1016,37 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   };
 
+  const handleSeek = (data: OnSeekData) => {
+    const pending = pendingInitialSeekTargetRef.current;
+    if (pending !== null && !initialSeekSettledRef.current && data.currentTime >= pending - 5) {
+      currentTimeRef.current = data.currentTime;
+      setCurrentTime(data.currentTime);
+      markInitialSeekSettled();
+    }
+  };
+
   const handleProgress = (data: OnProgressData) => {
-    if (
-      isInitialSeeking &&
-      data.currentTime >= Math.max(0, initialStartPositionSec - 3)
-    ) {
-      if (initialSeekTimerRef.current) {
-        clearTimeout(initialSeekTimerRef.current);
-        initialSeekTimerRef.current = null;
+    const pendingTarget = pendingInitialSeekTargetRef.current;
+    if (pendingTarget !== null && !initialSeekSettledRef.current) {
+      const { action, timestampMs } = evaluateInitialSeekProgressWithTimestamp({
+        targetSeconds: pendingTarget,
+        reportedTimeSeconds: data.currentTime,
+        attempts: initialSeekAttemptsRef.current,
+        lastAttemptAtMs: lastInitialSeekAttemptAtRef.current,
+      });
+
+      if (action === 'settled') {
+        markInitialSeekSettled();
+      } else if (action === 'retry') {
+        initialSeekAttemptsRef.current += 1;
+        lastInitialSeekAttemptAtRef.current = timestampMs;
+        videoRef.current?.seek(pendingTarget);
+        return;
+      } else if (action === 'wait') {
+        return;
+      } else {
+        markInitialSeekSettled();
       }
-      setInitialSeekDoneForId(itemId);
     }
 
     // A-B Repeat loop check
@@ -995,6 +1059,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     setCurrentTime(data.currentTime);
     setBufferedSeconds(Math.max(0, (data.playableDuration || 0) - data.currentTime));
     const totalDuration = data.seekableDuration || duration;
+    if (totalDuration > 0) {
+      durationRef.current = totalDuration;
+    }
 
     // Record to local Watch History Store (throttled every 5s)
     if (Math.abs(data.currentTime - lastHistoryRecordedRef.current) >= 5) {
@@ -1180,12 +1247,13 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, []);
 
   const handleSeekCommit = useCallback((targetTime: number) => {
+    markInitialSeekSettled();
     if (videoRef.current) {
       videoRef.current.seek(targetTime);
       setCurrentTime(targetTime);
       currentTimeRef.current = targetTime;
     }
-  }, []);
+  }, [markInitialSeekSettled]);
 
   const handleSeekRelative = useCallback((delta: number) => {
     const target = Math.max(0, Math.min(duration, currentTime + delta));
@@ -1306,6 +1374,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     (preset: QualityPreset) => {
       const resumeAt = Math.max(0, currentTimeRef.current);
       pendingQualitySeekRef.current = resumeAt;
+      pendingInitialSeekTargetRef.current = resumeAt > 0 ? resumeAt : null;
+      initialSeekSettledRef.current = resumeAt <= 0;
+      initialSeekAttemptsRef.current = 0;
+      lastInitialSeekAttemptAtRef.current = 0;
       setQualityResumeSec(resumeAt);
       setQualityPresetId(preset.id);
       setStreamMode(preset.mode);
@@ -1653,6 +1725,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           rate={playbackRate}
           volume={isInitialSeeking ? 0 : Math.min(2.0, volume * (audioBoost || 1.0))}
           onLoad={handleLoad}
+          onSeek={handleSeek}
           onProgress={handleProgress}
           onBuffer={handleBuffer}
           onEnd={handleEnd}

@@ -89,8 +89,17 @@ export const WatchHistoryModal: React.FC<WatchHistoryModalProps> = ({
   };
 
   const handleItemPress = (record: WatchHistoryRecord) => {
+    const positionTicks = Math.floor(Math.max(0, record.positionSeconds) * 10000000);
     if (record.rawItem && 'Id' in record.rawItem) {
-      onSelectMedia(record.rawItem as JellyfinItem);
+      const base = record.rawItem as JellyfinItem;
+      onSelectMedia({
+        ...base,
+        UserData: {
+          ...base.UserData,
+          PlaybackPositionTicks: positionTicks,
+          Played: record.isFinished,
+        },
+      });
     } else {
       // Reconstitute fallback item
       const fallbackItem: Partial<JellyfinItem> = {
@@ -98,7 +107,7 @@ export const WatchHistoryModal: React.FC<WatchHistoryModalProps> = ({
         Name: record.title,
         Type: (record.type as 'Movie' | 'Episode' | 'Series' | 'Video') || 'Movie',
         UserData: {
-          PlaybackPositionTicks: record.positionSeconds * 10000000,
+          PlaybackPositionTicks: positionTicks,
           Played: record.isFinished,
           PlayCount: 1,
           IsFavorite: false,

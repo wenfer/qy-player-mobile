@@ -39,15 +39,24 @@ export interface ProfileScreenProps {
 }
 
 function recordToJellyfinItem(record: WatchHistoryRecord): JellyfinItem {
+  const positionTicks = Math.floor(Math.max(0, record.positionSeconds) * 10000000);
   if (record.rawItem && 'Id' in record.rawItem) {
-    return record.rawItem as JellyfinItem;
+    const base = record.rawItem as JellyfinItem;
+    return {
+      ...base,
+      UserData: {
+        ...base.UserData,
+        PlaybackPositionTicks: positionTicks,
+        Played: record.isFinished,
+      },
+    };
   }
   return {
     Id: record.itemId,
     Name: record.title,
     Type: (record.type as JellyfinItem['Type']) || 'Movie',
     UserData: {
-      PlaybackPositionTicks: record.positionSeconds * 10000000,
+      PlaybackPositionTicks: positionTicks,
       Played: record.isFinished,
       PlayCount: 1,
       IsFavorite: false,

@@ -31,6 +31,11 @@ import { useDownloadStore, DownloadItem } from '../../services/storage/download-
 import { useLocalMediaStore } from '../../services/storage/local-media-store';
 import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
 import { deduplicateNextUpEpisodes } from '../../services/api/library-filter-helper';
+import {
+  getRecentPlaybackProgress,
+  clearRecentPlaybackProgress,
+} from '../../services/storage/watch-history-store';
+import { mergeRecentProgressIntoItem } from '../../services/playback/resume-seek-helper';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 
@@ -216,11 +221,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const applyHomePayload = useCallback(
     (payload: Awaited<ReturnType<typeof fetchHomePayload>>) => {
       if (!payload) return;
-      if (payload.continueWatching) setContinueWatching(payload.continueWatching);
-      if (payload.nextUpItems) setNextUpItems(payload.nextUpItems);
-      if (payload.latestItems) setLatestItems(payload.latestItems);
+      const withRecent = (items: JellyfinItem[]) =>
+        items.map((it) =>
+          mergeRecentProgressIntoItem(it, getRecentPlaybackProgress(it.Id, 120000))
+        );
+      if (payload.continueWatching) setContinueWatching(withRecent(payload.continueWatching));
+      if (payload.nextUpItems) setNextUpItems(withRecent(payload.nextUpItems));
+      if (payload.latestItems) setLatestItems(withRecent(payload.latestItems));
       if (payload.collections) setCollections(payload.collections);
-      if (payload.librarySections) setLibrarySections(payload.librarySections);
+      if (payload.librarySections) {
+        setLibrarySections(
+          payload.librarySections.map((sec) => ({
+            ...sec,
+            items: withRecent(sec.items),
+          }))
+        );
+      }
     },
     []
   );
@@ -315,6 +331,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if (!client) return;
       try {
         await client.clearPlaybackProgress(item.Id);
+        clearRecentPlaybackProgress(item.Id);
         setContinueWatching((prev) => prev.filter((i) => i.Id !== item.Id));
         showSuccess('已从继续观看中移除');
       } catch {
