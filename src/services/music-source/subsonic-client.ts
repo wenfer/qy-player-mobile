@@ -1,4 +1,5 @@
 import { MusicTrackItem, SubsonicSourceConfig } from './types';
+import { fetchWithTimeout } from '../network/timeout-helper';
 
 interface SubsonicResponseWrapper<T> {
   'subsonic-response': {
@@ -88,29 +89,27 @@ export class SubsonicClient {
     extra?: Record<string, string | number | undefined>,
     timeoutMs = 15000
   ): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(this.buildEndpoint(view, extra), {
+    const response = await fetchWithTimeout(
+      this.buildEndpoint(view, extra),
+      {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = (await response.json()) as SubsonicResponseWrapper<T>;
-      const inner = data?.['subsonic-response'];
-      if (!inner) {
-        throw new Error('无效的 Subsonic 响应格式');
-      }
-      if (inner.status !== 'ok') {
-        throw new Error(inner.error?.message || 'Subsonic 服务返回错误');
-      }
-      return inner;
-    } finally {
-      clearTimeout(timer);
+      },
+      timeoutMs,
+      '连接 Subsonic 服务器超时，请检查地址、端口或网络状态'
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
+    const data = (await response.json()) as SubsonicResponseWrapper<T>;
+    const inner = data?.['subsonic-response'];
+    if (!inner) {
+      throw new Error('无效的 Subsonic 响应格式');
+    }
+    if (inner.status !== 'ok') {
+      throw new Error(inner.error?.message || 'Subsonic 服务返回错误');
+    }
+    return inner;
   }
 
   public getStreamUrl(songId: string): string {

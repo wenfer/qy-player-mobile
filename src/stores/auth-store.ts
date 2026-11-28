@@ -17,6 +17,15 @@ export interface LoginParams {
   rememberMe?: boolean;
 }
 
+export interface UpdateServerParams {
+  id: string;
+  name?: string;
+  url: string;
+  username: string;
+  password?: string;
+  serverType?: ServerType;
+}
+
 export interface AuthState {
   servers: ServerConfig[];
   activeServerId: string | null;
@@ -31,6 +40,7 @@ export interface AuthState {
   // Actions
   initAuth: () => Promise<void>;
   login: (params: LoginParams) => Promise<ServerConfig>;
+  updateServer: (params: UpdateServerParams) => Promise<ServerConfig>;
   switchServer: (serverId: string) => Promise<boolean>;
   removeServer: (serverId: string) => void;
   logout: () => void;
@@ -212,6 +222,131 @@ export const useAuthStore = create<AuthState>((set, get) => {
             : err instanceof Error
             ? err.message
             : '登录连接失败，请检查服务器地址与密码';
+        set({ isLoggingIn: false, loginError: message });
+        throw err;
+      }
+    },
+
+    /**
+     * Update an existing saved server profile
+     */
+    updateServer: async (params: UpdateServerParams): Promise<ServerConfig> => {
+      const { servers, activeServerId } = get();
+      const existing = servers.find((s) => s.id === params.id);
+      if (!existing) {
+        throw new ApiError('未找到要编辑的服务器', 'NOT_FOUND');
+      }
+
+      const normalizedUrl = normalizeServerUrl(params.url);
+      if (!normalizedUrl) {
+        throw new ApiError('请输入有效的服务器地址', 'INVALID_URL');
+      }
+
+      const trimmedUser = params.username.trim();
+      if (!trimmedUser) {
+        throw new ApiError('请输入用户名', 'AUTH_FAILED');
+      }
+
+      const trimmedName = params.name?.trim();
+      const urlChanged = normalizedUrl !== existing.url;
+      const userChanged = trimmedUser !== existing.username;
+      const typeChanged = Boolean(params.serverType && params.serverType !== existing.serverType);
+      const hasNewPassword = Boolean(params.password && params.password.length > 0);
+
+      // Fast metadata-only update (name only)
+      if (!urlChanged && !userChanged && !typeChanged && !hasNewPassword) {
+        const updated = AuthStorageService.updateServer(existing.id, {
+          name: trimmedName || existing.name,
+        });
+        if (!updated) {
+          throw new ApiError('更新服务器配置失败', 'UNKNOWN');
+        }
+        const updatedServers = AuthStorageService.getServers();
+        const isActive = activeServerId === existing.id;
+        if (isActive) {
+          clientManager.setActiveServer(updated);
+        }
+        set({
+          servers: updatedServers,
+          ...(isActive ? { activeServer: updated } : {}),
+        });
+        return updated;
+      }
+
+      // Reconnect / re-authenticate when connection or credential parameters changed
+      set({ isLoggingIn: true, loginError: null });
+      try {
+        const detection = await detectServer(normalizedUrl, params.serverType);
+        const { serverType, serverInfo, normalizedUrl: finalUrl } = detection;
+
+        let accessToken = existing.accessToken;
+        let userId = existing.userId;
+        let resolvedUsername = trimmedUser;
+
+        if (urlChanged && !userChanged && !typeChanged && !hasNewPassword && accessToken && userId) {
+          const verifyClient =
+            serverType === 'emby'
+              ? new EmbyClient(finalUrl, accessToken, userId)
+              : new JellyfinClient(finalUrl, accessToken, userId);
+          try {
+            await verifyClient.getViews();
+          } catch (err) {
+            if (err instanceof ApiError && err.code === 'AUTH_FAILED') {
+              throw new ApiError('服务器地址已变更，请输入密码以重新验证', 'AUTH_FAILED');
+            }
+            throw err;
+          }
+        } else {
+          const tempClient =
+            serverType === 'emby' ? new EmbyClient(finalUrl) : new JellyfinClient(finalUrl);
+          const authResult = await tempClient.authenticate(trimmedUser, params.password ?? '');
+          accessToken = authResult.accessToken;
+          userId = authResult.userId;
+          resolvedUsername = authResult.user.Name || trimmedUser;
+        }
+
+        const updatedConfig: ServerConfig = {
+          ...existing,
+          id: existing.id,
+          name: trimmedName || serverInfo.ServerName || existing.name,
+          url: finalUrl,
+          serverType,
+          version: serverInfo.Version ?? existing.version,
+          username: resolvedUsername,
+          userId,
+          accessToken,
+          lastConnectedAt: Date.now(),
+        };
+
+        AuthStorageService.updateServer(existing.id, updatedConfig);
+        const updatedServers = AuthStorageService.getServers();
+        const isActive = activeServerId === existing.id;
+
+        if (isActive) {
+          clientManager.setActiveServer(updatedConfig);
+        }
+
+        set({
+          servers: updatedServers,
+          isLoggingIn: false,
+          loginError: null,
+          ...(isActive
+            ? {
+                activeServer: updatedConfig,
+                isAuthenticated: true,
+                reconnectStatus: 'connected',
+              }
+            : {}),
+        });
+
+        return updatedConfig;
+      } catch (err: unknown) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+            ? err.message
+            : '更新服务器失败，请检查服务器地址与密码';
         set({ isLoggingIn: false, loginError: message });
         throw err;
       }

@@ -39,6 +39,7 @@ import {
   AuthStorageService,
   CustomSourceStorageService,
 } from '../../services/storage/storage-service';
+import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { CustomSourceConfig } from '../../services/storage/types';
 import { maskIpAddress } from '../../services/api/url-helper';
 import { networkService } from '../../services/network/network-service';
@@ -55,14 +56,20 @@ import {
 } from '../../components/common/SelectDropdownModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, ThemeMode, useAppTheme } from '../../theme';
+import { BRAND_ASSETS } from '../../theme/brand-assets';
 import { APP_VERSION, APP_SDK_INFO } from '../../core/constants/version';
+import { LicenseSection } from '../../components/license/LicenseSection';
+import { useLicenseStore } from '../../stores/license-store';
 
 import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
 export { SETTINGS_TABS, SettingsTabKey };
 
 interface SettingsScreenProps {
   onAddNewServer?: () => void;
-  onOpenSourceCenter?: () => void;
+  onOpenSourceCenter?: (options?: {
+    initialTab?: 'sources' | 'add' | 'nfo';
+    editCustomSourceId?: string;
+  }) => void;
   onPlayOffline?: (item: DownloadItem) => void;
   onPlayLocalVideo?: (video: LocalVideoFile) => void;
 }
@@ -84,6 +91,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   };
 
   const { activeServer, logout } = useAuthStore();
+  const licenseStatus = useLicenseStore((s) => s.status);
   const {
     enableNfoScraping,
     preferNfoPoster,
@@ -194,9 +202,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     networkService.isWarnOnCellularEnabled()
   );
   const [showServerSwitcher, setShowServerSwitcher] = useState(false);
-  const [customSources, setCustomSources] = useState<CustomSourceConfig[]>(() =>
-    CustomSourceStorageService.getCustomSources()
-  );
+  const customSources = useCustomSources();
   const [showAddCustomSource, setShowAddCustomSource] = useState(false);
 
   const capabilities = useMemo(
@@ -214,7 +220,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onPress: () => {
           CustomSourceStorageService.removeCustomSource(source.id);
           mediaSourceManager.unregisterProvider(source.id);
-          setCustomSources((prev) => prev.filter((s) => s.id !== source.id));
           showSuccess(`已移除挂载源「${source.name}」`);
         },
       },
@@ -328,7 +333,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <TouchableOpacity
                 style={styles.switchServerBtn}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'sources' }) : () => setShowServerSwitcher(true)}
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
@@ -340,7 +345,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <Text style={styles.noServerPromptText}>未连接服务器</Text>
               <TouchableOpacity
                 style={styles.connectServerBtn}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+                onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'add' }) : () => setShowServerSwitcher(true)}
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="plus-circle" size={16} color="#FFFFFF" />
@@ -383,10 +388,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       {s.basePath ? ` (${s.basePath})` : ''}
                     </Text>
                   </View>
+                  {onOpenSourceCenter && (
+                    <TouchableOpacity
+                      style={styles.removeSourceBtn}
+                      onPress={() => onOpenSourceCenter({ editCustomSourceId: s.id })}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="编辑挂载源"
+                    >
+                      <MaterialCommunityIcons
+                        name="pencil-outline"
+                        size={18}
+                        color={colors.primary}
+                      />
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity
                     style={styles.removeSourceBtn}
                     onPress={() => handleRemoveCustomSource(s)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="移除挂载源"
                   >
                     <MaterialCommunityIcons
                       name="trash-can-outline"
@@ -401,7 +421,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <TouchableOpacity
             style={styles.addMountSourceBtn}
-            onPress={onOpenSourceCenter || (() => setShowAddCustomSource(true))}
+            onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'add' }) : () => setShowAddCustomSource(true)}
             activeOpacity={0.8}
           >
             <MaterialCommunityIcons name="plus" size={17} color={colors.primary} />
@@ -871,9 +891,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {activeTab === 'about' && (
           <>
+            <LicenseSection />
+
             {/* 7. About Card */}
         <View style={styles.card}>
+          <View style={styles.aboutBrandHeader}>
+            <Image
+              source={isDark ? BRAND_ASSETS.logoHorizontal.dark : BRAND_ASSETS.logoHorizontal.light}
+              style={styles.aboutBrandLogo}
+              contentFit="contain"
+            />
+          </View>
           <Text style={styles.cardTitle}>关于</Text>
+
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>授权状态</Text>
+            <Text style={styles.aboutVal}>
+              {licenseStatus.isPro ? 'Pro 已解锁' : '免费基础版'}
+            </Text>
+          </View>
 
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>当前版本</Text>
@@ -1107,7 +1143,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         visible={showAddCustomSource}
         onClose={() => setShowAddCustomSource(false)}
         onSuccess={(newSource) => {
-          setCustomSources((prev) => [...prev, newSource]);
           showSuccess(`已成功挂载「${newSource.name}」`);
         }}
       />
@@ -1367,6 +1402,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.primary,
     fontSize: 12,
     fontWeight: '600',
+  },
+  aboutBrandHeader: {
+    alignItems: 'flex-start',
+    marginBottom: 10,
+  },
+  aboutBrandLogo: {
+    width: 148,
+    height: 36,
   },
   aboutRow: {
     flexDirection: 'row',

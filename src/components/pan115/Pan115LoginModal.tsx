@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -34,12 +36,22 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
   const [activeTab, setActiveTab] = useState<'qrcode' | 'cookie'>('qrcode');
   const [cookieInput, setCookieInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [cookieError, setCookieError] = useState<string | null>(null);
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setCookieError(null);
+    }
+  }
 
   // QR Code State
   const [qrToken, setQrToken] = useState<QrCodeToken | null>(null);
   const [qrStatusText, setQrStatusText] = useState('正在生成二维码...');
   const [isLoadingQr, setIsLoadingQr] = useState(false);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isPollingInFlightRef = useRef(false);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -60,6 +72,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
 
       // Start polling
       pollTimerRef.current = setInterval(async () => {
+        if (isPollingInFlightRef.current) return;
+        isPollingInFlightRef.current = true;
         try {
           const result = await pan115Client.checkQrCodeStatus(
             token.uid,
@@ -84,6 +98,8 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
           }
         } catch {
           // Silent retry
+        } finally {
+          isPollingInFlightRef.current = false;
         }
       }, 2000);
     } catch (err: unknown) {
@@ -112,9 +128,12 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
   }, [visible, activeTab, fetchQrCode, stopPolling]);
 
   const handleCookieSubmit = async () => {
+    setCookieError(null);
     const trimmed = cookieInput.trim();
     if (!trimmed) {
-      showInfo('请输入 115 Cookie 字符串');
+      const msg = '请输入 115 Cookie 字符串';
+      setCookieError(msg);
+      showInfo(msg);
       return;
     }
 
@@ -126,7 +145,9 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
       showSuccess('115 网盘登录成功');
       onSuccess();
     } else {
-      showError('Cookie 无效，请确认包含 UID / CID / SEID');
+      const msg = usePan115Store.getState().errorMessage || 'Cookie 无效，请确认包含 UID / CID / SEID';
+      setCookieError(msg);
+      showError(msg);
     }
   };
 
@@ -137,7 +158,10 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View style={styles.dialog}>
           {/* Header */}
           <View style={styles.header}>
@@ -222,6 +246,12 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             </View>
           ) : (
             <View style={styles.cookieContainer}>
+              {cookieError ? (
+                <View style={styles.inlineErrorBanner}>
+                  <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                  <Text style={styles.inlineErrorText}>{cookieError}</Text>
+                </View>
+              ) : null}
               <Text style={styles.cookieLabel}>
                 Cookie（需包含 UID、CID、SEID）：
               </Text>
@@ -251,7 +281,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             </View>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -421,5 +451,22 @@ const createStyles = (colors: ThemeColors) =>
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
+  },
+  inlineErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 10,
+    gap: 8,
+  },
+  inlineErrorText: {
+    color: '#EF4444',
+    fontSize: 12,
+    flex: 1,
   },
   });

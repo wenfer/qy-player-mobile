@@ -3,11 +3,14 @@
  * Supports directory browsing, token authentication, and direct streaming link resolution.
  */
 
+import { DEFAULT_CONNECT_TIMEOUT_MS, fetchWithTimeout } from '../network/timeout-helper';
+
 export interface OpenListConfig {
   url: string; // e.g. "https://alist.example.com"
   token?: string;
   username?: string;
   password?: string;
+  timeoutMs?: number;
 }
 
 export interface OpenListFileItem {
@@ -26,12 +29,14 @@ export class OpenListClient {
   private token?: string;
   private username?: string;
   private password?: string;
+  private timeoutMs: number;
 
   constructor(config: OpenListConfig) {
     this.baseUrl = config.url.replace(/\/+$/, '');
     this.token = config.token;
     this.username = config.username;
     this.password = config.password;
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   }
 
   public getToken(): string | undefined {
@@ -60,14 +65,19 @@ export class OpenListClient {
       throw new Error('Username and password are required for OpenList login');
     }
 
-    const res = await fetch(`${this.baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: this.username,
-        password: this.password,
-      }),
-    });
+    const res = await fetchWithTimeout(
+      `${this.baseUrl}/api/auth/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: this.username,
+          password: this.password,
+        }),
+      },
+      this.timeoutMs,
+      '连接 OpenList / AList 超时，请检查服务器地址、端口或网络状态'
+    );
 
     if (!res.ok) {
       throw new Error(`OpenList login failed with HTTP ${res.status}`);
@@ -91,16 +101,21 @@ export class OpenListClient {
   }> {
     const normalizedPath = dirPath.startsWith('/') ? dirPath : `/${dirPath}`;
 
-    const res = await fetch(`${this.baseUrl}/api/fs/list`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        path: normalizedPath,
-        page,
-        per_page: perPage,
-        refresh: false,
-      }),
-    });
+    const res = await fetchWithTimeout(
+      `${this.baseUrl}/api/fs/list`,
+      {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          path: normalizedPath,
+          page,
+          per_page: perPage,
+          refresh: false,
+        }),
+      },
+      this.timeoutMs,
+      '连接 OpenList / AList 超时，请检查服务器地址、端口或网络状态'
+    );
 
     if (!res.ok) {
       throw new Error(`OpenList list failed: HTTP ${res.status}`);
@@ -142,13 +157,18 @@ export class OpenListClient {
   public async getFileDetail(filePath: string): Promise<OpenListFileItem> {
     const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
 
-    const res = await fetch(`${this.baseUrl}/api/fs/get`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        path: normalizedPath,
-      }),
-    });
+    const res = await fetchWithTimeout(
+      `${this.baseUrl}/api/fs/get`,
+      {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          path: normalizedPath,
+        }),
+      },
+      this.timeoutMs,
+      '连接 OpenList / AList 超时，请检查服务器地址、端口或网络状态'
+    );
 
     if (!res.ok) {
       throw new Error(`OpenList getFileDetail failed: HTTP ${res.status}`);
@@ -199,16 +219,21 @@ export class OpenListClient {
    * Searches files by keyword in AList / OpenList
    */
   public async search(keyword: string, parentPath = '/'): Promise<OpenListFileItem[]> {
-    const res = await fetch(`${this.baseUrl}/api/fs/search`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        parent: parentPath,
-        keywords: keyword,
-        page: 1,
-        per_page: 50,
-      }),
-    });
+    const res = await fetchWithTimeout(
+      `${this.baseUrl}/api/fs/search`,
+      {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          parent: parentPath,
+          keywords: keyword,
+          page: 1,
+          per_page: 50,
+        }),
+      },
+      this.timeoutMs,
+      '连接 OpenList / AList 超时，请检查服务器地址、端口或网络状态'
+    );
 
     if (!res.ok) {
       throw new Error(`OpenList search failed: HTTP ${res.status}`);

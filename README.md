@@ -1,4 +1,4 @@
-# QY Player Mobile (秋月流媒体移动客户端)
+# QY-PLAYER (秋月流媒体移动客户端)
 
 [![Expo SDK 57](https://img.shields.io/badge/Expo-SDK%2057-000020.svg?style=flat&logo=expo)](https://expo.dev)
 [![React Native 0.86](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg?style=flat&logo=react)](https://reactnative.dev)

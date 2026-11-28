@@ -7,3 +7,6 @@ export * from './player/PlayerControls';
 export * from './player/GestureOverlay';
 export * from './player/AutoNextOverlay';
 export * from './player/MiniPlayer';
+export * from './license/ProBadge';
+export * from './license/LicenseSection';
+export * from './license/LicenseModal';

@@ -30,6 +30,7 @@ import {
 import {
   useDanmakuSettingsStore,
 } from '../../services/danmaku/danmaku-service';
+import { guardProFeature } from '../../stores/license-store';
 import { DanmakuDisplayArea } from '../../services/danmaku/danmaku-types';
 import { useAudioSettingsStore } from '../../services/storage/audio-settings';
 import { useSleepTimer, SLEEP_TIMER_PRESETS } from '../../services/storage/sleep-timer-store';
@@ -1863,6 +1864,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                       danmakuEnabled && styles.danmakuSwitchBtnActive,
                     ]}
                     onPress={() => {
+                      if (!danmakuEnabled && !guardProFeature('danmaku')) return;
                       setDanmakuEnabled(!danmakuEnabled);
                       resetHideTimer();
                     }}

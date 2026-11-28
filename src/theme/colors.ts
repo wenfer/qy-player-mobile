@@ -72,16 +72,16 @@ export const lightColors: ThemeColors = {
   primaryDark: '#005BB5',
   primaryGlass: 'rgba(0, 113, 227, 0.12)',
 
-  // Semantic Status (Apple System Tints)
-  success: '#34C759',
+  // Semantic Status (AA-compliant dark shades on light surfaces)
+  success: '#1B7A3D',
   successLight: '#EDFAF0',
-  successGlass: 'rgba(52, 199, 89, 0.12)',
-  warning: '#FF9500',
+  successGlass: 'rgba(27, 122, 61, 0.12)',
+  warning: '#A35A00',
   warningLight: '#FFF8ED',
-  warningGlass: 'rgba(255, 149, 0, 0.12)',
-  error: '#FF3B30',
+  warningGlass: 'rgba(163, 90, 0, 0.12)',
+  error: '#D70015',
   errorLight: '#FFECEB',
-  errorGlass: 'rgba(255, 59, 48, 0.12)',
+  errorGlass: 'rgba(215, 0, 21, 0.12)',
   purple: '#AF52DE',
   purpleLight: '#F7EEFC',
   indigo: '#5856D6',

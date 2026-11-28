@@ -19,6 +19,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { clientManager } from '../../services/api/client-manager';
 import { useAuthStore } from '../../stores/auth-store';
 import { useMusicStore } from '../../stores/music-player-store';
+import { guardProFeature } from '../../stores/license-store';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
 import { SubsonicClient } from '../../services/music-source/subsonic-client';
 import { searchLxSourceTracks } from '../../services/music-source/lx-music-source';
@@ -40,7 +41,11 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { currentTrack, isPlaying, playSong, playAll } = useMusicStore();
   const { showError, showInfo, showSuccess } = useToast();
-  const activeServerId = useAuthStore((s) => s.activeServer?.id);
+  const activeServer = useAuthStore((s) => s.activeServer);
+  const activeServerId = activeServer?.id;
+  const activeServerKey = activeServer
+    ? `${activeServer.id}|${activeServer.url}|${activeServer.serverType}`
+    : '__active__';
   const client = clientManager.getActiveClient();
   const importedSources = useMusicSourceStore((s) => s.sources);
   const activeSourceId = useMusicSourceStore((s) => s.activeSourceId);
@@ -64,7 +69,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const effectiveSourceKey = activeImportedSource
     ? `imported:${activeImportedSource.id}`
     : client
-      ? `emby:${activeServerId || '__active__'}`
+      ? `emby:${activeServerKey || activeServerId || '__active__'}`
       : null;
 
   const isLoading = Boolean(effectiveSourceKey && loadedSourceKey !== effectiveSourceKey);
@@ -301,7 +306,10 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           </View>
           <TouchableOpacity
             style={styles.importSourceBtn}
-            onPress={() => setShowImportModal(true)}
+            onPress={() => {
+              if (!guardProFeature('subsonic-and-custom-music')) return;
+              setShowImportModal(true);
+            }}
             activeOpacity={0.8}
           >
             <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.primary} />
@@ -437,7 +445,10 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           <Text style={styles.emptySubtitle}>请连接 Emby/Jellyfin，或点击右上角导入 Subsonic / 洛雪音乐源</Text>
           <TouchableOpacity
             style={styles.emptyImportBtn}
-            onPress={() => setShowImportModal(true)}
+            onPress={() => {
+              if (!guardProFeature('subsonic-and-custom-music')) return;
+              setShowImportModal(true);
+            }}
             activeOpacity={0.8}
           >
             <Text style={styles.emptyImportBtnText}>导入音乐源</Text>

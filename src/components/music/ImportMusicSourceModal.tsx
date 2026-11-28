@@ -8,6 +8,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -40,6 +42,15 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   const addLxSource = useMusicSourceStore((s) => s.addLxSource);
 
   const [tab, setTab] = useState<ImportTab>('subsonic');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setFormError(null);
+    }
+  }
 
   // Subsonic form state
   const [subName, setSubName] = useState('');
@@ -56,13 +67,18 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   const [isLxSubmitting, setIsLxSubmitting] = useState(false);
 
   const handleSaveSubsonic = async () => {
+    setFormError(null);
     const cleanUrl = subUrl.trim().replace(/\/+$/, '');
     if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
-      showError('请输入有效的服务器地址（以 http:// 或 https:// 开头）');
+      const msg = '请输入有效的服务器地址（以 http:// 或 https:// 开头）';
+      setFormError(msg);
+      showError(msg);
       return;
     }
     if (!subUser.trim()) {
-      showError('请输入用户名');
+      const msg = '请输入用户名';
+      setFormError(msg);
+      showError(msg);
       return;
     }
 
@@ -91,13 +107,16 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接验证失败';
-      showError(`连接失败: ${msg}`);
+      const formatted = `连接失败: ${msg}`;
+      setFormError(formatted);
+      showError(formatted);
     } finally {
       setIsSubSubmitting(false);
     }
   };
 
   const handleImportLxFromUrlOrPaste = async () => {
+    setFormError(null);
     setIsLxSubmitting(true);
     try {
       const parsed =
@@ -122,6 +141,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '解析失败';
+      setFormError(msg);
       showError(msg);
     } finally {
       setIsLxSubmitting(false);
@@ -129,6 +149,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   };
 
   const handlePickLxFile = async () => {
+    setFormError(null);
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['application/javascript', 'text/javascript', 'application/json', 'text/plain', '*/*'],
@@ -153,13 +174,17 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '文件导入失败';
+      setFormError(msg);
       showError(msg);
     }
   };
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           <View style={styles.grabberContainer}>
@@ -180,7 +205,10 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
           <View style={styles.tabRow}>
             <TouchableOpacity
               style={[styles.tabBtn, tab === 'subsonic' && styles.tabBtnActive]}
-              onPress={() => setTab('subsonic')}
+              onPress={() => {
+                setTab('subsonic');
+                setFormError(null);
+              }}
               activeOpacity={0.8}
             >
               <MaterialCommunityIcons
@@ -195,7 +223,10 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
             <TouchableOpacity
               style={[styles.tabBtn, tab === 'lx' && styles.tabBtnActive]}
-              onPress={() => setTab('lx')}
+              onPress={() => {
+                setTab('lx');
+                setFormError(null);
+              }}
               activeOpacity={0.8}
             >
               <MaterialCommunityIcons
@@ -210,6 +241,12 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
           </View>
 
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            {formError ? (
+              <View style={styles.inlineErrorBanner}>
+                <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                <Text style={styles.inlineErrorText}>{formError}</Text>
+              </View>
+            ) : null}
             {tab === 'subsonic' ? (
               <View style={styles.formSection}>
                 <Text style={styles.fieldLabel}>名称（可选）</Text>
@@ -354,7 +391,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
             )}
           </ScrollView>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -523,5 +560,22 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.primary,
       fontSize: 13,
       fontWeight: '600',
+    },
+    inlineErrorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(239, 68, 68, 0.1)',
+      borderWidth: 1,
+      borderColor: 'rgba(239, 68, 68, 0.3)',
+      borderRadius: 9,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      marginBottom: 12,
+      gap: 8,
+    },
+    inlineErrorText: {
+      color: '#EF4444',
+      fontSize: 12,
+      flex: 1,
     },
   });

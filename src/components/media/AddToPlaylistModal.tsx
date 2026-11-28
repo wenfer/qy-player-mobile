@@ -9,6 +9,8 @@ import {
   FlatList,
   TextInput,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -131,7 +133,10 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       onRequestClose={onClose}
     >
       <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView
+          style={styles.overlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <TouchableWithoutFeedback>
             <View style={styles.sheetContainer}>
               <View style={styles.dragHandle} />
@@ -273,7 +278,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
               />
             </View>
           </TouchableWithoutFeedback>
-        </View>
+        </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
     </Modal>
   );

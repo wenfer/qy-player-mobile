@@ -3,6 +3,7 @@ import { ServerType } from '../storage/types';
 import { determineServerType } from '../api/server-detector';
 import { normalizeServerUrl } from '../api/url-helper';
 import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
+import { isTimeoutError, withTimeout } from '../network/timeout-helper';
 
 export interface DiscoveredServer {
   id: string;
@@ -22,8 +23,15 @@ export class LanDiscoveryService {
    */
   static async probeLocalServers(
     priorityOrTypedUrl?: string,
-    customSubnetPrefix?: string
+    customSubnetPrefix?: string,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<DiscoveredServer[]> {
+    const timeoutMs = options?.timeoutMs ?? 2500;
+    const externalSignal = options?.signal;
+    if (externalSignal?.aborted) {
+      return [];
+    }
+
     const candidateUrls: string[] = [
       'http://localhost:8096',
       'http://127.0.0.1:8096',
@@ -52,17 +60,30 @@ export class LanDiscoveryService {
     const seenUrls = new Set<string>();
 
     const checkCandidate = async (url: string) => {
+      if (externalSignal?.aborted) return;
       const endpoints = ['/system/info/public', '/emby/system/info/public'];
       for (const ep of endpoints) {
+        if (externalSignal?.aborted) return;
+        const controller = new AbortController();
+        const onExternalAbort = () => controller.abort();
+        externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
         try {
-          const response = await axios.get(`${url}${ep}`, {
-            timeout: 2000,
-            headers: {
-              Accept: 'application/json',
-              'X-Emby-Authorization':
-                `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
-            },
-          });
+          const response = await withTimeout(
+            axios.get(`${url}${ep}`, {
+              timeout: timeoutMs,
+              signal: controller.signal,
+              headers: {
+                Accept: 'application/json',
+                'X-Emby-Authorization':
+                  `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
+              },
+            }),
+            timeoutMs,
+            {
+              onTimeout: () => controller.abort(),
+            }
+          );
           if (response.data && (response.data.Id || response.data.ServerName)) {
             const detectedType = determineServerType(response.data);
             if (!seenUrls.has(url)) {
@@ -77,8 +98,13 @@ export class LanDiscoveryService {
             }
             break;
           }
-        } catch {
+        } catch (err) {
+          if (externalSignal?.aborted || isTimeoutError(err)) {
+            break;
+          }
           // Not responding on this endpoint, try next
+        } finally {
+          externalSignal?.removeEventListener('abort', onExternalAbort);
         }
       }
     };

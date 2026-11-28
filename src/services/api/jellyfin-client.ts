@@ -2,6 +2,7 @@ import { create, AxiosInstance } from 'axios';
 import { ApiError } from './errors';
 import { maskSensitiveData } from './url-helper';
 import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
+import { isTimeoutError, withTimeout } from '../network/timeout-helper';
 
 export interface JellyfinServerInfo {
   Id: string;
@@ -103,6 +104,9 @@ export interface JellyfinItem {
   PrimaryImageAspectRatio?: number;
   ImageTags?: { Primary?: string; Backdrop?: string; Thumb?: string };
   BackdropImageTags?: string[];
+  ScreenshotImageTags?: string[];
+  ParentBackdropImageTags?: string[];
+  ParentBackdropItemId?: string;
   MediaSources?: JellyfinMediaSource[];
   MediaStreams?: JellyfinMediaStream[];
   ChildCount?: number;
@@ -149,6 +153,7 @@ export class JellyfinClient {
   public baseUrl: string;
   public accessToken?: string;
   public userId?: string;
+  protected timeoutMs: number;
   protected onUnauthorized?: () => void;
 
   constructor(
@@ -160,15 +165,33 @@ export class JellyfinClient {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.accessToken = accessToken;
     this.userId = userId;
+    this.timeoutMs = options?.timeout ?? 10000;
     this.onUnauthorized = options?.onUnauthorized;
 
     this.client = create({
       baseURL: this.baseUrl,
-      timeout: options?.timeout ?? 10000,
+      timeout: this.timeoutMs,
       headers: this.getHeaders(),
     });
 
     this.setupInterceptors();
+  }
+
+  protected async runWithHardTimeout<T>(
+    executor: (signal: AbortSignal) => Promise<T>,
+    timeoutMs = this.timeoutMs
+  ): Promise<T> {
+    const controller = new AbortController();
+    try {
+      return await withTimeout(executor(controller.signal), timeoutMs, {
+        onTimeout: () => controller.abort(),
+      });
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        throw new ApiError('连接服务器超时，请检查服务器网络或端口', 'TIMEOUT', undefined, err);
+      }
+      throw err;
+    }
   }
 
   protected getHeaders(): Record<string, string> {
@@ -227,7 +250,9 @@ export class JellyfinClient {
   }
 
   async discover(): Promise<JellyfinServerInfo> {
-    const response = await this.client.get('/system/info/public');
+    const response = await this.runWithHardTimeout((signal) =>
+      this.client.get('/system/info/public', { signal })
+    );
     return response.data;
   }
 
@@ -235,10 +260,16 @@ export class JellyfinClient {
     username: string,
     password: string
   ): Promise<{ accessToken: string; userId: string; user: JellyfinUser }> {
-    const response = await this.client.post('/Users/AuthenticateByName', {
-      Username: username,
-      Pw: password,
-    });
+    const response = await this.runWithHardTimeout((signal) =>
+      this.client.post(
+        '/Users/AuthenticateByName',
+        {
+          Username: username,
+          Pw: password,
+        },
+        { signal }
+      )
+    );
     this.accessToken = response.data.AccessToken;
     this.userId = response.data.User.Id;
     this.updateClientHeaders();
@@ -421,6 +452,16 @@ export class JellyfinClient {
 
   getImageUrl(itemId: string, imageType = 'Primary', maxHeight = 500): string {
     return `${this.baseUrl}/Items/${itemId}/Images/${imageType}?maxHeight=${maxHeight}&quality=90`;
+  }
+
+  getBackdropImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
+    const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
+    return `${this.baseUrl}/Items/${itemId}/Images/Backdrop/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
+  }
+
+  getScreenshotImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
+    const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
+    return `${this.baseUrl}/Items/${itemId}/Images/Screenshot/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
   }
 
   getChapterImageUrl(

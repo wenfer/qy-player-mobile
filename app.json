@@ -1,30 +1,35 @@
 {
   "expo": {
-    "name": "qy-player-mobile",
+    "name": "QY-PLAYER",
     "slug": "qy-player-mobile",
-    "version": "26.48.27",
+    "version": "26.48.28",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.qyplayer.mobile",
+      "icon": {
+        "light": "./assets/brand/icon.png",
+        "dark": "./assets/brand/icon-dark.png",
+        "tinted": "./assets/brand/icon-tinted.png"
+      },
       "infoPlist": {
         "NSCameraUsageDescription": "用于扫描服务器连接二维码",
         "UIBackgroundModes": [
           "audio"
         ]
       },
-      "buildNumber": "264827"
+      "buildNumber": "264828"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264827,
+      "versionCode": 264828,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/brand/android-icon-foreground.png",
+        "backgroundImage": "./assets/brand/android-icon-background.png",
+        "monochromeImage": "./assets/brand/android-icon-monochrome.png"
       },
       "permissions": [
         "CAMERA",
@@ -50,10 +55,23 @@
           "enableAndroidPictureInPicture": true
         }
       ],
-      "./plugins/withCleartextTraffic"
+      "./plugins/withCleartextTraffic",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/splash-mark-on-light.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F2F4F8",
+          "dark": {
+            "image": "./assets/brand/splash-mark-on-dark.png",
+            "backgroundColor": "#0B0E14"
+          }
+        }
+      ]
     ],
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/brand/favicon-48.png"
     },
     "extra": {
       "eas": {

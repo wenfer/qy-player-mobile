@@ -47,7 +47,22 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [showSourceSwitcher, setShowSourceSwitcher] = useState(false);
+  const [sourceManagerOptions, setSourceManagerOptions] = useState<{
+    initialTab?: 'sources' | 'add' | 'nfo';
+    editCustomSourceId?: string | null;
+  }>({});
   const [librariesMode, setLibrariesMode] = useState<LibrarySourceTabMode>('server');
+
+  const openSourceCenter = (options?: {
+    initialTab?: 'sources' | 'add' | 'nfo';
+    editCustomSourceId?: string;
+  }) => {
+    setSourceManagerOptions({
+      initialTab: options?.initialTab,
+      editCustomSourceId: options?.editCustomSourceId ?? null,
+    });
+    setShowSourceSwitcher(true);
+  };
   const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(null);
   const [isLibrariesBatchMode, setIsLibrariesBatchMode] = useState(false);
 
@@ -205,7 +220,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         {() => (
           <SettingsScreen
             onAddNewServer={onAddNewServer}
-            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+            onOpenSourceCenter={openSourceCenter}
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
           />
@@ -219,7 +234,12 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
     {/* Global Unified Media Source Center Modal (Emby, 115, WebDAV, AList & NFO) */}
     <UnifiedSourceManagerModal
       visible={showSourceSwitcher}
-      onClose={() => setShowSourceSwitcher(false)}
+      initialTab={sourceManagerOptions.initialTab}
+      initialEditCustomSourceId={sourceManagerOptions.editCustomSourceId}
+      onClose={() => {
+        setShowSourceSwitcher(false);
+        setSourceManagerOptions({});
+      }}
     />
   </View>
   );

@@ -11,11 +11,15 @@ import {
   Alert,
   Switch,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
+import { FREE_MAX_SERVERS } from '../../services/license';
+import { useLicenseStore } from '../../stores/license-store';
 import { CustomSourceStorageService } from '../../services/storage/storage-service';
+import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { CustomSourceConfig, ServerConfig, ServerType, CustomSourceType } from '../../services/storage/types';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { WebDavSourceProvider } from '../../services/media-source/providers/webdav-provider';
@@ -33,6 +37,7 @@ interface UnifiedSourceManagerModalProps {
   onClose: () => void;
   initialTab?: 'sources' | 'add' | 'nfo';
   initialAddType?: 'emby' | 'pan115' | 'webdav' | 'openlist';
+  initialEditCustomSourceId?: string | null;
 }
 
 export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps> = ({
@@ -40,11 +45,12 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   onClose,
   initialTab = 'sources',
   initialAddType = 'emby',
+  initialEditCustomSourceId = null,
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { showSuccess, showError, showInfo } = useToast();
-  const { servers, activeServerId, switchServer, removeServer, login } = useAuthStore();
+  const { servers, activeServerId, switchServer, removeServer, login, updateServer } = useAuthStore();
   const {
     enableNfoScraping,
     preferNfoPoster,
@@ -56,14 +62,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const [userAddType, setUserAddType] = useState<'emby' | 'pan115' | 'webdav' | 'openlist' | null>(null);
   const [prevVisible, setPrevVisible] = useState(visible);
 
-  if (prevVisible !== visible) {
-    setPrevVisible(visible);
-    if (visible) {
-      setUserTab(null);
-      setUserAddType(null);
-    }
-  }
-
   const activeTab = userTab ?? initialTab;
   const setActiveTab = (tab: 'sources' | 'add' | 'nfo') => setUserTab(tab);
 
@@ -71,9 +69,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const setAddType = (t: 'emby' | 'pan115' | 'webdav' | 'openlist') => setUserAddType(t);
 
   // Custom Mount Sources state
-  const [customSources, setCustomSources] = useState<CustomSourceConfig[]>(() =>
-    CustomSourceStorageService.getCustomSources()
-  );
+  const customSources = useCustomSources();
 
   // 115 State
   const [is115LoggedIn, setIs115LoggedIn] = useState(false);
@@ -81,6 +77,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const [is115Loading, setIs115Loading] = useState(false);
 
   // Emby / Jellyfin Form State
+  const [embyName, setEmbyName] = useState('');
   const [embyUrl, setEmbyUrl] = useState('');
   const [embyUser, setEmbyUser] = useState('');
   const [embyPass, setEmbyPass] = useState('');
@@ -92,8 +89,58 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const [mountUrl, setMountUrl] = useState('');
   const [mountUser, setMountUser] = useState('');
   const [mountPass, setMountPass] = useState('');
+  const [mountToken, setMountToken] = useState('');
   const [mountPath, setMountPath] = useState('/');
   const [isMountSubmitting, setIsMountSubmitting] = useState(false);
+
+  // Editing State & Inline Form Error
+  const [editingServerId, setEditingServerId] = useState<string | null>(null);
+  const [editingCustomSourceId, setEditingCustomSourceId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const resetEditAndForms = () => {
+    setEditingServerId(null);
+    setEditingCustomSourceId(null);
+    setFormError(null);
+    setEmbyName('');
+    setEmbyUrl('');
+    setEmbyUser('');
+    setEmbyPass('');
+    setEmbyType('auto');
+    setMountName('');
+    setMountUrl('');
+    setMountUser('');
+    setMountPass('');
+    setMountToken('');
+    setMountPath('/');
+  };
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible) {
+      const targetEdit = initialEditCustomSourceId
+        ? customSources.find((s) => s.id === initialEditCustomSourceId)
+        : undefined;
+      if (targetEdit) {
+        setEditingServerId(null);
+        setEditingCustomSourceId(targetEdit.id);
+        setFormError(null);
+        setMountName(targetEdit.name);
+        setMountUrl(targetEdit.url);
+        setMountPath(targetEdit.basePath || '/');
+        setMountUser(targetEdit.username || '');
+        setMountPass(targetEdit.password || '');
+        setMountToken(targetEdit.token || '');
+        setUserAddType(targetEdit.type);
+        setUserTab('add');
+      } else {
+        setUserTab(null);
+        setUserAddType(null);
+      }
+    } else {
+      resetEditAndForms();
+    }
+  }
 
   useEffect(() => {
     if (visible) {
@@ -144,7 +191,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           onPress: () => {
             mediaSourceManager.unregisterProvider(source.id);
             CustomSourceStorageService.removeCustomSource(source.id);
-            setCustomSources(CustomSourceStorageService.getCustomSources());
             showSuccess(`已移除挂载源「${source.name}」`);
           },
         },
@@ -152,43 +198,120 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     );
   };
 
-  // Add Emby / Jellyfin Server
+  const handleStartEditServer = (server: ServerConfig) => {
+    setEditingCustomSourceId(null);
+    setEditingServerId(server.id);
+    setFormError(null);
+    setEmbyName(server.name);
+    setEmbyUrl(server.url);
+    setEmbyUser(server.username);
+    setEmbyPass('');
+    setEmbyType(server.serverType);
+    setAddType('emby');
+    setActiveTab('add');
+  };
+
+  const handleStartEditCustomSource = (source: CustomSourceConfig) => {
+    setEditingServerId(null);
+    setEditingCustomSourceId(source.id);
+    setFormError(null);
+    setMountName(source.name);
+    setMountUrl(source.url);
+    setMountPath(source.basePath || '/');
+    setMountUser(source.username || '');
+    setMountPass(source.password || '');
+    setMountToken(source.token || '');
+    setAddType(source.type);
+    setActiveTab('add');
+  };
+
+  const isEditing = Boolean(editingServerId || editingCustomSourceId);
+  const editingDisplayName = editingServerId
+    ? servers.find((s) => s.id === editingServerId)?.name || '服务器'
+    : editingCustomSourceId
+    ? customSources.find((s) => s.id === editingCustomSourceId)?.name || '挂载源'
+    : '';
+
+  // Add or Update Emby / Jellyfin Server
   const handleAddEmbyServer = async () => {
+    setFormError(null);
     if (!embyUrl.trim()) {
-      showError('请输入服务器地址');
+      const msg = '请输入服务器地址';
+      setFormError(msg);
+      showError(msg);
       return;
     }
     if (!embyUser.trim()) {
-      showError('请输入用户名');
+      const msg = '请输入用户名';
+      setFormError(msg);
+      showError(msg);
       return;
     }
 
+    const normalizedCandidate = normalizeServerUrl(embyUrl.trim());
+    if (!normalizedCandidate) {
+      const msg = '请输入有效的服务器地址';
+      setFormError(msg);
+      showError(msg);
+      return;
+    }
+
+    if (!editingServerId) {
+      const alreadySaved = servers.some((s) => s.url === normalizedCandidate);
+      if (
+        !alreadySaved &&
+        servers.length >= FREE_MAX_SERVERS &&
+        !useLicenseStore.getState().hasFeature('unlimited-servers')
+      ) {
+        onClose();
+        setTimeout(() => useLicenseStore.getState().openModal('unlimited-servers'), 150);
+        return;
+      }
+    }
+
     setIsEmbySubmitting(true);
-    showInfo('正在连接...');
+    showInfo(editingServerId ? '正在保存并验证连接...' : '正在连接...');
 
     try {
-      const normalizedUrl = normalizeServerUrl(embyUrl.trim());
       const serverTypeParam = embyType === 'auto' ? undefined : embyType;
-      const success = await login({
-        url: normalizedUrl,
-        username: embyUser.trim(),
-        password: embyPass,
-        serverType: serverTypeParam,
-        rememberMe: true,
-      });
-
-      if (success) {
-        showSuccess('连接成功');
-        setEmbyUrl('');
-        setEmbyUser('');
-        setEmbyPass('');
+      if (editingServerId) {
+        const updated = await updateServer({
+          id: editingServerId,
+          name: embyName.trim() || undefined,
+          url: normalizedCandidate,
+          username: embyUser.trim(),
+          password: embyPass || undefined,
+          serverType: serverTypeParam,
+        });
+        showSuccess(`已更新服务器「${updated.name}」`);
+        resetEditAndForms();
         setActiveTab('sources');
       } else {
-        showError('连接失败，请检查地址与账号密码');
+        const created = await login({
+          url: normalizedCandidate,
+          username: embyUser.trim(),
+          password: embyPass,
+          serverType: serverTypeParam,
+          rememberMe: true,
+        });
+        if (embyName.trim() && embyName.trim() !== created.name) {
+          await updateServer({
+            id: created.id,
+            name: embyName.trim(),
+            url: created.url,
+            username: created.username,
+            serverType: created.serverType,
+          });
+        }
+        showSuccess('连接成功');
+        resetEditAndForms();
+        setActiveTab('sources');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接错误';
-      showError(`连接失败: ${msg}`);
+      const formatted = editingServerId ? `更新失败: ${msg}` : `连接失败: ${msg}`;
+      setFormError(formatted);
+      showError(formatted);
     } finally {
       setIsEmbySubmitting(false);
     }
@@ -196,8 +319,16 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
   // Save 115 Cookie
   const handleSave115 = async () => {
+    setFormError(null);
+    if (!useLicenseStore.getState().hasFeature('remote-mounts')) {
+      onClose();
+      setTimeout(() => useLicenseStore.getState().openModal('remote-mounts'), 150);
+      return;
+    }
     if (!cookie115.trim()) {
-      showError('请输入 115 网盘 Cookie');
+      const msg = '请输入 115 网盘 Cookie';
+      setFormError(msg);
+      showError(msg);
       return;
     }
 
@@ -206,31 +337,45 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
     try {
       pan115Client.setCookies(cookie115.trim());
-      const isOk = await pan115Client.checkLoginStatus();
+      const isOk = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
       if (isOk) {
         setIs115LoggedIn(true);
         showSuccess('115 网盘已绑定');
         setCookie115('');
         setActiveTab('sources');
       } else {
-        showError('Cookie 无效，请确认包含 UID/CID/SEID');
+        const msg = 'Cookie 无效，请确认包含 UID/CID/SEID';
+        setFormError(msg);
+        showError(msg);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '保存失败';
-      showError(`绑定失败: ${msg}`);
+      const formatted = `绑定失败: ${msg}`;
+      setFormError(formatted);
+      showError(formatted);
     } finally {
       setIs115Loading(false);
     }
   };
 
-  // Add WebDAV or OpenList Mount
+  // Add or Update WebDAV or OpenList Mount
   const handleAddMount = async () => {
+    setFormError(null);
+    if (!editingCustomSourceId && !useLicenseStore.getState().hasFeature('remote-mounts')) {
+      onClose();
+      setTimeout(() => useLicenseStore.getState().openModal('remote-mounts'), 150);
+      return;
+    }
     if (!mountName.trim()) {
-      showError('请输入挂载源名称');
+      const msg = '请输入挂载源名称';
+      setFormError(msg);
+      showError(msg);
       return;
     }
     if (!mountUrl.trim()) {
-      showError('请输入服务地址');
+      const msg = '请输入服务地址';
+      setFormError(msg);
+      showError(msg);
       return;
     }
 
@@ -239,9 +384,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
     const isWebDav = addType === 'webdav';
     const targetType: CustomSourceType = isWebDav ? 'webdav' : 'openlist';
-    const sourceId = `${targetType}_${Date.now()}`;
+    const existingSource = editingCustomSourceId
+      ? customSources.find((s) => s.id === editingCustomSourceId)
+      : undefined;
+    const sourceId = existingSource?.id || `${targetType}_${Date.now()}`;
     const cleanUrl = mountUrl.trim().replace(/\/+$/, '');
-    const cleanPath = mountPath.trim().startsWith('/') ? mountPath.trim() : `/${mountPath.trim()}`;
+    const rawPath = mountPath.trim() || '/';
+    const cleanPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
 
     try {
       if (isWebDav) {
@@ -250,10 +399,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           username: mountUser.trim() || undefined,
           password: mountPass || undefined,
         });
-        const ok = await client.probe(cleanPath);
-        if (!ok) {
-          throw new Error('WebDAV 服务无法访问或认证失败，请检查地址与密码');
-        }
+        await client.testConnection(cleanPath);
 
         const config: CustomSourceConfig = {
           id: sourceId,
@@ -263,10 +409,15 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           username: mountUser.trim() || undefined,
           password: mountPass || undefined,
           basePath: cleanPath,
-          createdAt: Date.now(),
+          createdAt: existingSource?.createdAt ?? Date.now(),
         };
 
-        CustomSourceStorageService.addCustomSource(config);
+        if (editingCustomSourceId) {
+          CustomSourceStorageService.updateCustomSource(config);
+          mediaSourceManager.unregisterProvider(config.id);
+        } else {
+          CustomSourceStorageService.addCustomSource(config);
+        }
         mediaSourceManager.registerProvider(
           new WebDavSourceProvider(config.id, config.name, {
             url: config.url,
@@ -276,14 +427,17 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
         );
       } else {
         // OpenList / AList
+        const trimmedToken = mountToken.trim() || undefined;
         const client = new OpenListClient({
           url: cleanUrl,
+          token: trimmedToken,
           username: mountUser.trim() || undefined,
           password: mountPass || undefined,
         });
 
+        let resolvedToken = trimmedToken;
         if (mountUser.trim() && mountPass) {
-          await client.login();
+          resolvedToken = await client.login();
         } else {
           await client.listFiles(cleanPath, 1, 1);
         }
@@ -295,31 +449,39 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           url: cleanUrl,
           username: mountUser.trim() || undefined,
           password: mountPass || undefined,
+          token: resolvedToken,
           basePath: cleanPath,
-          createdAt: Date.now(),
+          createdAt: existingSource?.createdAt ?? Date.now(),
         };
 
-        CustomSourceStorageService.addCustomSource(config);
+        if (editingCustomSourceId) {
+          CustomSourceStorageService.updateCustomSource(config);
+          mediaSourceManager.unregisterProvider(config.id);
+        } else {
+          CustomSourceStorageService.addCustomSource(config);
+        }
         mediaSourceManager.registerProvider(
           new OpenListSourceProvider(config.id, config.name, {
             url: config.url,
+            token: config.token,
             username: config.username,
             password: config.password,
           })
         );
       }
 
-      showSuccess(`已成功挂载「${mountName.trim()}」！`);
-      setMountName('');
-      setMountUrl('');
-      setMountUser('');
-      setMountPass('');
-      setMountPath('/');
-      setCustomSources(CustomSourceStorageService.getCustomSources());
+      showSuccess(
+        editingCustomSourceId
+          ? `已更新挂载源「${mountName.trim()}」！`
+          : `已成功挂载「${mountName.trim()}」！`
+      );
+      resetEditAndForms();
       setActiveTab('sources');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接错误';
-      showError(`挂载失败: ${msg}`);
+      const formatted = editingCustomSourceId ? `更新失败: ${msg}` : `挂载失败: ${msg}`;
+      setFormError(formatted);
+      showError(formatted);
     } finally {
       setIsMountSubmitting(false);
     }
@@ -327,7 +489,10 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -380,14 +545,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               activeOpacity={0.8}
             >
               <MaterialCommunityIcons
-                name="plus-circle-outline"
+                name={isEditing ? 'pencil-outline' : 'plus-circle-outline'}
                 size={16}
                 color={activeTab === 'add' ? colors.primary : colors.textSecondary}
               />
               <Text
                 style={[styles.segmentBtnText, activeTab === 'add' && styles.segmentBtnTextActive]}
               >
-                添加
+                {isEditing ? '编辑' : '添加'}
               </Text>
             </TouchableOpacity>
 
@@ -474,8 +639,17 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                         <View style={styles.sourceItemRight}>
                           <TouchableOpacity
                             style={styles.deleteIconButton}
+                            onPress={() => handleStartEditServer(server)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityLabel="编辑服务器"
+                          >
+                            <MaterialCommunityIcons name="pencil-outline" size={17} color={colors.primary} />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.deleteIconButton}
                             onPress={() => handleRemoveServer(server)}
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityLabel="移除服务器"
                           >
                             <MaterialCommunityIcons name="trash-can-outline" size={17} color={colors.textMuted} />
                           </TouchableOpacity>
@@ -526,13 +700,24 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                         </View>
                       </View>
 
-                      <TouchableOpacity
-                        style={styles.deleteIconButton}
-                        onPress={() => handleRemoveCustomSource(source)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <MaterialCommunityIcons name="trash-can-outline" size={17} color={colors.textMuted} />
-                      </TouchableOpacity>
+                      <View style={styles.sourceItemRight}>
+                        <TouchableOpacity
+                          style={styles.deleteIconButton}
+                          onPress={() => handleStartEditCustomSource(source)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel="编辑挂载源"
+                        >
+                          <MaterialCommunityIcons name="pencil-outline" size={17} color={colors.primary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.deleteIconButton}
+                          onPress={() => handleRemoveCustomSource(source)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel="移除挂载源"
+                        >
+                          <MaterialCommunityIcons name="trash-can-outline" size={17} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))
                 )}
@@ -589,15 +774,42 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
             </ScrollView>
           )}
 
-          {/* Tab 2: ADD NEW SOURCE */}
+          {/* Tab 2: ADD / EDIT SOURCE */}
           {activeTab === 'add' && (
-            <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={styles.tabContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {isEditing && (
+                <View style={styles.editModeBanner}>
+                  <Text style={styles.editModeBannerText} numberOfLines={1}>
+                    正在编辑「{editingDisplayName}」
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      resetEditAndForms();
+                      setActiveTab('sources');
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.editModeCancelText}>取消编辑</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* Type Switcher Pills */}
               <Text style={styles.fieldSectionLabel}>类型</Text>
               <View style={styles.typeSelectorRow}>
                 <TouchableOpacity
                   style={[styles.typeOptionCard, addType === 'emby' && styles.typeOptionCardActive]}
-                  onPress={() => setAddType('emby')}
+                  onPress={() => {
+                    if (!isEditing) {
+                      setFormError(null);
+                      setAddType('emby');
+                    }
+                  }}
+                  disabled={isEditing}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons
@@ -617,7 +829,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
                 <TouchableOpacity
                   style={[styles.typeOptionCard, addType === 'webdav' && styles.typeOptionCardActive]}
-                  onPress={() => setAddType('webdav')}
+                  onPress={() => {
+                    if (!isEditing) {
+                      setFormError(null);
+                      setAddType('webdav');
+                    }
+                  }}
+                  disabled={isEditing}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons
@@ -637,7 +855,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
                 <TouchableOpacity
                   style={[styles.typeOptionCard, addType === 'openlist' && styles.typeOptionCardActive]}
-                  onPress={() => setAddType('openlist')}
+                  onPress={() => {
+                    if (!isEditing) {
+                      setFormError(null);
+                      setAddType('openlist');
+                    }
+                  }}
+                  disabled={isEditing}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons
@@ -657,7 +881,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 
                 <TouchableOpacity
                   style={[styles.typeOptionCard, addType === 'pan115' && styles.typeOptionCardActive]}
-                  onPress={() => setAddType('pan115')}
+                  onPress={() => {
+                    if (!isEditing) {
+                      setFormError(null);
+                      setAddType('pan115');
+                    }
+                  }}
+                  disabled={isEditing}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons
@@ -679,6 +909,22 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 1: Emby / Jellyfin Server */}
               {addType === 'emby' && (
                 <View style={styles.formContainer}>
+                  {formError ? (
+                    <View style={styles.inlineErrorBanner}>
+                      <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                      <Text style={styles.inlineErrorText}>{formError}</Text>
+                    </View>
+                  ) : null}
+
+                  <Text style={styles.inputLabel}>名称 (可选)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="例如: 家庭媒体库"
+                    placeholderTextColor={colors.textMuted}
+                    value={embyName}
+                    onChangeText={setEmbyName}
+                  />
+
                   <Text style={styles.inputLabel}>服务器地址</Text>
                   <TextInput
                     style={styles.input}
@@ -703,7 +949,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   <Text style={styles.inputLabel}>密码</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="•••••••• (可选)"
+                    placeholder={editingServerId ? '留空则保持原密码' : '•••••••• (可选)'}
                     placeholderTextColor={colors.textMuted}
                     value={embyPass}
                     onChangeText={setEmbyPass}
@@ -741,7 +987,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="server-network" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>连接服务器</Text>
+                        <Text style={styles.primarySubmitBtnText}>
+                          {editingServerId ? '保存修改' : '连接服务器'}
+                        </Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -751,6 +999,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 2: WebDAV Mount */}
               {addType === 'webdav' && (
                 <View style={styles.formContainer}>
+                  {formError ? (
+                    <View style={styles.inlineErrorBanner}>
+                      <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                      <Text style={styles.inlineErrorText}>{formError}</Text>
+                    </View>
+                  ) : null}
+
                   <Text style={styles.inputLabel}>名称</Text>
                   <TextInput
                     style={styles.input}
@@ -812,7 +1067,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="folder-network" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>添加挂载</Text>
+                        <Text style={styles.primarySubmitBtnText}>
+                          {editingCustomSourceId ? '保存修改' : '添加挂载'}
+                        </Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -822,6 +1079,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 3: AList / OpenList Mount */}
               {addType === 'openlist' && (
                 <View style={styles.formContainer}>
+                  {formError ? (
+                    <View style={styles.inlineErrorBanner}>
+                      <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                      <Text style={styles.inlineErrorText}>{formError}</Text>
+                    </View>
+                  ) : null}
+
                   <Text style={styles.inputLabel}>名称</Text>
                   <TextInput
                     style={styles.input}
@@ -872,6 +1136,17 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     secureTextEntry
                   />
 
+                  <Text style={styles.inputLabel}>Token (可选)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="alist-eyJhbGciOi... (可选)"
+                    placeholderTextColor={colors.textMuted}
+                    value={mountToken}
+                    onChangeText={setMountToken}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+
                   <TouchableOpacity
                     style={[styles.primarySubmitBtn, isMountSubmitting && { opacity: 0.7 }]}
                     onPress={handleAddMount}
@@ -883,7 +1158,9 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     ) : (
                       <>
                         <MaterialCommunityIcons name="cloud" size={18} color="#FFFFFF" />
-                        <Text style={styles.primarySubmitBtnText}>添加挂载</Text>
+                        <Text style={styles.primarySubmitBtnText}>
+                          {editingCustomSourceId ? '保存修改' : '添加挂载'}
+                        </Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -893,6 +1170,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               {/* Form 4: 115 Cloud Drive */}
               {addType === 'pan115' && (
                 <View style={styles.formContainer}>
+                  {formError ? (
+                    <View style={styles.inlineErrorBanner}>
+                      <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                      <Text style={styles.inlineErrorText}>{formError}</Text>
+                    </View>
+                  ) : null}
+
                   <Text style={styles.inputLabel}>Cookie</Text>
                   <TextInput
                     style={[styles.input, styles.textArea]}
@@ -970,7 +1254,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
             </ScrollView>
           )}
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -1373,5 +1657,46 @@ const createStyles = (colors: ThemeColors) =>
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
     marginVertical: 8,
+  },
+  editModeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.primaryLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 113, 227, 0.22)',
+  },
+  editModeBannerText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 8,
+  },
+  editModeCancelText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  inlineErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 10,
+    gap: 8,
+  },
+  inlineErrorText: {
+    color: '#EF4444',
+    fontSize: 12,
+    flex: 1,
   },
   });

@@ -8,6 +8,8 @@ import {
   FlatList,
   Alert,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -64,6 +66,17 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameText, setRenameText] = useState('');
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setIsRenaming(false);
+      setRenameText('');
+    }
+  }
 
   const currentPlaylist = playlists.find((p) => p.id === selectedPlaylistId);
 
@@ -133,28 +146,20 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
   };
 
   const handleRenamePrompt = (playlist: Playlist) => {
-    if (Alert.prompt) {
-      Alert.prompt(
-        '重命名片单',
-        '请输入新的片单名称',
-        [
-          { text: '取消', style: 'cancel' },
-          {
-            text: '确定',
-            onPress: (text?: string) => {
-              if (text && text.trim()) {
-                renamePlaylist(playlist.id, text.trim());
-                showSuccess(`已更名为「${text.trim()}」`);
-              }
-            },
-          },
-        ],
-        'plain-text',
-        playlist.name
-      );
-    } else {
-      Alert.alert('提示', '当前平台暂不支持在线重命名');
+    setRenameText(playlist.name);
+    setIsRenaming(true);
+  };
+
+  const handleConfirmRename = () => {
+    if (!currentPlaylist) return;
+    const trimmed = renameText.trim();
+    if (!trimmed) {
+      Alert.alert('提示', '请输入片单名称');
+      return;
     }
+    renamePlaylist(currentPlaylist.id, trimmed);
+    showSuccess(`已更名为「${trimmed}」`);
+    setIsRenaming(false);
   };
 
   const handleClearPlaylist = (playlist: Playlist) => {
@@ -178,13 +183,20 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         {/* Navigation Bar */}
         <View style={styles.navBar}>
           {selectedPlaylistId ? (
             <TouchableOpacity
               style={styles.navBackBtn}
-              onPress={() => setSelectedPlaylistId(null)}
+              onPress={() => {
+                setSelectedPlaylistId(null);
+                setIsRenaming(false);
+              }}
               activeOpacity={0.7}
             >
               <MaterialCommunityIcons name="chevron-left" size={26} color={colors.primary} />
@@ -346,6 +358,32 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
                   </TouchableOpacity>
                 )}
               </View>
+
+              {isRenaming && (
+                <View style={styles.renameInlineRow}>
+                  <TextInput
+                    style={styles.renameInlineInput}
+                    value={renameText}
+                    onChangeText={setRenameText}
+                    placeholder="输入新的片单名称"
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={40}
+                    autoFocus
+                  />
+                  <TouchableOpacity
+                    style={styles.renameCancelBtn}
+                    onPress={() => setIsRenaming(false)}
+                  >
+                    <Text style={styles.renameCancelBtnText}>取消</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.renameSaveBtn}
+                    onPress={handleConfirmRename}
+                  >
+                    <Text style={styles.renameSaveBtnText}>保存</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
 
             {/* Items List */}
@@ -507,6 +545,7 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
           />
         )}
       </SafeAreaView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -905,5 +944,44 @@ const createStyles = (colors: ThemeColors) =>
   itemRemoveBtn: {
     padding: 6,
     marginLeft: 4,
+  },
+  renameInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  renameInlineInput: {
+    flex: 1,
+    backgroundColor: colors.surfaceSub,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+  },
+  renameCancelBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceSub,
+  },
+  renameCancelBtnText: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  renameSaveBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  renameSaveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   });

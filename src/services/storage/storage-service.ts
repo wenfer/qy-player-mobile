@@ -185,6 +185,7 @@ export const authStorage = new MMKVAdapter('auth_storage');
 export const preferencesStorage = new MMKVAdapter('player_preferences');
 export const nowPlayingStorage = new MMKVAdapter('now_playing');
 export const pan115Storage = new MMKVAdapter('pan115_storage');
+export const licenseStorage = new MMKVAdapter('license_storage');
 
 // Initialize installation-unique vault salt on authStorage
 getDeviceVaultSalt(authStorage);
@@ -244,6 +245,19 @@ export class AuthStorageService {
       servers.push(server);
     }
     this.saveServers(servers);
+  }
+
+  /**
+   * Updates an existing server profile in-place by its ID
+   */
+  static updateServer(serverId: string, patch: Partial<ServerConfig>): ServerConfig | null {
+    const servers = this.getServers();
+    const index = servers.findIndex((s) => s.id === serverId);
+    if (index < 0) return null;
+    const updated: ServerConfig = { ...servers[index], ...patch, id: serverId };
+    servers[index] = updated;
+    this.saveServers(servers);
+    return updated;
   }
 
   /**
@@ -320,6 +334,21 @@ export class AuthStorageService {
 const CUSTOM_SOURCES_KEY = 'custom_media_sources';
 
 export class CustomSourceStorageService {
+  private static listeners = new Set<() => void>();
+
+  static subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private static notifyListeners(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
   static async ensureReady(): Promise<void> {
     await preferencesStorage.ensureReady();
   }
@@ -347,11 +376,23 @@ export class CustomSourceStorageService {
       token: s.token ? obfuscateCredential(s.token) : s.token,
     }));
     preferencesStorage.setString(CUSTOM_SOURCES_KEY, JSON.stringify(secureSources));
+    this.notifyListeners();
   }
 
   static addCustomSource(source: CustomSourceConfig): void {
     const existing = this.getCustomSources().filter((s) => s.id !== source.id);
     existing.push(source);
+    this.saveCustomSources(existing);
+  }
+
+  static updateCustomSource(source: CustomSourceConfig): void {
+    const existing = this.getCustomSources();
+    const index = existing.findIndex((s) => s.id === source.id);
+    if (index >= 0) {
+      existing[index] = source;
+    } else {
+      existing.push(source);
+    }
     this.saveCustomSources(existing);
   }
 
@@ -367,4 +408,5 @@ export const storageService = {
   settings: preferencesStorage,
   nowPlaying: nowPlayingStorage,
   pan115: pan115Storage,
+  license: licenseStorage,
 };

@@ -13,15 +13,19 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
+import { FREE_MAX_SERVERS } from '../../services/license';
+import { useLicenseStore } from '../../stores/license-store';
+import { isValidServerUrl, normalizeServerUrl } from '../../services/api/url-helper';
 import { ServerType } from '../../services/storage/types';
 import { useToast } from '../../components/common/Toast';
 import { QRScannerModal } from '../../components/auth/QRScannerModal';
 import { LanDiscoveryModal } from '../../components/auth/LanDiscoveryModal';
 import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { DiscoveredServer } from '../../services/discovery/lan-discovery';
-import { isValidServerUrl } from '../../services/api/url-helper';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { BRAND_ASSETS } from '../../theme/brand-assets';
 
 export const LoginScreen: React.FC = () => {
   const { colors, isDark } = useAppTheme();
@@ -54,6 +58,17 @@ export const LoginScreen: React.FC = () => {
 
     if (!username.trim()) {
       showError('请输入用户名');
+      return;
+    }
+
+    const normalizedCandidate = normalizeServerUrl(url.trim());
+    const alreadySaved = servers.some((s) => s.url === normalizedCandidate);
+    if (
+      !alreadySaved &&
+      servers.length >= FREE_MAX_SERVERS &&
+      !useLicenseStore.getState().hasFeature('unlimited-servers')
+    ) {
+      useLicenseStore.getState().openModal('unlimited-servers');
       return;
     }
 
@@ -104,10 +119,11 @@ export const LoginScreen: React.FC = () => {
         >
           {/* Header Branding */}
           <View style={styles.brandingBox}>
-            <View style={styles.logoBadge}>
-              <MaterialCommunityIcons name="play" size={28} color={colors.primary} />
-            </View>
-            <Text style={styles.brandTitle}>QY Player</Text>
+            <Image
+              source={isDark ? BRAND_ASSETS.logoStacked.dark : BRAND_ASSETS.logoStacked.light}
+              style={styles.brandLogo}
+              contentFit="contain"
+            />
             <Text style={styles.brandSubtitle}>Jellyfin · Emby</Text>
           </View>
 
@@ -391,6 +407,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: 'rgba(0, 113, 227, 0.2)',
+  },
+  brandLogo: {
+    width: 140,
+    height: 112,
+    marginBottom: 4,
   },
   brandTitle: {
     color: colors.textPrimary,

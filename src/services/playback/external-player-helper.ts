@@ -96,7 +96,7 @@ export const EXTERNAL_PLAYER_APPS: ExternalPlayerApp[] = [
     iconName: 'alpha-m-circle',
     accentColor: '#06B6D4',
     buildLaunchUrl: ({ streamUrl, title }) => {
-      const encodedTitle = encodeURIComponent(title || 'QY Player Video');
+      const encodedTitle = encodeURIComponent(title || 'QY-PLAYER Video');
       return `intent:${streamUrl}#Intent;package=com.mxtech.videoplayer.ad;S.title=${encodedTitle};end`;
     },
   },

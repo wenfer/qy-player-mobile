@@ -7,6 +7,7 @@ import { IMediaSourceProvider, UnifiedDirectoryResult, UnifiedStreamInfo, Unifie
 import { CustomSourceStorageService } from '../storage/storage-service';
 import { WebDavSourceProvider } from './providers/webdav-provider';
 import { OpenListSourceProvider } from './providers/openlist-provider';
+import { withTimeout } from '../network/timeout-helper';
 
 class MediaSourceManager {
   private providers: Map<string, IMediaSourceProvider> = new Map();
@@ -112,7 +113,7 @@ class MediaSourceManager {
     const searchPromises = targetProviders.map(async (p) => {
       try {
         if (typeof p.search === 'function') {
-          const items = await p.search(trimmed);
+          const items = await withTimeout(p.search(trimmed), 8000);
           return { provider: p, items };
         }
         return { provider: p, items: [] };

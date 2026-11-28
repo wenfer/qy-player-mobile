@@ -5,6 +5,7 @@
  */
 
 import { OpenListClient, OpenListConfig, OpenListFileItem } from '../../openlist/openlist-client';
+import { fetchWithTimeout } from '../../network/timeout-helper';
 import {
   IMediaSourceProvider,
   MediaSourceType,
@@ -87,7 +88,7 @@ export class OpenListSourceProvider implements IMediaSourceProvider {
         Array.from(nfosToFetch.values()).map(async (nfoFile) => {
           try {
             const url = nfoFile.rawUrl || (await this.client.getStreamUrl(nfoFile.path));
-            const res = await fetch(url);
+            const res = await fetchWithTimeout(url, undefined, 8000);
             if (res.ok) {
               const xml = await res.text();
               const metadata = parseNfo(xml);

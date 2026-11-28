@@ -4,6 +4,7 @@ import { JellyfinServerInfo } from './jellyfin-client';
 import { normalizeServerUrl } from './url-helper';
 import { ApiError } from './errors';
 import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
+import { isTimeoutError, withTimeout } from '../network/timeout-helper';
 
 export interface ServerDetectionResult {
   serverType: ServerType;
@@ -48,84 +49,67 @@ export function determineServerType(info: Partial<JellyfinServerInfo>): ServerTy
 export async function detectServer(
   rawUrl: string,
   preferredType?: ServerType,
-  timeoutMs = 6000
+  timeoutMs = 8000
 ): Promise<ServerDetectionResult> {
   const url = normalizeServerUrl(rawUrl);
   if (!url) {
     throw new ApiError('请输入有效的服务器地址', 'INVALID_URL');
   }
 
-  // Helper to test an endpoint
+  // Helper to test an endpoint with hard timeout + AbortController
   const testEndpoint = async (
     targetUrl: string,
     path: string
   ): Promise<JellyfinServerInfo | null> => {
+    const controller = new AbortController();
     try {
-      const response = await axios.get(`${targetUrl}${path}`, {
-        timeout: timeoutMs,
-        headers: {
-          Accept: 'application/json',
-          'X-Emby-Authorization':
-            `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
-        },
-      });
+      const response = await withTimeout(
+        axios.get(`${targetUrl}${path}`, {
+          timeout: timeoutMs,
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            'X-Emby-Authorization':
+              `MediaBrowser Client="${APP_CLIENT_ID}", Device="Mobile", DeviceId="qy-player-mobile", Version="${APP_VERSION}"`,
+          },
+        }),
+        timeoutMs,
+        {
+          onTimeout: () => controller.abort(),
+        }
+      );
       if (response.data && (response.data.Id || response.data.ServerName)) {
         return response.data as JellyfinServerInfo;
       }
       return null;
-    } catch {
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        throw new ApiError('连接服务器超时，请检查服务器地址、端口或网络状态', 'TIMEOUT', undefined, err);
+      }
       return null;
     }
   };
 
-  // 1. If user explicitly specified 'emby' or URL contains /emby
   const hasEmbyInPath = url.toLowerCase().includes('/emby');
-  if (preferredType === 'emby' || hasEmbyInPath) {
-    const embyInfo =
-      (await testEndpoint(url, '/emby/system/info/public')) ||
-      (await testEndpoint(url, '/system/info/public'));
-    if (embyInfo) {
+  const candidatePaths: string[] =
+    preferredType === 'emby' || hasEmbyInPath
+      ? ['/emby/system/info/public', '/system/info/public']
+      : ['/system/info/public', '/emby/system/info/public'];
+
+  for (const path of candidatePaths) {
+    const info = await testEndpoint(url, path);
+    if (info) {
+      const serverType = preferredType ?? determineServerType(info);
+      const shouldAppendEmby =
+        !preferredType &&
+        path === '/emby/system/info/public' &&
+        !url.toLowerCase().endsWith('/emby');
       return {
-        serverType: 'emby',
-        serverInfo: embyInfo,
-        normalizedUrl: url,
+        serverType,
+        serverInfo: info,
+        normalizedUrl: shouldAppendEmby ? `${url}/emby` : url,
       };
     }
-  }
-
-  // 2. If user explicitly specified 'jellyfin'
-  if (preferredType === 'jellyfin') {
-    const jfInfo =
-      (await testEndpoint(url, '/system/info/public')) ||
-      (await testEndpoint(url, '/emby/system/info/public'));
-    if (jfInfo) {
-      return {
-        serverType: 'jellyfin',
-        serverInfo: jfInfo,
-        normalizedUrl: url,
-      };
-    }
-  }
-
-  // 3. Auto-detection: test /system/info/public first, then /emby/system/info/public
-  const publicInfo = await testEndpoint(url, '/system/info/public');
-  if (publicInfo) {
-    const detectedType = determineServerType(publicInfo);
-    return {
-      serverType: detectedType,
-      serverInfo: publicInfo,
-      normalizedUrl: url,
-    };
-  }
-
-  const embyPublicInfo = await testEndpoint(url, '/emby/system/info/public');
-  if (embyPublicInfo) {
-    const detectedType = determineServerType(embyPublicInfo);
-    return {
-      serverType: detectedType,
-      serverInfo: embyPublicInfo,
-      normalizedUrl: url.endsWith('/emby') ? url : `${url}/emby`,
-    };
   }
 
   throw new ApiError('无法连接到服务器，未检测到 Jellyfin 或 Emby 服务', 'NETWORK_ERROR');

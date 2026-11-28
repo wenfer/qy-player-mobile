@@ -7,6 +7,7 @@ import {
 } from '../storage/credential-security';
 import { parseNfo, NfoMetadata } from '../../core/nfo/nfo-parser';
 import { NfoSettingsStorageService } from '../storage/nfo-settings';
+import { isTimeoutError, withTimeout } from '../network/timeout-helper';
 
 export interface Pan115User {
   userId: string;
@@ -138,7 +139,18 @@ export class Pan115Client {
    * 1. QR Code Login: Step 1 - Fetch Token & QR Code Image URL
    */
   public async getQrCodeToken(): Promise<QrCodeToken> {
-    const res = await axios.get('https://qrcodeapi.115.com/api/1.0/web/1.0/token/');
+    const controller = new AbortController();
+    const res = await withTimeout(
+      axios.get('https://qrcodeapi.115.com/api/1.0/web/1.0/token/', {
+        timeout: 10000,
+        signal: controller.signal,
+      }),
+      10000,
+      {
+        onTimeout: () => controller.abort(),
+        message: '获取 115 登录二维码超时，请检查网络连接',
+      }
+    );
     if (res.data?.state === 1 && res.data?.data) {
       const { uid, time, sign, qrcode } = res.data.data;
       return {
@@ -160,9 +172,18 @@ export class Pan115Client {
     time: number
   ): Promise<{ status: QrCodeStatus; user?: Pan115User; errorMsg?: string }> {
     try {
-      const res = await axios.get('https://qrcodeapi.115.com/get/status/', {
-        params: { uid, sign, time, _: Date.now() },
-      });
+      const controller = new AbortController();
+      const res = await withTimeout(
+        axios.get('https://qrcodeapi.115.com/get/status/', {
+          params: { uid, sign, time, _: Date.now() },
+          timeout: 10000,
+          signal: controller.signal,
+        }),
+        10000,
+        {
+          onTimeout: () => controller.abort(),
+        }
+      );
 
       const resData = res.data;
       const statusCode = resData?.data?.status;
@@ -213,17 +234,28 @@ export class Pan115Client {
   /**
    * Validates current login session by requesting user profile or root directory
    */
-  public async checkLoginStatus(): Promise<boolean> {
+  public async checkLoginStatus(options?: { throwOnTimeout?: boolean }): Promise<boolean> {
     if (!this.isLoggedIn()) return false;
+    const controller = new AbortController();
     try {
-      const res = await this.axiosClient.get(
-        'https://webapi.115.com/files?aid=1&cid=0&limit=1&format=json'
+      const res = await withTimeout(
+        this.axiosClient.get(
+          'https://webapi.115.com/files?aid=1&cid=0&limit=1&format=json',
+          { signal: controller.signal }
+        ),
+        10000,
+        {
+          onTimeout: () => controller.abort(),
+        }
       );
       if (res.data?.state === true || res.data?.data) {
         return true;
       }
       return false;
-    } catch {
+    } catch (err) {
+      if (options?.throwOnTimeout && isTimeoutError(err)) {
+        throw new Error('连接 115 网盘超时，请检查网络连接');
+      }
       return false;
     }
   }

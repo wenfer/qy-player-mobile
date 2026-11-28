@@ -217,7 +217,7 @@ export class DoubanService {
           interest: 'wish',
           status: 'done',
           rating,
-          comment: comment || '在 QY Player 观看完毕',
+          comment: comment || '在 QY-PLAYER 观看完毕',
         },
         {
           headers: {

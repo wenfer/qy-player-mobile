@@ -9,7 +9,9 @@ import { ApiError } from './errors';
 
 export class EmbyClient extends JellyfinClient {
   async discover(): Promise<JellyfinServerInfo> {
-    const response = await this.client.get('/emby/system/info/public');
+    const response = await this.runWithHardTimeout((signal) =>
+      this.client.get('/emby/system/info/public', { signal })
+    );
     return response.data;
   }
 
@@ -17,10 +19,16 @@ export class EmbyClient extends JellyfinClient {
     username: string,
     password: string
   ): Promise<{ accessToken: string; userId: string; user: JellyfinUser }> {
-    const response = await this.client.post('/emby/Users/AuthenticateByName', {
-      Username: username,
-      Pw: password,
-    });
+    const response = await this.runWithHardTimeout((signal) =>
+      this.client.post(
+        '/emby/Users/AuthenticateByName',
+        {
+          Username: username,
+          Pw: password,
+        },
+        { signal }
+      )
+    );
     this.accessToken = response.data.AccessToken;
     this.userId = response.data.User.Id;
     this.updateClientHeaders();
@@ -76,7 +84,7 @@ export class EmbyClient extends JellyfinClient {
     const response = await this.client.get(`/emby/Users/${this.userId}/Items/${itemId}`, {
       params: {
         Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People',
+          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People,Studios,CriticRating,Chapters,ProviderIds',
       },
     });
     return response.data;
@@ -157,6 +165,16 @@ export class EmbyClient extends JellyfinClient {
 
   getImageUrl(itemId: string, imageType = 'Primary', maxHeight = 500): string {
     return `${this.baseUrl}/emby/Items/${itemId}/Images/${imageType}?maxHeight=${maxHeight}&quality=90`;
+  }
+
+  override getBackdropImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
+    const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
+    return `${this.baseUrl}/emby/Items/${itemId}/Images/Backdrop/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
+  }
+
+  override getScreenshotImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
+    const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
+    return `${this.baseUrl}/emby/Items/${itemId}/Images/Screenshot/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
   }
 
   getStreamingUrl(

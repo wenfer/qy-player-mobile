@@ -1,4 +1,5 @@
 import { LxMusicSourceConfig, MusicTrackItem } from './types';
+import { fetchWithTimeout } from '../network/timeout-helper';
 
 export interface ParsedLxSourceMetadata {
   name: string;
@@ -216,18 +217,17 @@ export async function fetchAndParseLxMusicSource(
   if (!/^https?:\/\//i.test(cleanUrl)) {
     throw new Error('请输入有效的 http/https 脚本链接');
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const res = await fetch(cleanUrl, { signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`拉取失败 (HTTP ${res.status})`);
-    }
-    const text = await res.text();
-    return parseLxMusicSource(text, cleanUrl);
-  } finally {
-    clearTimeout(timer);
+  const res = await fetchWithTimeout(
+    cleanUrl,
+    undefined,
+    12000,
+    '连接洛雪音乐源超时，请检查链接或网络状态'
+  );
+  if (!res.ok) {
+    throw new Error(`拉取失败 (HTTP ${res.status})`);
   }
+  const text = await res.text();
+  return parseLxMusicSource(text, cleanUrl);
 }
 
 export async function resolveLxTrackStreamUrl(
@@ -269,10 +269,13 @@ export async function resolveLxTrackStreamUrl(
   if (source.apiEndpoint) {
     const base = source.apiEndpoint.replace(/\/+$/, '');
     const url = `${base}/url/${platform}/${encodeURIComponent(songId)}/${encodeURIComponent(quality)}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetchWithTimeout(
+        url,
+        undefined,
+        12000,
+        '连接洛雪音乐源超时，请检查链接或网络状态'
+      );
       if (res.ok) {
         const json = (await res.json()) as { url?: string; data?: string | { url?: string } };
         if (typeof json.url === 'string') return json.url;
@@ -281,8 +284,6 @@ export async function resolveLxTrackStreamUrl(
       }
     } catch {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -298,13 +299,13 @@ export async function searchLxSourceTracks(
 
   const base = source.apiEndpoint.replace(/\/+$/, '');
   const platform = source.supportedPlatforms[0] || 'kw';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
 
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${base}/search?source=${encodeURIComponent(platform)}&keyword=${encodeURIComponent(trimmed)}`,
-      { signal: controller.signal }
+      undefined,
+      12000,
+      '连接洛雪音乐源超时，请检查链接或网络状态'
     );
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -341,7 +342,5 @@ export async function searchLxSourceTracks(
     });
   } catch {
     return [];
-  } finally {
-    clearTimeout(timer);
   }
 }

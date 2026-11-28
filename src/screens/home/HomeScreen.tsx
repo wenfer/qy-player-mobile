@@ -26,6 +26,7 @@ import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
 import { CustomSourceStorageService } from '../../services/storage/storage-service';
+import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useDownloadStore, DownloadItem } from '../../services/storage/download-store';
 import { useLocalMediaStore } from '../../services/storage/local-media-store';
@@ -89,7 +90,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const localVideos = useLocalMediaStore((s) => s.items);
   const { isLoggedIn: isPan115LoggedIn, user: pan115User } = usePan115Store();
-  const customSources = CustomSourceStorageService.getCustomSources();
+  const customSources = useCustomSources();
   const hasAnyFallbackSource = customSources.length > 0 || isPan115LoggedIn;
   const [playlistTargetItem, setPlaylistTargetItem] = useState<JellyfinItem | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<JellyfinItem | null>(null);
@@ -255,7 +256,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [fetchHomePayload, applyHomePayload, showError]);
 
   // Load home data on active server change
-  const activeServerId = activeServer?.id ?? null;
+  const activeServerKey = activeServer
+    ? `${activeServer.id}|${activeServer.url}|${activeServer.serverType}`
+    : null;
   const hasMountedFocusRef = useRef(false);
 
   useEffect(() => {
@@ -268,7 +271,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setCollections([]);
       setLibrarySections([]);
 
-      if (activeServerId) {
+      if (activeServerKey) {
         setIsLoading(true);
         fetchHomePayload()
           .then((payload) => {
@@ -289,7 +292,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [activeServerId, fetchHomePayload, applyHomePayload]);
+  }, [activeServerKey, fetchHomePayload, applyHomePayload]);
 
   // Silently refresh home continue watching / next-up when returning from player or detail
   useFocusEffect(
@@ -298,7 +301,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         hasMountedFocusRef.current = true;
         return;
       }
-      if (!activeServerId) return;
+      if (!activeServerKey) return;
       let isActive = true;
       fetchHomePayload()
         .then((payload) => {
@@ -310,7 +313,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       return () => {
         isActive = false;
       };
-    }, [activeServerId, fetchHomePayload, applyHomePayload])
+    }, [activeServerKey, fetchHomePayload, applyHomePayload])
   );
 
   const onRefresh = useCallback(() => {
@@ -376,7 +379,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <View style={styles.topBarLeft}>
             <View style={styles.titleColumn}>
               <Text style={styles.appTitle} numberOfLines={1}>
-                QY Player
+                QY-PLAYER
               </Text>
             </View>
           </View>

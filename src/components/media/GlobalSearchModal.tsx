@@ -104,6 +104,20 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const [selectedProviderId, setSelectedProviderId] = useState<string>('all');
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!visible && debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [visible]);
 
   // Compute registered providers dynamically when modal becomes visible
   const providers = useMemo<IMediaSourceProvider[]>(() => {
@@ -169,6 +183,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const performSearch = useCallback(
     async (searchTerm: string, providerFilterId?: string) => {
+      const requestId = ++searchRequestIdRef.current;
       const q = searchTerm.trim();
       if (!q) {
         setResults([]);
@@ -223,14 +238,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           }
         }
 
+        if (requestId !== searchRequestIdRef.current) return;
         setResults(collectedItems);
         setHasSearched(true);
       } catch (err) {
+        if (requestId !== searchRequestIdRef.current) return;
         console.warn('Search query failed:', err);
         setResults([]);
         setHasSearched(true);
       } finally {
-        setIsLoading(false);
+        if (requestId === searchRequestIdRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [selectedProviderId]

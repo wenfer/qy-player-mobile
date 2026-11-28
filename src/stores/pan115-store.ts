@@ -54,7 +54,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
 
     set({ isCheckingLogin: true });
     try {
-      const isValid = await pan115Client.checkLoginStatus();
+      const isValid = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
       if (isValid) {
         set({
           isLoggedIn: true,
@@ -75,7 +75,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
     pan115Client.setCookies(cookieStr);
     set({ isCheckingLogin: true, errorMessage: null });
     try {
-      const isValid = await pan115Client.checkLoginStatus();
+      const isValid = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
       if (isValid) {
         const dummyUser: Pan115User = {
           userId: '115_user',

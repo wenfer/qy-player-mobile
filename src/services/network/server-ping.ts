@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { normalizeServerUrl } from '../api/url-helper';
 import { APP_CLIENT_ID, APP_VERSION } from '../../core/constants/version';
+import { isTimeoutError, withTimeout } from './timeout-helper';
 
 export interface PingResult {
   latencyMs: number;
@@ -45,17 +46,28 @@ export async function pingServer(
 
   const start = Date.now();
   for (const endpoint of endpoints) {
+    const controller = new AbortController();
     try {
-      const response = await axios.get(endpoint, {
-        timeout: timeoutMs,
-        validateStatus: (status) => status >= 200 && status < 400,
-        headers,
-      });
+      const response = await withTimeout(
+        axios.get(endpoint, {
+          timeout: timeoutMs,
+          signal: controller.signal,
+          validateStatus: (status) => status >= 200 && status < 400,
+          headers,
+        }),
+        timeoutMs,
+        {
+          onTimeout: () => controller.abort(),
+        }
+      );
       if (response.status >= 200 && response.status < 400) {
         const latencyMs = Math.max(1, Date.now() - start);
         return { latencyMs, online: true };
       }
-    } catch {
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        return { latencyMs: -1, online: false };
+      }
       // Continue to next endpoint fallback
     }
   }

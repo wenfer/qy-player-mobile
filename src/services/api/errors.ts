@@ -1,3 +1,5 @@
+import { RequestTimeoutError } from '../network/timeout-helper';
+
 export type ApiErrorCode =
   | 'INVALID_URL'
   | 'NETWORK_ERROR'
@@ -21,10 +23,23 @@ export class ApiError extends Error {
   }
 
   static fromAxiosError(error: any): ApiError {
-    if (!error.response) {
-      if (error.code === 'ECONNABORTED' || (error.message && error.message.includes('timeout'))) {
-        return new ApiError('连接服务器超时，请检查服务器网络或端口', 'TIMEOUT', undefined, error);
-      }
+    if (error instanceof ApiError) {
+      return error;
+    }
+    if (
+      error instanceof RequestTimeoutError ||
+      error?.code === 'TIMEOUT' ||
+      error?.code === 'ECONNABORTED' ||
+      (error?.message && String(error.message).includes('timeout'))
+    ) {
+      return new ApiError(
+        error?.message || '连接服务器超时，请检查服务器网络或端口',
+        'TIMEOUT',
+        undefined,
+        error
+      );
+    }
+    if (!error?.response) {
       return new ApiError('无法连接到服务器，请检查地址是否正确及网络状态', 'NETWORK_ERROR', undefined, error);
     }
 

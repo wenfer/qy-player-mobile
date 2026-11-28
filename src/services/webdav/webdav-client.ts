@@ -3,11 +3,14 @@
  * Pure TypeScript implementation without native dependency overhead.
  */
 
+import { DEFAULT_CONNECT_TIMEOUT_MS, fetchWithTimeout } from '../network/timeout-helper';
+
 export interface WebDavConfig {
   url: string;
   username?: string;
   password?: string;
   rootPath?: string;
+  timeoutMs?: number;
 }
 
 export interface WebDavItem {
@@ -50,11 +53,13 @@ export class WebDavClient {
   private username?: string;
   private password?: string;
   private authHeader?: string;
+  private timeoutMs: number;
 
   constructor(config: WebDavConfig) {
     this.baseUrl = config.url.replace(/\/+$/, '');
     this.username = config.username;
     this.password = config.password;
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
 
     if (this.username && this.password) {
       // Basic Auth header
@@ -78,20 +83,39 @@ export class WebDavClient {
   }
 
   /**
-   * Probes WebDAV server accessibility using PROPFIND Depth: 0
+   * Tests WebDAV server accessibility using PROPFIND Depth: 0 and throws on timeout or error
    */
-  public async probe(path = '/'): Promise<boolean> {
-    try {
-      const url = this.buildStreamUrl(path);
-      const res = await fetch(url, {
+  public async testConnection(path = '/'): Promise<void> {
+    const url = this.buildStreamUrl(path);
+    const res = await fetchWithTimeout(
+      url,
+      {
         method: 'PROPFIND',
         headers: {
           ...this.getAuthHeaders(),
           Depth: '0',
           'Content-Type': 'application/xml; charset=utf-8',
         },
-      });
-      return res.status >= 200 && res.status < 300 || res.status === 207;
+      },
+      this.timeoutMs,
+      '连接 WebDAV 超时，请检查服务器地址、端口或网络状态'
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('WebDAV 认证失败，请检查账号或密码');
+    }
+    if (!((res.status >= 200 && res.status < 300) || res.status === 207)) {
+      throw new Error(`WebDAV 无法访问 (HTTP ${res.status})`);
+    }
+  }
+
+  /**
+   * Probes WebDAV server accessibility using PROPFIND Depth: 0
+   */
+  public async probe(path = '/'): Promise<boolean> {
+    try {
+      await this.testConnection(path);
+      return true;
     } catch {
       return false;
     }
@@ -102,12 +126,17 @@ export class WebDavClient {
    */
   public async getFileText(path: string): Promise<string> {
     const url = this.buildStreamUrl(path);
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        ...this.getAuthHeaders(),
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          ...this.getAuthHeaders(),
+        },
       },
-    });
+      this.timeoutMs,
+      '连接 WebDAV 超时，请检查服务器地址、端口或网络状态'
+    );
     if (!res.ok) {
       throw new Error(`WebDAV GET file failed: HTTP ${res.status}`);
     }
@@ -131,15 +160,20 @@ export class WebDavClient {
   </D:prop>
 </D:propfind>`;
 
-    const response = await fetch(targetUrl, {
-      method: 'PROPFIND',
-      headers: {
-        ...this.getAuthHeaders(),
-        Depth: '1',
-        'Content-Type': 'application/xml; charset=utf-8',
+    const response = await fetchWithTimeout(
+      targetUrl,
+      {
+        method: 'PROPFIND',
+        headers: {
+          ...this.getAuthHeaders(),
+          Depth: '1',
+          'Content-Type': 'application/xml; charset=utf-8',
+        },
+        body: propfindXml,
       },
-      body: propfindXml,
-    });
+      this.timeoutMs,
+      '连接 WebDAV 超时，请检查服务器地址、端口或网络状态'
+    );
 
     if (!response.ok && response.status !== 207) {
       throw new Error(`WebDAV PROPFIND failed: HTTP ${response.status} ${response.statusText}`);

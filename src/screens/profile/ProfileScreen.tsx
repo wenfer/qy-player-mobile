@@ -12,7 +12,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { useAuthStore } from '../../stores/auth-store';
 import { usePan115Store } from '../../stores/pan115-store';
-import { CustomSourceStorageService } from '../../services/storage/storage-service';
+import { useCustomSources } from '../../services/storage/use-custom-sources';
 import {
   useWatchHistoryStore,
   formatRelativeWatchTime,
@@ -26,6 +26,7 @@ import { WatchHistoryModal } from '../../components/media/WatchHistoryModal';
 import { PlaylistCenterModal } from '../../components/media/PlaylistCenterModal';
 import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
+import { LicenseSection } from '../../components/license/LicenseSection';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 export interface ProfileScreenProps {
@@ -77,7 +78,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { activeServer, reconnectStatus } = useAuthStore();
   const { isLoggedIn: isPan115LoggedIn, user: pan115User } = usePan115Store();
-  const customSources = CustomSourceStorageService.getCustomSources();
+  const customSources = useCustomSources();
 
   const { records: watchHistoryRecords } = useWatchHistoryStore();
   const { playlists } = usePlaylistStore();
@@ -185,6 +186,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             )}
           </View>
         </View>
+
+        <LicenseSection />
 
         {/* 2x2 Personal Media Hub (Compact horizontal tiles) */}
         <View style={styles.hubGrid}>

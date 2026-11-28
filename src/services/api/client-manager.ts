@@ -38,8 +38,18 @@ class ClientManager {
     }
 
     if (this.activeClient && this.currentServerId === server.id) {
-      this.activeClient.updateAuth(server.accessToken, server.userId);
-      return this.activeClient;
+      const normalizedUrl = server.url.replace(/\/+$/, '');
+      const sameType =
+        (this.activeClient instanceof EmbyClient) === (server.serverType === 'emby');
+      const existingProvider = mediaSourceManager.getProvider(server.id);
+      if (
+        this.activeClient.baseUrl === normalizedUrl &&
+        sameType &&
+        existingProvider?.name === server.name
+      ) {
+        this.activeClient.updateAuth(server.accessToken, server.userId);
+        return this.activeClient;
+      }
     }
 
     this.activeClient = this.createClient(server);

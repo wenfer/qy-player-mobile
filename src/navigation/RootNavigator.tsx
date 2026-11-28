@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, StatusBar } from 'react-native';
 import { NavigationContainer, StackActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as SplashScreen from 'expo-splash-screen';
+import { Image } from 'expo-image';
 import { useAuthStore } from '../stores/auth-store';
+import { useLicenseStore } from '../stores/license-store';
+import { LicenseModal } from '../components/license/LicenseModal';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { MainTabNavigator } from './MainTabNavigator';
 import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
@@ -21,6 +24,9 @@ import { navigationRef } from './navigation-service';
 import { DownloadItem, useDownloadStore } from '../services/storage/download-store';
 import { LocalVideoFile, formatFileSize } from '../services/playback/local-video-helper';
 import { ThemeColors, useAppTheme } from '../theme';
+import { BRAND_ASSETS } from '../theme/brand-assets';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export interface VideoPlayerRoutePayload {
   item: JellyfinItem | UnifiedMediaItem;
@@ -56,7 +62,14 @@ export const RootNavigator: React.FC = () => {
 
   useEffect(() => {
     initAuth();
+    void useLicenseStore.getState().init();
   }, [initAuth]);
+
+  useEffect(() => {
+    if (isInitialized) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isInitialized]);
 
   const handleSelectMedia = (item: JellyfinItem) => {
     if (navigationRef.isReady()) {
@@ -233,9 +246,13 @@ export const RootNavigator: React.FC = () => {
           backgroundColor={colors.background}
         />
         <View style={styles.splashBadge}>
-          <MaterialCommunityIcons name="play-circle" size={48} color={colors.primary} />
+          <Image
+            source={isDark ? BRAND_ASSETS.mark.dark : BRAND_ASSETS.mark.light}
+            style={styles.splashLogo}
+            contentFit="contain"
+          />
         </View>
-        <Text style={styles.splashTitle}>QY Player</Text>
+        <Text style={styles.splashTitle}>QY-PLAYER</Text>
         <Text style={styles.splashSubtitle}>正在恢复服务器连接...</Text>
         <ActivityIndicator size="small" color={colors.primary} style={styles.spinner} />
       </View>
@@ -378,6 +395,9 @@ export const RootNavigator: React.FC = () => {
       {/* Global In-App Floating PiP Player */}
       <FloatingPiPPlayer onExpand={handleExpandPiP} />
 
+      {/* Global Pro License Modal */}
+      <LicenseModal />
+
       {/* Cellular Data Traffic Warning Modal */}
       <CellularWarningModal
         visible={showCellularWarning}
@@ -405,15 +425,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
   },
   splashBadge: {
-    width: 80,
-    height: 80,
+    width: 88,
+    height: 88,
     borderRadius: 24,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
+  },
+  splashLogo: {
+    width: 88,
+    height: 88,
   },
   splashTitle: {
     color: colors.textPrimary,

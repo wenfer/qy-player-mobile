@@ -19,6 +19,7 @@ import { OpenListClient } from '../../services/openlist/openlist-client';
 import { WebDavSourceProvider } from '../../services/media-source/providers/webdav-provider';
 import { OpenListSourceProvider } from '../../services/media-source/providers/openlist-provider';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
+import { useLicenseStore } from '../../stores/license-store';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 interface AddCustomSourceModalProps {
@@ -71,6 +72,12 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
 
     if (!trimmedUrl.startsWith('http://') && !trimmedUrl.startsWith('https://')) {
       setErrorMessage('服务器地址必须以 http:// 或 https:// 开头');
+      return;
+    }
+
+    if (!useLicenseStore.getState().hasFeature('remote-mounts')) {
+      onClose();
+      setTimeout(() => useLicenseStore.getState().openModal('remote-mounts'), 150);
       return;
     }
 

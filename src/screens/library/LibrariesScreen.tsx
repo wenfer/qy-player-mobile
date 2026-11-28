@@ -22,8 +22,8 @@ import {
   JellyfinItem,
 } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
-import { CustomSourceConfig } from '../../services/storage/types';
-import { storageService, CustomSourceStorageService } from '../../services/storage/storage-service';
+import { storageService } from '../../services/storage/storage-service';
+import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { MediaCard } from '../../components/media/MediaCard';
 import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
@@ -34,6 +34,7 @@ import { ExternalPlayerModal } from '../../components/player/ExternalPlayerModal
 import { Pan115Screen, Pan115PlayPayload } from '../pan115/Pan115Screen';
 import { buildCustomMountDownloadItem } from '../../services/playback/season-download-helper';
 import { useDownloadStore } from '../../services/storage/download-store';
+import { guardProFeature } from '../../stores/license-store';
 import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import {
   SORT_OPTIONS,
@@ -95,7 +96,10 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
-  const activeServerId = useAuthStore((s) => s.activeServer?.id ?? null);
+  const activeServer = useAuthStore((s) => s.activeServer);
+  const activeServerKey = activeServer
+    ? `${activeServer.id}|${activeServer.url}|${activeServer.serverType}`
+    : null;
   const client = clientManager.getActiveClient();
 
   const { width: windowWidth } = useWindowDimensions();
@@ -188,11 +192,21 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   }, []);
 
   // Custom Mount Sources state
-  const [customSources, setCustomSources] = useState<CustomSourceConfig[]>(() =>
-    CustomSourceStorageService.getCustomSources()
-  );
+  const customSources = useCustomSources();
   const [userSelectedSourceId, setUserSelectedSourceId] = useState<string | null>(null);
-  const selectedSourceId = userSelectedSourceId || (customSources.length > 0 ? customSources[0].id : null);
+  const selectedSource = useMemo(
+    () =>
+      (userSelectedSourceId
+        ? customSources.find((s) => s.id === userSelectedSourceId)
+        : undefined) ??
+      customSources[0] ??
+      null,
+    [customSources, userSelectedSourceId]
+  );
+  const selectedSourceId = selectedSource?.id ?? null;
+  const selectedSourceKey = selectedSource
+    ? `${selectedSource.id}|${selectedSource.url}|${selectedSource.basePath || '/'}|${selectedSource.username || ''}`
+    : null;
 
   const [currentPath, setCurrentPath] = useState<string>('/');
   const [pathHistory, setPathHistory] = useState<string[]>([]);
@@ -398,7 +412,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
       setItems([]);
       setSelectedLibraryId(initialLibraryId);
 
-      if (client && activeServerId) {
+      if (client && activeServerKey) {
         client
           .getViews()
           .then((views) => {
@@ -426,7 +440,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [client, activeServerId, initialLibraryId]);
+  }, [client, activeServerKey, initialLibraryId]);
 
   // Load server library items
   useEffect(() => {
@@ -617,13 +631,13 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   );
 
   useEffect(() => {
-    if (tabMode === 'custom' && selectedSourceId) {
+    if (tabMode === 'custom' && selectedSourceId && selectedSourceKey) {
       const sourceId = selectedSourceId;
       Promise.resolve().then(() => {
         loadCustomDirectory(sourceId, currentPath);
       });
     }
-  }, [tabMode, selectedSourceId, currentPath, loadCustomDirectory]);
+  }, [tabMode, selectedSourceId, selectedSourceKey, currentPath, loadCustomDirectory]);
 
   // Navigate deeper into subfolder
   const handleOpenFolder = (folderItem: UnifiedMediaItem) => {
@@ -690,6 +704,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   };
 
   const handleCustomOfflineDownload = async (mediaItem: UnifiedMediaItem) => {
+    if (!guardProFeature('offline-downloads')) return;
     if (!selectedSourceId) return;
     const provider = mediaSourceManager.getProvider(selectedSourceId);
     if (!provider) return;
@@ -1156,7 +1171,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       ]}
                       onPress={() => {
                         setUserSelectedSourceId(source.id);
-                        setCurrentPath('/');
+                        setCurrentPath(source.basePath || '/');
                         setPathHistory([]);
                       }}
                       activeOpacity={0.8}
@@ -1200,7 +1215,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 </Text>
                 <TouchableOpacity
                   style={styles.emptyAddButton}
-                  onPress={() => setShowAddModal(true)}
+                  onPress={onOpenSourceCenter || (() => setShowAddModal(true))}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
@@ -1456,9 +1471,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
         visible={showAddModal}
         onClose={() => setShowAddModal(false)}
         onSuccess={(newSource) => {
-          setCustomSources((prev) => [...prev, newSource]);
           setUserSelectedSourceId(newSource.id);
-          setCurrentPath('/');
+          setCurrentPath(newSource.basePath || '/');
           setPathHistory([]);
           showInfo(`已成功挂载「${newSource.name}」`);
         }}

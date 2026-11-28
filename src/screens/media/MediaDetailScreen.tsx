@@ -10,6 +10,7 @@ import {
   StatusBar,
   useWindowDimensions,
   Alert,
+  Modal,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -48,8 +49,10 @@ import {
 import { doubanService, DoubanMovieInfo } from '../../services/sync/douban-service';
 import { traktService } from '../../services/sync/trakt-service';
 import { useSyncSettingsStore } from '../../services/storage/sync-settings';
+import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { extractItemStills } from '../../services/api/media-stills-helper';
 
 interface MediaDetailScreenProps {
   itemId: string;
@@ -97,6 +100,18 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const [similarItems, setSimilarItems] = useState<JellyfinItem[]>([]);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
   const [backdropLoadFailed, setBackdropLoadFailed] = useState(false);
+  const [posterLoadFailed, setPosterLoadFailed] = useState(false);
+  const [failedStillUrls, setFailedStillUrls] = useState<Set<string>>(() => new Set());
+  const [previewStillIndex, setPreviewStillIndex] = useState<number | null>(null);
+  const [prevItemId, setPrevItemId] = useState(itemId);
+
+  if (prevItemId !== itemId) {
+    setPrevItemId(itemId);
+    setBackdropLoadFailed(false);
+    setPosterLoadFailed(false);
+    setFailedStillUrls(new Set());
+    setPreviewStillIndex(null);
+  }
   const [doubanInfo, setDoubanInfo] = useState<DoubanMovieInfo | null>(null);
   const [isPlaylistModalVisible, setIsPlaylistModalVisible] = useState(false);
   const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
@@ -241,7 +256,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       if (next) {
         await client.markPlayed(item.Id);
         showSuccess('已标记为已看');
-        if (traktConfig.enabled) {
+        if (traktConfig.enabled && useLicenseStore.getState().hasFeature('trakt-sync')) {
           traktService.syncWatchedToTrakt(item);
         }
         if (doubanConfig.enabled && doubanConfig.autoSyncWatched && doubanInfo?.id) {
@@ -559,19 +574,25 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     );
   }
 
-  // Backdrop and Primary Image URLs (for episodes, fall back to Series/Parent backdrop)
+  // Backdrop, Primary & Stills URLs (for episodes, fall back to Series/Parent backdrop)
   const hasOwnBackdrop =
     Array.isArray(item?.BackdropImageTags) && item.BackdropImageTags.length > 0;
   const backdropTargetId = item
     ? hasOwnBackdrop
       ? item.Id
-      : item.SeriesId || item.Id
+      : item.SeriesId || item.ParentBackdropItemId || item.Id
     : itemId;
+  const backdropFirstTag = hasOwnBackdrop
+    ? item.BackdropImageTags?.[0]
+    : item.ParentBackdropImageTags?.[0];
   const backdropUrl =
     client && item && !backdropLoadFailed
-      ? client.getImageUrl(backdropTargetId, 'Backdrop', 720)
+      ? backdropFirstTag
+        ? client.getBackdropImageUrl(backdropTargetId, 0, backdropFirstTag, 720)
+        : client.getImageUrl(backdropTargetId, 'Backdrop', 720)
       : undefined;
-  const primaryUrl = client && item ? client.getImageUrl(item.Id, 'Primary', 400) : undefined;
+  const primaryUrl = client && item ? client.getImageUrl(item.Id, 'Primary', 500) : undefined;
+  const stills = extractItemStills(item, client, failedStillUrls);
 
   // Format runtime
   const formatRuntime = (ticks?: number) => {
@@ -653,6 +674,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const isDownloading = downloadInfo?.status === 'downloading';
 
   const handleDownloadPress = async () => {
+    if (!guardProFeature('offline-downloads')) return;
     if (!targetDownloadItem || !client) return;
     if (isDownloaded) {
       showInfo('已完成离线缓存');
@@ -683,6 +705,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   const handleDownloadSingleEpisode = async (ep: JellyfinItem, e: any) => {
     e?.stopPropagation?.();
+    if (!guardProFeature('offline-downloads')) return;
     if (!client) return;
     const existing = getItemDownload(ep.Id);
     if (existing?.status === 'completed') {
@@ -741,6 +764,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   };
 
   const handleBatchSeasonDownload = () => {
+    if (!guardProFeature('offline-downloads')) return;
     if (episodes.length === 0) return;
     const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
     Alert.alert('整季缓存', '选择要下载的剧集范围：', [
@@ -756,7 +780,12 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     ]);
   };
 
-  const heroBackgroundUrl = backdropUrl || primaryUrl;
+  const hasBackdropImage = Boolean(backdropUrl && !backdropLoadFailed);
+  const bannerHeight = isWideSplit
+    ? Math.max(220, Math.min(280, Math.round(windowWidth * 0.34)))
+    : hasBackdropImage
+    ? Math.max(200, Math.min(250, Math.round(windowWidth * 0.56)))
+    : Math.max(insets.top, 16) + 72;
 
   const playAndActionsNode = (
     <>
@@ -1081,6 +1110,45 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                 </TouchableOpacity>
               );
             })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Stills / 剧照 Section (only shown when stills exist) */}
+      {stills.length > 0 && (
+        <View style={styles.stillsSection}>
+          <View style={styles.stillsHeaderRow}>
+            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>剧照</Text>
+            <Text style={styles.stillsCountText}>{stills.length} 张</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stillsScroll}
+          >
+            {stills.map((still, index) => (
+              <TouchableOpacity
+                key={still.key}
+                style={styles.stillCard}
+                onPress={() => setPreviewStillIndex(index)}
+                activeOpacity={0.85}
+              >
+                <Image
+                  source={{ uri: still.thumbnailUrl }}
+                  style={styles.stillImage}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  onError={() => {
+                    setFailedStillUrls((prev) => {
+                      if (prev.has(still.thumbnailUrl)) return prev;
+                      const next = new Set(prev);
+                      next.add(still.thumbnailUrl);
+                      return next;
+                    });
+                  }}
+                />
+              </TouchableOpacity>
+            ))}
           </ScrollView>
         </View>
       )}
@@ -1419,11 +1487,11 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Full-Bleed Poster / Backdrop Hero Header */}
-        <View style={[styles.heroSection, { minHeight: Math.max(insets.top, 16) + 150 }]}>
-          {heroBackgroundUrl ? (
+        {/* Unobstructed Top Atmospheric Banner */}
+        <View style={[styles.heroSection, { height: bannerHeight }]}>
+          {hasBackdropImage && backdropUrl ? (
             <Image
-              source={{ uri: heroBackgroundUrl }}
+              source={{ uri: backdropUrl }}
               style={styles.backdropImage}
               contentFit="cover"
               cachePolicy="memory-disk"
@@ -1433,11 +1501,19 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                 }
               }}
             />
+          ) : primaryUrl && !posterLoadFailed ? (
+            <Image
+              source={{ uri: primaryUrl }}
+              style={styles.backdropImage}
+              contentFit="cover"
+              blurRadius={18}
+              cachePolicy="memory-disk"
+            />
           ) : (
             <View style={styles.backdropPlaceholder} />
           )}
 
-          {/* Two-stage dark scrim for crisp title & badge contrast over poster/backdrop */}
+          {/* Subtle scrims for top navigation controls */}
           <View style={styles.backdropOverlayTop} />
           <View style={styles.backdropOverlayBottom} />
 
@@ -1498,117 +1574,143 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               </BlurView>
             </TouchableOpacity>
           </View>
-
-          {/* Hero Foreground Title & Meta with clear top clearance */}
-          <View style={[styles.heroContent, { paddingTop: Math.max(insets.top, 16) + 58 }]}>
-            <Text style={styles.heroTitle} numberOfLines={2}>
-              {item.Name}
-            </Text>
-
-            {item.SeriesName && (
-              item.SeriesId && onSelectMedia ? (
-                <TouchableOpacity
-                  style={styles.heroSeriesLink}
-                  activeOpacity={0.75}
-                  onPress={() =>
-                    onSelectMedia({
-                      Id: item.SeriesId!,
-                      Name: item.SeriesName!,
-                      Type: 'Series',
-                    } as JellyfinItem)
-                  }
-                >
-                  <Text style={styles.heroSeriesName} numberOfLines={1}>
-                    {item.SeriesName}
-                  </Text>
-                  <MaterialCommunityIcons
-                    name="chevron-right"
-                    size={16}
-                    color="rgba(255, 255, 255, 0.85)"
-                  />
-                </TouchableOpacity>
-              ) : (
-                <Text style={styles.heroSeriesName}>{item.SeriesName}</Text>
-              )
-            )}
-
-            <View style={styles.metaBadgesRow}>
-              {item.Type === 'BoxSet' && (
-                <View style={[styles.heroBadge, styles.heroBoxsetBadge]}>
-                  <MaterialCommunityIcons name="folder-multiple" size={12} color="#93C5FD" />
-                  <Text style={[styles.heroBadgeText, { color: '#93C5FD' }]}>系列合集</Text>
-                </View>
-              )}
-
-              {item.ProductionYear && (
-                <View style={styles.heroBadge}>
-                  <Text style={styles.heroBadgeText}>{item.ProductionYear}</Text>
-                </View>
-              )}
-
-              {item.OfficialRating && (
-                <View style={styles.heroBadge}>
-                  <Text style={styles.heroBadgeText}>{item.OfficialRating}</Text>
-                </View>
-              )}
-
-              {item.CommunityRating && item.CommunityRating > 0 && (
-                <View style={[styles.heroBadge, styles.heroRatingBadge]}>
-                  <MaterialCommunityIcons name="star" size={12} color="#FBBF24" />
-                  <Text style={[styles.heroBadgeText, { color: '#FDE68A', marginLeft: 3 }]}>
-                    {item.CommunityRating.toFixed(1)}
-                  </Text>
-                </View>
-              )}
-
-              {typeof item.CriticRating === 'number' && item.CriticRating > 0 && (
-                <View style={[styles.heroBadge, styles.heroCriticBadge]}>
-                  <MaterialCommunityIcons name="thumb-up-outline" size={12} color="#FCA5A5" style={{ marginRight: 3 }} />
-                  <Text style={[styles.heroBadgeText, { color: '#FCA5A5' }]}>
-                    {Math.round(item.CriticRating)}%
-                  </Text>
-                </View>
-              )}
-
-              {doubanInfo && doubanInfo.rating > 0 && (
-                <TouchableOpacity
-                  style={[styles.heroBadge, styles.heroDoubanBadge]}
-                  onPress={() => doubanService.openInDouban(doubanInfo.id)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.doubanLogoText, { color: '#4ADE80' }]}>豆</Text>
-                  <Text style={[styles.heroBadgeText, { color: '#4ADE80' }]}>
-                    {doubanInfo.rating.toFixed(1)}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {item.Studios && item.Studios.length > 0 && (
-              <View style={styles.studiosRow}>
-                {item.Studios.slice(0, 3).map((s) => (
-                  <View key={s.Id ?? s.Name} style={styles.heroStudioBadge}>
-                    <MaterialCommunityIcons name="office-building" size={10} color="rgba(255,255,255,0.75)" />
-                    <Text style={styles.heroStudioBadgeText} numberOfLines={1}>{s.Name}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {item.Type === 'BoxSet' ? (
-              <Text style={styles.heroRuntimeText}>
-                共收录: {collectionItems.length} 部影片
-              </Text>
-            ) : item.RunTimeTicks ? (
-              <Text style={styles.heroRuntimeText}>
-                时长: {formatRuntime(item.RunTimeTicks)}
-              </Text>
-            ) : null}
-          </View>
         </View>
 
         {/* Main Content Body */}
         <View style={styles.mainInfoSection}>
+          {/* Portrait-optimized Poster + Title & Meta Header (never overlaps poster or banner) */}
+          <View style={styles.headerOverviewBlock}>
+            <View
+              style={[
+                styles.posterCard,
+                hasBackdropImage && styles.posterCardOverlap,
+              ]}
+            >
+              {primaryUrl && !posterLoadFailed ? (
+                <Image
+                  source={{ uri: primaryUrl }}
+                  style={styles.posterImage}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  onError={() => setPosterLoadFailed(true)}
+                />
+              ) : (
+                <View style={styles.posterPlaceholder}>
+                  <MaterialCommunityIcons
+                    name={item.Type === 'Series' ? 'television-classic' : 'movie-outline'}
+                    size={32}
+                    color={colors.textMuted}
+                  />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.headerMetaCol}>
+              <Text style={styles.heroTitle} numberOfLines={3}>
+                {item.Name}
+              </Text>
+
+              {item.SeriesName && (
+                item.SeriesId && onSelectMedia ? (
+                  <TouchableOpacity
+                    style={styles.heroSeriesLink}
+                    activeOpacity={0.75}
+                    onPress={() =>
+                      onSelectMedia({
+                        Id: item.SeriesId!,
+                        Name: item.SeriesName!,
+                        Type: 'Series',
+                      } as JellyfinItem)
+                    }
+                  >
+                    <Text style={styles.heroSeriesName} numberOfLines={1}>
+                      {item.SeriesName}
+                    </Text>
+                    <MaterialCommunityIcons
+                      name="chevron-right"
+                      size={16}
+                      color={colors.primary}
+                    />
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.heroSeriesName}>{item.SeriesName}</Text>
+                )
+              )}
+
+              <View style={styles.metaBadgesRow}>
+                {item.Type === 'BoxSet' && (
+                  <View style={[styles.heroBadge, styles.heroBoxsetBadge]}>
+                    <MaterialCommunityIcons name="folder-multiple" size={12} color={colors.primary} />
+                    <Text style={[styles.heroBadgeText, { color: colors.primary }]}>系列合集</Text>
+                  </View>
+                )}
+
+                {item.ProductionYear && (
+                  <View style={styles.heroBadge}>
+                    <Text style={styles.heroBadgeText}>{item.ProductionYear}</Text>
+                  </View>
+                )}
+
+                {item.OfficialRating && (
+                  <View style={styles.heroBadge}>
+                    <Text style={styles.heroBadgeText}>{item.OfficialRating}</Text>
+                  </View>
+                )}
+
+                {item.CommunityRating && item.CommunityRating > 0 && (
+                  <View style={[styles.heroBadge, styles.heroRatingBadge]}>
+                    <MaterialCommunityIcons name="star" size={12} color="#F59E0B" />
+                    <Text style={[styles.heroBadgeText, { color: '#D97706', marginLeft: 3 }]}>
+                      {item.CommunityRating.toFixed(1)}
+                    </Text>
+                  </View>
+                )}
+
+                {typeof item.CriticRating === 'number' && item.CriticRating > 0 && (
+                  <View style={[styles.heroBadge, styles.heroCriticBadge]}>
+                    <MaterialCommunityIcons name="thumb-up-outline" size={12} color="#EF4444" style={{ marginRight: 3 }} />
+                    <Text style={[styles.heroBadgeText, { color: '#EF4444' }]}>
+                      {Math.round(item.CriticRating)}%
+                    </Text>
+                  </View>
+                )}
+
+                {doubanInfo && doubanInfo.rating > 0 && (
+                  <TouchableOpacity
+                    style={[styles.heroBadge, styles.heroDoubanBadge]}
+                    onPress={() => doubanService.openInDouban(doubanInfo.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.doubanLogoText, { color: '#00B51D' }]}>豆</Text>
+                    <Text style={[styles.heroBadgeText, { color: '#00B51D' }]}>
+                      {doubanInfo.rating.toFixed(1)}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {item.Studios && item.Studios.length > 0 && (
+                <View style={styles.studiosRow}>
+                  {item.Studios.slice(0, 3).map((s) => (
+                    <View key={s.Id ?? s.Name} style={styles.heroStudioBadge}>
+                      <MaterialCommunityIcons name="office-building" size={10} color={colors.textSecondary} />
+                      <Text style={styles.heroStudioBadgeText} numberOfLines={1}>{s.Name}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {item.Type === 'BoxSet' ? (
+                <Text style={styles.heroRuntimeText}>
+                  共收录: {collectionItems.length} 部影片
+                </Text>
+              ) : item.RunTimeTicks ? (
+                <Text style={styles.heroRuntimeText}>
+                  时长: {formatRuntime(item.RunTimeTicks)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
           {isWideSplit ? (
             /* Wide / Landscape Split Layout: Left = Media Info, Right = Episodes */
             <View style={styles.splitLayoutRow}>
@@ -1937,6 +2039,65 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           onClose={() => setIsPlaylistModalVisible(false)}
         />
       )}
+
+      {/* Stills Fullscreen Lightbox Modal */}
+      <Modal
+        visible={previewStillIndex !== null && stills.length > 0}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewStillIndex(null)}
+      >
+        <View style={styles.stillLightboxBackdrop}>
+          <SafeAreaView style={styles.stillLightboxSafe}>
+            <View style={styles.stillLightboxHeader}>
+              <Text style={styles.stillLightboxCounter}>
+                {previewStillIndex !== null ? `${previewStillIndex + 1} / ${stills.length}` : ''}
+              </Text>
+              <TouchableOpacity
+                style={styles.stillLightboxCloseBtn}
+                onPress={() => setPreviewStillIndex(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <MaterialCommunityIcons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {previewStillIndex !== null && stills[previewStillIndex] && (
+              <View style={styles.stillLightboxBody}>
+                <Image
+                  source={{ uri: stills[previewStillIndex].fullUrl }}
+                  style={styles.stillLightboxImage}
+                  contentFit="contain"
+                  cachePolicy="memory-disk"
+                />
+              </View>
+            )}
+
+            {stills.length > 1 && previewStillIndex !== null && (
+              <View style={styles.stillLightboxNavRow}>
+                <TouchableOpacity
+                  style={styles.stillLightboxNavBtn}
+                  onPress={() =>
+                    setPreviewStillIndex((previewStillIndex - 1 + stills.length) % stills.length)
+                  }
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="chevron-left" size={26} color="#FFFFFF" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.stillLightboxNavBtn}
+                  onPress={() =>
+                    setPreviewStillIndex((previewStillIndex + 1) % stills.length)
+                  }
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="chevron-right" size={26} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+            )}
+          </SafeAreaView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1966,6 +2127,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: '#0F172A',
     justifyContent: 'flex-end',
     overflow: 'hidden',
+    zIndex: 1,
   },
   backdropImage: {
     ...StyleSheet.absoluteFill,
@@ -1976,15 +2138,53 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   backdropOverlayTop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.36)',
+    backgroundColor: 'rgba(15, 23, 42, 0.24)',
   },
   backdropOverlayBottom: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    top: '35%',
-    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+    height: '45%',
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+  },
+  headerOverviewBlock: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    marginBottom: 16,
+  },
+  posterCard: {
+    width: 112,
+    height: 168,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceSub,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 6,
+    zIndex: 4,
+  },
+  posterCardOverlap: {
+    marginTop: -46,
+  },
+  posterImage: {
+    width: '100%',
+    height: '100%',
+  },
+  posterPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSub,
+  },
+  headerMetaCol: {
+    flex: 1,
+    paddingTop: 2,
   },
   backButton: {
     position: 'absolute',
@@ -2016,14 +2216,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     zIndex: 5,
   },
   heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 24,
+    color: colors.textPrimary,
+    fontSize: 21,
     fontWeight: '800',
-    lineHeight: 31,
+    lineHeight: 27,
     letterSpacing: -0.4,
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
   },
   heroSeriesLink: {
     flexDirection: 'row',
@@ -2033,63 +2230,63 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 2,
   },
   heroSeriesName: {
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: colors.primary,
     fontSize: 13.5,
     fontWeight: '600',
   },
   heroBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: colors.surfaceSub,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     marginRight: 6,
     marginBottom: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
   },
   heroBadgeText: {
-    color: '#F8FAFC',
+    color: colors.textPrimary,
     fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   heroBoxsetBadge: {
-    backgroundColor: 'rgba(0, 113, 227, 0.35)',
-    borderColor: 'rgba(147, 197, 253, 0.45)',
+    backgroundColor: colors.primaryLight,
+    borderColor: 'rgba(0, 113, 227, 0.25)',
     gap: 4,
   },
   heroRatingBadge: {
-    backgroundColor: 'rgba(245, 158, 11, 0.28)',
-    borderColor: 'rgba(251, 191, 36, 0.45)',
+    backgroundColor: colors.warningLight,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
   },
   heroCriticBadge: {
-    backgroundColor: 'rgba(239, 68, 68, 0.24)',
-    borderColor: 'rgba(252, 165, 165, 0.4)',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderColor: 'rgba(239, 68, 68, 0.28)',
   },
   heroDoubanBadge: {
-    backgroundColor: 'rgba(0, 181, 29, 0.24)',
-    borderColor: 'rgba(74, 222, 128, 0.45)',
+    backgroundColor: 'rgba(0, 181, 29, 0.1)',
+    borderColor: 'rgba(0, 181, 29, 0.3)',
   },
   heroStudioBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: colors.surfaceSub,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: colors.border,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 5,
     gap: 4,
   },
   heroStudioBadgeText: {
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: colors.textSecondary,
     fontSize: 10.5,
     fontWeight: '500',
   },
   heroRuntimeText: {
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 6,
     fontWeight: '500',
@@ -2097,6 +2294,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   mainInfoSection: {
     paddingHorizontal: 20,
     paddingTop: 14,
+    zIndex: 2,
+    overflow: 'visible',
   },
   splitLayoutRow: {
     flexDirection: 'row',
@@ -2418,6 +2617,89 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   castSection: {
     marginTop: 22,
+  },
+  stillsSection: {
+    marginTop: 22,
+  },
+  stillsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  stillsCountText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  stillsScroll: {
+    paddingRight: 10,
+    gap: 10,
+  },
+  stillCard: {
+    width: 224,
+    height: 126,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceSub,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  stillImage: {
+    width: '100%',
+    height: '100%',
+  },
+  stillLightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
+  },
+  stillLightboxSafe: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  stillLightboxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  stillLightboxCounter: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  stillLightboxCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stillLightboxBody: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  stillLightboxImage: {
+    width: '100%',
+    height: '100%',
+  },
+  stillLightboxNavRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+  },
+  stillLightboxNavBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   castScroll: {
     paddingRight: 10,

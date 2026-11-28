@@ -29,42 +29,50 @@ export const LanDiscoveryModal: React.FC<LanDiscoveryModalProps> = ({
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [isScanning, setIsScanning] = useState(false);
+  const [scanTrigger, setScanTrigger] = useState(0);
+  const [completedScanKey, setCompletedScanKey] = useState<string | null>(null);
   const [servers, setServers] = useState<DiscoveredServer[]>([]);
+  const [prevVisible, setPrevVisible] = useState(visible);
 
-  const startScan = useCallback(async () => {
-    setIsScanning(true);
-    setServers([]);
-    try {
-      const results = await LanDiscoveryService.probeLocalServers(targetUrl);
-      setServers(results);
-    } catch {
-      // Ignore discovery errors
-    } finally {
-      setIsScanning(false);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible) {
+      setServers([]);
+      setScanTrigger((c) => c + 1);
     }
-  }, [targetUrl]);
+  }
+
+  const activeScanKey = visible ? `${scanTrigger}|${targetUrl || ''}` : null;
+  const isScanning = Boolean(activeScanKey && completedScanKey !== activeScanKey);
+
+  const startScan = useCallback(() => {
+    setServers([]);
+    setScanTrigger((c) => c + 1);
+  }, []);
 
   useEffect(() => {
+    if (!visible || !activeScanKey) return;
     let isMounted = true;
-    if (visible) {
-      LanDiscoveryService.probeLocalServers(targetUrl)
-        .then((results) => {
-          if (isMounted) {
-            setServers(results);
-            setIsScanning(false);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setIsScanning(false);
-          }
-        });
-    }
+    const controller = new AbortController();
+
+    LanDiscoveryService.probeLocalServers(targetUrl, undefined, { signal: controller.signal })
+      .then((results) => {
+        if (isMounted) {
+          setServers(results);
+          setCompletedScanKey(activeScanKey);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setCompletedScanKey(activeScanKey);
+        }
+      });
+
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [visible, targetUrl]);
+  }, [visible, targetUrl, activeScanKey]);
 
   const renderBadge = (type: ServerType) => {
     const isEmby = type === 'emby';

@@ -7,11 +7,18 @@ import {
   TouchableOpacity,
   FlatList,
   Alert,
+  TextInput,
+  ActivityIndicator,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
-import { ServerConfig } from '../../services/storage/types';
+import { FREE_MAX_SERVERS } from '../../services/license';
+import { useLicenseStore } from '../../stores/license-store';
+import { ServerConfig, ServerType } from '../../services/storage/types';
 import { maskIpAddress } from '../../services/api/url-helper';
 import { pingAllServers, getPingStatusInfo, PingResult } from '../../services/network/server-ping';
 import { ThemeColors, useAppTheme } from '../../theme';
@@ -29,9 +36,28 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
 }) => {
   const { colors } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const { servers, activeServerId, switchServer, removeServer } = useAuthStore();
+  const { servers, activeServerId, switchServer, removeServer, updateServer } = useAuthStore();
   const [pingMap, setPingMap] = useState<Record<string, PingResult>>({});
   const [isPinging, setIsPinging] = useState(false);
+
+  // Edit Server state
+  const [editingServer, setEditingServer] = useState<ServerConfig | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editUrl, setEditUrl] = useState('');
+  const [editUser, setEditUser] = useState('');
+  const [editPass, setEditPass] = useState('');
+  const [editType, setEditType] = useState<ServerType>('jellyfin');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setEditingServer(null);
+      setEditError(null);
+    }
+  }
 
   const handleRetestAll = async () => {
     if (isPinging || !servers || servers.length === 0) return;
@@ -57,6 +83,47 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
       };
     }
   }, [visible, servers]);
+
+  const handleStartEdit = (server: ServerConfig) => {
+    setEditingServer(server);
+    setEditName(server.name);
+    setEditUrl(server.url);
+    setEditUser(server.username);
+    setEditPass('');
+    setEditType(server.serverType);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingServer) return;
+    setEditError(null);
+    if (!editUrl.trim()) {
+      setEditError('请输入服务器地址');
+      return;
+    }
+    if (!editUser.trim()) {
+      setEditError('请输入用户名');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      await updateServer({
+        id: editingServer.id,
+        name: editName.trim() || undefined,
+        url: editUrl.trim(),
+        username: editUser.trim(),
+        password: editPass || undefined,
+        serverType: editType,
+      });
+      setEditingServer(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '更新服务器失败';
+      setEditError(msg);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const handleSwitch = async (server: ServerConfig) => {
     if (server.id === activeServerId) {
@@ -91,7 +158,10 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
       transparent
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
@@ -105,29 +175,45 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
 
           {/* Header */}
           <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>切换服务器</Text>
-              <Text style={styles.subtitle}>
-                共 {servers.length} 个服务器
-              </Text>
-            </View>
-
-            <View style={styles.headerRight}>
+            {editingServer ? (
               <TouchableOpacity
-                style={styles.retestBtn}
-                onPress={handleRetestAll}
-                disabled={isPinging}
+                style={styles.editHeaderBack}
+                onPress={() => {
+                  setEditingServer(null);
+                  setEditError(null);
+                }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <MaterialCommunityIcons
-                  name="speedometer"
-                  size={15}
-                  color={isPinging ? '#6B7280' : colors.primary}
-                />
-                <Text style={[styles.retestText, isPinging && styles.retestTextDisabled]}>
-                  {isPinging ? '测速中...' : '测速'}
-                </Text>
+                <MaterialCommunityIcons name="arrow-left" size={20} color={colors.textPrimary} />
+                <Text style={styles.title}>编辑服务器</Text>
               </TouchableOpacity>
+            ) : (
+              <View>
+                <Text style={styles.title}>切换服务器</Text>
+                <Text style={styles.subtitle}>
+                  共 {servers.length} 个服务器
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.headerRight}>
+              {!editingServer && (
+                <TouchableOpacity
+                  style={styles.retestBtn}
+                  onPress={handleRetestAll}
+                  disabled={isPinging}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons
+                    name="speedometer"
+                    size={15}
+                    color={isPinging ? '#6B7280' : colors.primary}
+                  />
+                  <Text style={[styles.retestText, isPinging && styles.retestTextDisabled]}>
+                    {isPinging ? '测速中...' : '测速'}
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={styles.closeBtn}
@@ -139,6 +225,108 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
             </View>
           </View>
 
+          {editingServer ? (
+            <ScrollView
+              contentContainerStyle={styles.editFormScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {editError ? (
+                <View style={styles.editErrorBanner}>
+                  <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                  <Text style={styles.editErrorText}>{editError}</Text>
+                </View>
+              ) : null}
+
+              <Text style={styles.editFieldLabel}>名称</Text>
+              <TextInput
+                style={styles.editInput}
+                placeholder="服务器名称"
+                placeholderTextColor={colors.textMuted}
+                value={editName}
+                onChangeText={setEditName}
+              />
+
+              <Text style={styles.editFieldLabel}>服务器地址</Text>
+              <TextInput
+                style={styles.editInput}
+                placeholder="http://192.168.1.100:8096"
+                placeholderTextColor={colors.textMuted}
+                value={editUrl}
+                onChangeText={setEditUrl}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+
+              <Text style={styles.editFieldLabel}>协议类型</Text>
+              <View style={styles.editTypeRow}>
+                {(['jellyfin', 'emby'] as const).map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    style={[styles.editTypeBtn, editType === t && styles.editTypeBtnActive]}
+                    onPress={() => setEditType(t)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.editTypeBtnText,
+                        editType === t && styles.editTypeBtnTextActive,
+                      ]}
+                    >
+                      {t === 'emby' ? 'Emby' : 'Jellyfin'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.editFieldLabel}>用户名</Text>
+              <TextInput
+                style={styles.editInput}
+                placeholder="用户名"
+                placeholderTextColor={colors.textMuted}
+                value={editUser}
+                onChangeText={setEditUser}
+                autoCapitalize="none"
+              />
+
+              <Text style={styles.editFieldLabel}>密码</Text>
+              <TextInput
+                style={styles.editInput}
+                placeholder="留空则保持原凭证"
+                placeholderTextColor={colors.textMuted}
+                value={editPass}
+                onChangeText={setEditPass}
+                secureTextEntry
+              />
+
+              <View style={styles.editActionsRow}>
+                <TouchableOpacity
+                  style={styles.editCancelBtn}
+                  onPress={() => {
+                    setEditingServer(null);
+                    setEditError(null);
+                  }}
+                  disabled={isSavingEdit}
+                >
+                  <Text style={styles.editCancelBtnText}>取消</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.editSaveBtn, isSavingEdit && { opacity: 0.7 }]}
+                  onPress={handleSaveEdit}
+                  disabled={isSavingEdit}
+                  activeOpacity={0.8}
+                >
+                  {isSavingEdit ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.editSaveBtnText}>保存修改</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          ) : (
+          <>
           {/* Servers list */}
           <FlatList
             data={servers}
@@ -222,8 +410,18 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
 
                     <TouchableOpacity
                       style={styles.deleteBtn}
+                      onPress={() => handleStartEdit(item)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="编辑服务器"
+                    >
+                      <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.primary} />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.deleteBtn}
                       onPress={() => handleConfirmDelete(item)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="移除服务器"
                     >
                       <MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
                     </TouchableOpacity>
@@ -239,6 +437,14 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
               style={styles.addBtn}
               activeOpacity={0.8}
               onPress={() => {
+                if (
+                  servers.length >= FREE_MAX_SERVERS &&
+                  !useLicenseStore.getState().hasFeature('unlimited-servers')
+                ) {
+                  onClose();
+                  setTimeout(() => useLicenseStore.getState().openModal('unlimited-servers'), 150);
+                  return;
+                }
                 onClose();
                 onAddNewServer();
               }}
@@ -247,8 +453,10 @@ export const ServerSwitcherModal: React.FC<ServerSwitcherModalProps> = ({
               <Text style={styles.addBtnText}>添加服务器</Text>
             </TouchableOpacity>
           </View>
+          </>
+          )}
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -509,5 +717,106 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 6,
+  },
+  editHeaderBack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  editFormScroll: {
+    padding: 20,
+    paddingBottom: 28,
+  },
+  editErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 12,
+    gap: 8,
+  },
+  editErrorText: {
+    color: '#EF4444',
+    fontSize: 12,
+    flex: 1,
+  },
+  editFieldLabel: {
+    color: colors.textPrimary,
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginBottom: 5,
+  },
+  editInput: {
+    backgroundColor: colors.surfaceSub,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.textPrimary,
+    marginBottom: 12,
+  },
+  editTypeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  editTypeBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: colors.surfaceSub,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  editTypeBtnActive: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+  },
+  editTypeBtnText: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  editTypeBtnTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  editActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  editCancelBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceSub,
+  },
+  editCancelBtnText: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  editSaveBtn: {
+    flex: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+  },
+  editSaveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
