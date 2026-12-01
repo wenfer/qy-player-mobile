@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -41,6 +41,11 @@ import { PlaybackStrategyEngine } from '../../services/playback/playback-strateg
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
 import { KeyboardShortcutsModal } from '../../components/player/KeyboardShortcutsModal';
+import { DebugLogModal } from '../../components/settings/DebugLogModal';
+import {
+  debugLogger,
+  DebugDiagnosticsSummary,
+} from '../../services/diagnostics/debug-logger';
 import {
   SelectDropdownModal,
   SelectDropdownOption,
@@ -116,9 +121,36 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
   const [showDownloadCenter, setShowDownloadCenter] = useState(false);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
+  const [showDebugLogModal, setShowDebugLogModal] = useState(false);
+  const [isExportingLogs, setIsExportingLogs] = useState(false);
+  const [debugSummary, setDebugSummary] = useState<DebugDiagnosticsSummary>({
+    logCount: 0,
+    errorCount: 0,
+    hasJsCrash: false,
+    hasNativeCrash: false,
+  });
   const [activeDropdown, setActiveDropdown] = useState<
     null | 'version' | 'audioLang' | 'bassBoost' | 'theme' | 'columns'
   >(null);
+
+  const refreshDebugSummary = useCallback(async () => {
+    const summary = await debugLogger.getDiagnosticsSummary();
+    setDebugSummary(summary);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'about') return;
+    let active = true;
+    debugLogger
+      .getDiagnosticsSummary()
+      .then((summary) => {
+        if (active) setDebugSummary(summary);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   const versionOptions: readonly SelectDropdownOption<SmartVersionPreference>[] = [
     { value: 'quality', label: '画质优先' },
@@ -177,7 +209,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       },
     ]);
   };
-  const { showSuccess } = useToast();
+  const { showSuccess, showInfo, showError } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
     AuthStorageService.getAutoReconnect()
@@ -763,6 +795,91 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <Text style={styles.aboutVal}>Jellyfin / Emby / WebDAV / OpenList</Text>
           </View>
         </View>
+
+        {/* Debug Log Export & Crash Diagnostics Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>调试日志与故障排查</Text>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>已采集日志</Text>
+            <Text style={styles.aboutVal}>
+              {debugSummary.logCount} 条
+              {debugSummary.errorCount > 0 ? `（含 ${debugSummary.errorCount} 条异常）` : ''}
+            </Text>
+          </View>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>异常崩溃记录</Text>
+            <Text
+              style={[
+                styles.aboutVal,
+                (debugSummary.hasJsCrash || debugSummary.hasNativeCrash) && styles.diagWarnText,
+              ]}
+            >
+              {debugSummary.hasNativeCrash || debugSummary.hasJsCrash
+                ? `${debugSummary.hasNativeCrash ? '检测到原生崩溃' : '检测到 JS 异常'}`
+                : '暂无崩溃记录'}
+            </Text>
+          </View>
+
+          <View style={styles.diagActionsRow}>
+            <TouchableOpacity
+              style={[styles.diagPrimaryBtn, isExportingLogs && { opacity: 0.6 }]}
+              onPress={async () => {
+                if (isExportingLogs) return;
+                setIsExportingLogs(true);
+                try {
+                  const res = await debugLogger.exportDebugLogs();
+                  if (res.shared) {
+                    showSuccess('已生成并调起分享调试日志');
+                  } else if (res.filePath) {
+                    showInfo('已保存调试日志文件');
+                  } else {
+                    showError('导出调试日志失败');
+                  }
+                } finally {
+                  setIsExportingLogs(false);
+                  void refreshDebugSummary();
+                }
+              }}
+              disabled={isExportingLogs}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="export-variant" size={16} color="#FFFFFF" />
+              <Text style={styles.diagPrimaryBtnText}>
+                {isExportingLogs ? '正在整理...' : '导出调试日志'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.diagSecondaryBtn}
+              onPress={() => setShowDebugLogModal(true)}
+              activeOpacity={0.75}
+            >
+              <MaterialCommunityIcons name="text-box-search-outline" size={16} color={colors.textPrimary} />
+              <Text style={styles.diagSecondaryBtnText}>查看</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.diagClearBtn}
+              onPress={() => {
+                Alert.alert('清空调试日志', '确定清空本地记录的运行日志与崩溃堆栈吗？', [
+                  { text: '取消', style: 'cancel' },
+                  {
+                    text: '确定清空',
+                    style: 'destructive',
+                    onPress: async () => {
+                      await debugLogger.clearAllLogs();
+                      await refreshDebugSummary();
+                      showInfo('已清空调试日志');
+                    },
+                  },
+                ]);
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.diagClearBtnText}>清空</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
           </>
         )}
 
@@ -988,6 +1105,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <KeyboardShortcutsModal
         visible={showKeyboardShortcuts}
         onClose={() => setShowKeyboardShortcuts(false)}
+      />
+
+      {/* Debug Log Preview & Export Modal */}
+      <DebugLogModal
+        visible={showDebugLogModal}
+        onClose={() => {
+          setShowDebugLogModal(false);
+          void refreshDebugSummary();
+        }}
+        onLogsCleared={() => void refreshDebugSummary()}
       />
 
       {/* Dropdown Picker Modals */}
@@ -1385,5 +1512,59 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
+  },
+  diagWarnText: {
+    color: '#EF4444',
+    fontWeight: '600',
+  },
+  diagActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+  },
+  diagPrimaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    gap: 6,
+  },
+  diagPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  diagSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(118, 118, 128, 0.08)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    gap: 5,
+  },
+  diagSecondaryBtnText: {
+    color: colors.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  diagClearBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  diagClearBtnText: {
+    color: '#EF4444',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
 });

@@ -44,3 +44,5 @@ export const Share = {
 export const PanResponder = {
   create: jest.fn(() => ({ panHandlers: {} })),
 };
+
+export const NativeModules: Record<string, unknown> = {};

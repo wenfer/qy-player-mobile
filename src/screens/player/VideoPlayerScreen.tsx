@@ -88,6 +88,7 @@ import {
   getPreviousChapter,
 } from '../../services/playback/chapter-helper';
 import { useToast } from '../../components/common/Toast';
+import { debugLogger } from '../../services/diagnostics/debug-logger';
 import { traktService } from '../../services/sync/trakt-service';
 import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import {
@@ -840,6 +841,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
     // Start QoS session
     playbackMetrics.startSession(playSessionId, itemId, streamMode === 'direct');
+    debugLogger.info('player', 'Enter VideoPlayerScreen', {
+      itemId,
+      streamMode,
+      hasCustomUrl: Boolean(customStreamUrl),
+    });
 
     // Query initial brightness
     VideoPlaybackService.getBrightness().then(setBrightness);
@@ -1181,6 +1187,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleError = (error: OnVideoErrorData) => {
     const errorMsg = error.error?.errorString || '';
     playbackMetrics.recordError(playSessionId, errorMsg, false);
+    debugLogger.error('player', 'Video playback error', {
+      itemId,
+      streamMode,
+      error: error.error,
+    });
     const isDecodeError =
       errorMsg.toLowerCase().includes('decode') ||
       errorMsg.toLowerCase().includes('codec') ||
