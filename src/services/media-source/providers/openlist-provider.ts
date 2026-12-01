@@ -1,5 +1,5 @@
 /**
- * OpenList / AList Media Source Provider
+ * OpenList Media Source Provider
  * Adapts OpenListClient to the unified IMediaSourceProvider interface
  * with companion NFO metadata scraping & customizable user preferences.
  */

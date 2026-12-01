@@ -27,6 +27,8 @@ import { OpenListSourceProvider } from '../../services/media-source/providers/op
 import { WebDavClient } from '../../services/webdav/webdav-client';
 import { OpenListClient } from '../../services/openlist/openlist-client';
 import { pan115Client } from '../../services/pan115/pan115-client';
+import { usePan115Store } from '../../stores/pan115-store';
+import { Pan115LoginModal } from '../pan115/Pan115LoginModal';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { maskIpAddress, normalizeServerUrl } from '../../services/api/url-helper';
 import { useToast } from '../common/Toast';
@@ -75,6 +77,8 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const [is115LoggedIn, setIs115LoggedIn] = useState(false);
   const [cookie115, setCookie115] = useState('');
   const [is115Loading, setIs115Loading] = useState(false);
+  const [showPan115LoginModal, setShowPan115LoginModal] = useState(false);
+  const { loginWithCookies } = usePan115Store();
 
   // Emby / Jellyfin Form State
   const [embyName, setEmbyName] = useState('');
@@ -336,15 +340,14 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     showInfo('正在验证...');
 
     try {
-      pan115Client.setCookies(cookie115.trim());
-      const isOk = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
+      const isOk = await loginWithCookies(cookie115.trim());
       if (isOk) {
         setIs115LoggedIn(true);
         showSuccess('115 网盘已绑定');
         setCookie115('');
         setActiveTab('sources');
       } else {
-        const msg = 'Cookie 无效，请确认包含 UID/CID/SEID';
+        const msg = usePan115Store.getState().errorMessage || 'Cookie 无效，请确认包含 UID/CID/SEID';
         setFormError(msg);
         showError(msg);
       }
@@ -660,10 +663,10 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                 )}
               </View>
 
-              {/* WebDAV & AList Custom Mounts Section */}
+              {/* WebDAV & OpenList Custom Mounts Section */}
               <View style={styles.sourceSection}>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>WebDAV / AList</Text>
+                  <Text style={styles.sectionTitle}>WebDAV / OpenList</Text>
                   <TouchableOpacity
                     onPress={() => {
                       setAddType('webdav');
@@ -875,7 +878,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                       addType === 'openlist' && styles.typeOptionCardTitleActive,
                     ]}
                   >
-                    AList
+                    OpenList
                   </Text>
                 </TouchableOpacity>
 
@@ -1076,7 +1079,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                 </View>
               )}
 
-              {/* Form 3: AList / OpenList Mount */}
+              {/* Form 3: OpenList Mount */}
               {addType === 'openlist' && (
                 <View style={styles.formContainer}>
                   {formError ? (
@@ -1089,7 +1092,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                   <Text style={styles.inputLabel}>名称</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="AList (可选)"
+                    placeholder="OpenList (可选)"
                     placeholderTextColor={colors.textMuted}
                     value={mountName}
                     onChangeText={setMountName}
@@ -1177,7 +1180,16 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                     </View>
                   ) : null}
 
-                  <Text style={styles.inputLabel}>Cookie</Text>
+                  <TouchableOpacity
+                    style={[styles.primarySubmitBtn, { marginBottom: 14 }]}
+                    onPress={() => setShowPan115LoginModal(true)}
+                    activeOpacity={0.8}
+                  >
+                    <MaterialCommunityIcons name="web" size={18} color="#FFFFFF" />
+                    <Text style={styles.primarySubmitBtnText}>网页 / 扫码快捷绑定（推荐）</Text>
+                  </TouchableOpacity>
+
+                  <Text style={styles.inputLabel}>或手动粘贴 Cookie</Text>
                   <TextInput
                     style={[styles.input, styles.textArea]}
                     placeholder="粘贴包含 UID、CID、SEID 的完整 115 Cookie"
@@ -1255,6 +1267,16 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           )}
         </SafeAreaView>
       </KeyboardAvoidingView>
+
+      <Pan115LoginModal
+        visible={showPan115LoginModal}
+        onClose={() => setShowPan115LoginModal(false)}
+        onSuccess={() => {
+          setShowPan115LoginModal(false);
+          setIs115LoggedIn(true);
+          setActiveTab('sources');
+        }}
+      />
     </Modal>
   );
 };

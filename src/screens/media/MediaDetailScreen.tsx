@@ -88,7 +88,13 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const [seasons, setSeasons] = useState<JellyfinItem[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<JellyfinItem[]>([]);
-  const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
+  const [loadedEpisodesKey, setLoadedEpisodesKey] = useState<string | null>(null);
+  const seriesId = item?.Type === 'Series' ? item.Id : null;
+  const expectedEpisodesKey =
+    client && seriesId && selectedSeasonId ? `${seriesId}:${selectedSeasonId}` : null;
+  const isLoadingEpisodes = Boolean(
+    expectedEpisodesKey && loadedEpisodesKey !== expectedEpisodesKey
+  );
   const [selectedPerson, setSelectedPerson] = useState<JellyfinPerson | null>(null);
 
   // Collection (BoxSet) specific state
@@ -396,15 +402,47 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   }, [client, itemId, showError]);
 
   // Load seasons if series
+  const loadedSeasonsSeriesIdRef = useRef<string | null>(null);
+  const selectedSeasonIdRef = useRef<string | null>(selectedSeasonId);
+
+  useEffect(() => {
+    selectedSeasonIdRef.current = selectedSeasonId;
+  }, [selectedSeasonId]);
+
   useEffect(() => {
     let isMounted = true;
-    if (client && item?.Type === 'Series') {
+    if (!seriesId) {
+      if (loadedSeasonsSeriesIdRef.current !== null) {
+        loadedSeasonsSeriesIdRef.current = null;
+        setSeasons([]);
+        setSelectedSeasonId(null);
+        setEpisodes([]);
+      }
+      return;
+    }
+
+    if (loadedSeasonsSeriesIdRef.current !== seriesId) {
+      loadedSeasonsSeriesIdRef.current = seriesId;
+      setSeasons([]);
+      setSelectedSeasonId(null);
+      setEpisodes([]);
+    }
+
+    if (client) {
       client
-        .getSeasons(item.Id)
+        .getSeasons(seriesId)
         .then((loadedSeasons) => {
-          if (isMounted && loadedSeasons.length > 0) {
+          if (!isMounted) return;
+          if (loadedSeasons.length > 0) {
             setSeasons(loadedSeasons);
-            setSelectedSeasonId(loadedSeasons[0].Id);
+            setSelectedSeasonId((prev) =>
+              prev && loadedSeasons.some((s) => s.Id === prev)
+                ? prev
+                : loadedSeasons[0].Id
+            );
+          } else {
+            setSeasons([]);
+            setSelectedSeasonId(null);
           }
         })
         .catch(() => {});
@@ -412,7 +450,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [client, item]);
+  }, [client, seriesId]);
 
   // Load collection items if BoxSet
   useEffect(() => {
@@ -444,9 +482,10 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   // Load episodes when season changes
   useEffect(() => {
     let isMounted = true;
-    if (client && item && selectedSeasonId) {
+    if (client && seriesId && selectedSeasonId) {
+      const requestKey = `${seriesId}:${selectedSeasonId}`;
       client
-        .getEpisodes(item.Id, selectedSeasonId)
+        .getEpisodes(seriesId, selectedSeasonId)
         .then((loadedEpisodes) => {
           if (isMounted) {
             setEpisodes(
@@ -454,12 +493,12 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                 mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000))
               )
             );
-            setIsLoadingEpisodes(false);
+            setLoadedEpisodesKey(requestKey);
           }
         })
         .catch((err: unknown) => {
           if (isMounted) {
-            setIsLoadingEpisodes(false);
+            setLoadedEpisodesKey(requestKey);
             const msg = err instanceof Error ? err.message : '加载分集失败';
             showError(msg);
           }
@@ -468,7 +507,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [client, item, selectedSeasonId, showError]);
+  }, [client, seriesId, selectedSeasonId, showError]);
 
   // Refresh playback progress when returning to MediaDetailScreen from player
   const hasMountedFocusRef = useRef(false);
@@ -491,6 +530,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
       // 2. Sync latest details & episodes from server
       let isActive = true;
+      const activeSeasonId = selectedSeasonIdRef.current;
       if (client) {
         client
           .getItemDetails(itemId)
@@ -500,9 +540,9 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           })
           .catch(() => {});
 
-        if (selectedSeasonId) {
+        if (activeSeasonId) {
           client
-            .getEpisodes(itemId, selectedSeasonId)
+            .getEpisodes(itemId, activeSeasonId)
             .then((loadedEpisodes) => {
               if (!isActive) return;
               setEpisodes(
@@ -518,7 +558,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       return () => {
         isActive = false;
       };
-    }, [client, itemId, selectedSeasonId])
+    }, [client, itemId])
   );
 
   // Load similar items

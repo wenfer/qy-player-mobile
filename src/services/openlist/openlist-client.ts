@@ -1,12 +1,12 @@
 /**
- * OpenList / AList API Client
+ * OpenList API Client
  * Supports directory browsing, token authentication, and direct streaming link resolution.
  */
 
 import { DEFAULT_CONNECT_TIMEOUT_MS, fetchWithTimeout } from '../network/timeout-helper';
 
 export interface OpenListConfig {
-  url: string; // e.g. "https://alist.example.com"
+  url: string; // e.g. "https://openlist.example.com"
   token?: string;
   username?: string;
   password?: string;
@@ -216,7 +216,7 @@ export class OpenListClient {
   }
 
   /**
-   * Searches files by keyword in AList / OpenList
+   * Searches files by keyword in OpenList
    */
   public async search(keyword: string, parentPath = '/'): Promise<OpenListFileItem[]> {
     const res = await fetchWithTimeout(

@@ -102,7 +102,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onSelectMedia={onSelectMedia}
             onPlayMedia={onPlayMedia}
             onAddNewServer={onAddNewServer}
-            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+            onOpenSourceCenter={() => openSourceCenter()}
             onPlayUnifiedMedia={onPlayUnifiedMedia}
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
@@ -194,7 +194,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onPlayMedia={onPlayMedia}
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
-            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+            onOpenSourceCenter={() => openSourceCenter()}
             onOpenMusic={() => (navigation as any).navigate('MusicTab')}
             onOpenLibrariesMode={(mode) => {
               setLibrariesMode(mode);
@@ -219,8 +219,6 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       >
         {() => (
           <SettingsScreen
-            onAddNewServer={onAddNewServer}
-            onOpenSourceCenter={openSourceCenter}
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
           />
@@ -231,7 +229,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
     {/* Floating Mini Audio Player (Renders only when a track is loaded) */}
     {!isLibrariesBatchMode && <MiniPlayer />}
 
-    {/* Global Unified Media Source Center Modal (Emby, 115, WebDAV, AList & NFO) */}
+    {/* Global Unified Media Source Center Modal (Emby, 115, WebDAV, OpenList & NFO) */}
     <UnifiedSourceManagerModal
       visible={showSourceSwitcher}
       initialTab={sourceManagerOptions.initialTab}

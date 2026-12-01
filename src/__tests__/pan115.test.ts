@@ -1,4 +1,11 @@
 import { Pan115Client, Pan115File } from '../services/pan115/pan115-client';
+import {
+  extractPan115CookieMap,
+  hasRequiredPan115Cookies,
+  buildPan115CookieHeader,
+  extractPan115CookiesFromWebView,
+  WebCookieRecord,
+} from '../services/pan115/pan115-cookie-helper';
 import { usePan115Store } from '../stores/pan115-store';
 import { pan115Storage } from '../services/storage/storage-service';
 
@@ -111,6 +118,46 @@ describe('115 Cloud Drive & NFO Integration Tests', () => {
       await store.navigateToBreadcrumb(0);
       expect(usePan115Store.getState().currentCid).toBe('0');
       expect(usePan115Store.getState().directoryStack).toHaveLength(1);
+    });
+  });
+
+  describe('Pan115 WebView Cookie Extraction Helper', () => {
+    it('merges cookies across domains and validates required UID, CID, SEID keys', () => {
+      const merged = extractPan115CookieMap([
+        { UID: { name: 'UID', value: 'u_1' }, OTHER: { name: 'OTHER', value: 'foo' } },
+        { cid: { name: 'cid', value: 'c_2' }, SEID: { name: 'SEID', value: 's_3' } },
+      ]);
+
+      expect(hasRequiredPan115Cookies(merged)).toBe(true);
+      expect(buildPan115CookieHeader(merged)).toBe('UID=u_1; CID=c_2; SEID=s_3; OTHER=foo');
+    });
+
+    it('returns null when SEID or other required cookies are missing', async () => {
+      const result = await extractPan115CookiesFromWebView(async (url): Promise<WebCookieRecord> => {
+        if (url === 'https://115.com') {
+          return { UID: { name: 'UID', value: 'u_1' }, CID: { name: 'CID', value: 'c_2' } };
+        }
+        return {};
+      });
+
+      expect(result).toBeNull();
+    });
+
+    it('extracts complete Cookie header across multiple 115 domains even if one lookup fails', async () => {
+      const result = await extractPan115CookiesFromWebView(async (url): Promise<WebCookieRecord> => {
+        if (url === 'https://115.com') {
+          return { UID: { name: 'UID', value: '123' } };
+        }
+        if (url === 'https://webapi.115.com') {
+          throw new Error('store unavailable');
+        }
+        if (url === 'https://my.115.com') {
+          return { CID: { name: 'CID', value: '456' } };
+        }
+        return { SEID: { name: 'SEID', value: '789' }, KID: { name: 'KID', value: 'k0' } };
+      });
+
+      expect(result).toBe('UID=123; CID=456; SEID=789; KID=k0');
     });
   });
 });

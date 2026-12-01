@@ -16,6 +16,7 @@ import { pan115Client, QrCodeToken } from '../../services/pan115/pan115-client';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { Pan115WebLoginView } from './Pan115WebLoginView';
 
 interface Pan115LoginModalProps {
   visible: boolean;
@@ -33,7 +34,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
   const { showSuccess, showError, showInfo } = useToast();
   const { loginWithCookies, setLoggedInUser } = usePan115Store();
 
-  const [activeTab, setActiveTab] = useState<'qrcode' | 'cookie'>('qrcode');
+  const [activeTab, setActiveTab] = useState<'webview' | 'qrcode' | 'cookie'>('webview');
   const [cookieInput, setCookieInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cookieError, setCookieError] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <View style={styles.dialog}>
+        <View style={[styles.dialog, activeTab === 'webview' && styles.dialogWebView]}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
@@ -176,6 +177,25 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
 
           {/* Tab Selector */}
           <View style={styles.tabsRow}>
+            <TouchableOpacity
+              style={[styles.tabBtn, activeTab === 'webview' && styles.tabBtnActive]}
+              onPress={() => setActiveTab('webview')}
+            >
+              <MaterialCommunityIcons
+                name="web"
+                size={15}
+                color={activeTab === 'webview' ? colors.primary : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.tabBtnText,
+                  activeTab === 'webview' && styles.tabBtnTextActive,
+                ]}
+              >
+                网页登录
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[styles.tabBtn, activeTab === 'qrcode' && styles.tabBtnActive]}
               onPress={() => setActiveTab('qrcode')}
@@ -210,13 +230,15 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
                   activeTab === 'cookie' && styles.tabBtnTextActive,
                 ]}
               >
-                Cookie 登录
+                Cookie
               </Text>
             </TouchableOpacity>
           </View>
 
           {/* Content Area */}
-          {activeTab === 'qrcode' ? (
+          {activeTab === 'webview' ? (
+            <Pan115WebLoginView active={visible && activeTab === 'webview'} onSuccess={onSuccess} />
+          ) : activeTab === 'qrcode' ? (
             <View style={styles.qrContainer}>
               {isLoadingQr ? (
                 <View style={styles.qrLoadingBox}>
@@ -307,6 +329,11 @@ const createStyles = (colors: ThemeColors) =>
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 8,
+  },
+  dialogWebView: {
+    maxWidth: 480,
+    height: '86%',
+    padding: 16,
   },
   header: {
     flexDirection: 'row',

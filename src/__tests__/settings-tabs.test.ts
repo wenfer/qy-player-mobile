@@ -1,9 +1,9 @@
 import { SETTINGS_TABS, SettingsTabKey } from '../screens/settings/settings-tabs';
 
 describe('Settings Screen Tabbed Navigation', () => {
-  it('defines 4 distinct balanced setting tabs covering sources, playback, library, and diagnostics', () => {
+  it('defines 4 distinct balanced setting tabs covering storage, playback, library, and diagnostics', () => {
     const keys: SettingsTabKey[] = SETTINGS_TABS.map((t) => t.key);
-    expect(keys).toEqual(['sources', 'playback', 'library', 'about']);
+    expect(keys).toEqual(['storage', 'playback', 'library', 'about']);
     expect(new Set(keys).size).toBe(4);
     expect(
       SETTINGS_TABS.every((t) => t.label.trim().length > 0 && t.icon.trim().length > 0),

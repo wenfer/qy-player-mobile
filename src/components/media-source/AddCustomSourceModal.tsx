@@ -226,7 +226,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
                   sourceType === 'openlist' && styles.typePillTextActive,
                 ]}
               >
-                OpenList / AList
+                OpenList
               </Text>
             </TouchableOpacity>
           </View>
@@ -241,7 +241,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
               <Text style={styles.inputLabel}>名称（可选）</Text>
               <TextInput
                 style={styles.textInput}
-                placeholder={sourceType === 'webdav' ? '例如: 家用 NAS WebDAV' : '例如: AList 聚合盘'}
+                placeholder={sourceType === 'webdav' ? '例如: 家用 NAS WebDAV' : '例如: OpenList 聚合盘'}
                 placeholderTextColor="#4b5563"
                 value={name}
                 onChangeText={setName}
@@ -306,7 +306,7 @@ export const AddCustomSourceModal: React.FC<AddCustomSourceModalProps> = ({
                   <Text style={styles.inputLabel}>Token（可选）</Text>
                   <TextInput
                     style={styles.textInput}
-                    placeholder="alist-eyJhbGciOi..."
+                    placeholder="openlist-eyJhbGciOi..."
                     placeholderTextColor="#4b5563"
                     value={token}
                     onChangeText={setToken}

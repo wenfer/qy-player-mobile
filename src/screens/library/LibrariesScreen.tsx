@@ -133,7 +133,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     );
   }, [windowWidth, effectiveColumns]);
 
-  // Root Mode: Server (Jellyfin/Emby), Custom Mounts (WebDAV/AList), or 115 Cloud
+  // Root Mode: Server (Jellyfin/Emby), Custom Mounts (WebDAV/OpenList), or 115 Cloud
   const [userTabMode, setUserTabMode] = useState<LibrarySourceTabMode | null>(null);
   const [prevInitialMode, setPrevInitialMode] = useState<LibrarySourceTabMode>(initialMode);
 
@@ -682,7 +682,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     }
   };
 
-  // Long-press quick actions on WebDAV / AList media files (External Player / Offline Download)
+  // Long-press quick actions on WebDAV / OpenList media files (External Player / Offline Download)
   const handleCustomItemLongPress = (mediaItem: UnifiedMediaItem) => {
     if (!selectedSourceId || mediaItem.isFolder) return;
     const provider = mediaSourceManager.getProvider(selectedSourceId);
@@ -1211,7 +1211,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 </View>
                 <Text style={styles.emptySourcesTitle}>暂无挂载源</Text>
                 <Text style={styles.emptySourcesSubtitle}>
-                  添加 WebDAV 或 AList
+                  添加 WebDAV 或 OpenList
                 </Text>
                 <TouchableOpacity
                   style={styles.emptyAddButton}
@@ -1542,7 +1542,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
         }}
       />
 
-      {/* External Player Launcher for WebDAV / AList */}
+      {/* External Player Launcher for WebDAV / OpenList */}
       <ExternalPlayerModal
         visible={Boolean(customExternalTarget)}
         mediaTitle={customExternalTarget?.title || ''}

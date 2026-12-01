@@ -124,10 +124,10 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
 
   const mockOpenList: CustomSourceConfig = {
     id: 'src_openlist_1',
-    name: 'AList Cloud Share',
+    name: 'OpenList Cloud Share',
     type: 'openlist',
-    url: 'https://alist.example.com',
-    token: 'alist-token-xyz',
+    url: 'https://openlist.example.com',
+    token: 'openlist-token-xyz',
     basePath: '/movies',
     createdAt: 1700000010000,
   };
@@ -141,7 +141,7 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
     const sources = CustomSourceStorageService.getCustomSources();
     expect(sources).toHaveLength(2);
     expect(sources[0].name).toBe('Home NAS WebDAV');
-    expect(sources[1].name).toBe('AList Cloud Share');
+    expect(sources[1].name).toBe('OpenList Cloud Share');
   });
 
   it('adds and updates custom sources', () => {
@@ -172,7 +172,7 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
     expect(rawStorage).toBeDefined();
     // Plaintext password and token must NOT exist in raw storage
     expect(rawStorage).not.toContain('"password":"secret_password"');
-    expect(rawStorage).not.toContain('"token":"alist-token-xyz"');
+    expect(rawStorage).not.toContain('"token":"openlist-token-xyz"');
     // Encrypted prefix enc: must exist
     expect(rawStorage).toContain('"password":"enc:');
     expect(rawStorage).toContain('"token":"enc:');
@@ -180,6 +180,6 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
     // Restores original credentials transparently
     const restored = CustomSourceStorageService.getCustomSources();
     expect(restored[0].password).toBe('secret_password');
-    expect(restored[1].token).toBe('alist-token-xyz');
+    expect(restored[1].token).toBe('openlist-token-xyz');
   });
 });

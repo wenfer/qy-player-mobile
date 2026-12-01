@@ -133,10 +133,12 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
     });
 
   // 2. Double Tap gesture (Left: -10s, Right: +10s, Center: play/pause)
+  // Restrict travel distance so swipe gestures cannot trigger taps
   const doubleTapGesture = Gesture.Tap()
     .enabled(!isLocked)
     .numberOfTaps(2)
     .maxDuration(280)
+    .maxDistance(12)
     .runOnJS(true)
     .onEnd((e) => {
       const action = resolveDoubleTapAction(e.x, effectiveWidth);
@@ -152,6 +154,7 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   // 3. Single Tap gesture (toggle controls)
   const singleTapGesture = Gesture.Tap()
     .numberOfTaps(1)
+    .maxDistance(12)
     .runOnJS(true)
     .onEnd(() => {
       onSingleTap();
@@ -169,11 +172,11 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
       onLongPressEnd();
     });
 
-  // Compose gestures: tap gestures require double tap to fail before single tap fires
-  const composedGestures = Gesture.Simultaneous(
+  // Compose gestures with Race so pan/long-press cancel taps, preventing swipe-seek from toggling controls
+  const composedGestures = Gesture.Race(
     panGesture,
-    Gesture.Exclusive(doubleTapGesture, singleTapGesture),
-    longPressGesture
+    longPressGesture,
+    Gesture.Exclusive(doubleTapGesture, singleTapGesture)
   );
 
   const handleLayout = (e: LayoutChangeEvent) => {

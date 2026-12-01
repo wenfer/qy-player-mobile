@@ -97,8 +97,8 @@ describe('Multi-Source Unified Search & Playback Speed Controls', () => {
     it('resiliently survives failing providers without aborting entire search', async () => {
       const failingProvider: IMediaSourceProvider = {
         type: 'openlist',
-        id: 'failing_alist',
-        name: '故障 AList',
+        id: 'failing_openlist',
+        name: '故障 OpenList',
         authenticate: jest.fn().mockResolvedValue(false),
         getDirectory: jest.fn(),
         getStreamInfo: jest.fn(),

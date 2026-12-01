@@ -85,7 +85,7 @@ describe('Home Screen & Media Library Navigation Handling', () => {
     expect(selectedLibraryId).toBeNull();
   });
 
-  it('should correctly navigate to custom mounts mode for WebDAV / AList', () => {
+  it('should correctly navigate to custom mounts mode for WebDAV / OpenList', () => {
     let targetTab = '';
     let mode = '';
 

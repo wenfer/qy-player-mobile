@@ -35,19 +35,10 @@ import { useWatchHistoryStore } from '../../services/storage/watch-history-store
 import { usePlaylistStore } from '../../services/storage/playlist-store';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
 import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
-import {
-  AuthStorageService,
-  CustomSourceStorageService,
-} from '../../services/storage/storage-service';
-import { useCustomSources } from '../../services/storage/use-custom-sources';
-import { CustomSourceConfig } from '../../services/storage/types';
-import { maskIpAddress } from '../../services/api/url-helper';
+import { AuthStorageService } from '../../services/storage/storage-service';
 import { networkService } from '../../services/network/network-service';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
-import { mediaSourceManager } from '../../services/media-source/media-source-manager';
-import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
-import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
 import { KeyboardShortcutsModal } from '../../components/player/KeyboardShortcutsModal';
 import {
@@ -65,24 +56,17 @@ import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
 export { SETTINGS_TABS, SettingsTabKey };
 
 interface SettingsScreenProps {
-  onAddNewServer?: () => void;
-  onOpenSourceCenter?: (options?: {
-    initialTab?: 'sources' | 'add' | 'nfo';
-    editCustomSourceId?: string;
-  }) => void;
   onPlayOffline?: (item: DownloadItem) => void;
   onPlayLocalVideo?: (video: LocalVideoFile) => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
-  onAddNewServer,
-  onOpenSourceCenter,
   onPlayOffline,
   onPlayLocalVideo,
 }) => {
   const { colors, isDark, themeMode, setThemeMode } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const [activeTab, setActiveTab] = useState<SettingsTabKey>('sources');
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>('storage');
   const scrollRef = useRef<ScrollView | null>(null);
 
   const handleSelectTab = (tab: SettingsTabKey) => {
@@ -201,30 +185,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [warnOnCellular, setWarnOnCellular] = useState(
     networkService.isWarnOnCellularEnabled()
   );
-  const [showServerSwitcher, setShowServerSwitcher] = useState(false);
-  const customSources = useCustomSources();
-  const [showAddCustomSource, setShowAddCustomSource] = useState(false);
 
   const capabilities = useMemo(
     () => PlaybackStrategyEngine.getDeviceCapabilities(),
     []
   );
   const metricsSummary = useMemo(() => playbackMetrics.getSummary(), []);
-
-  const handleRemoveCustomSource = (source: CustomSourceConfig) => {
-    Alert.alert('移除挂载源', `确定要移除挂载源「${source.name}」吗？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '移除',
-        style: 'destructive',
-        onPress: () => {
-          CustomSourceStorageService.removeCustomSource(source.id);
-          mediaSourceManager.unregisterProvider(source.id);
-          showSuccess(`已移除挂载源「${source.name}」`);
-        },
-      },
-    ]);
-  };
 
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
@@ -307,130 +273,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {activeTab === 'sources' && (
-          <>
-            {/* 1. Current Media Server Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>当前媒体服务器</Text>
-          {activeServer ? (
-            <>
-              <View style={styles.serverRow}>
-                <View style={styles.serverIconBox}>
-                  <MaterialCommunityIcons name="server" size={24} color={colors.primary} />
-                </View>
-                <View style={styles.serverInfo}>
-                  <Text style={styles.serverName}>{activeServer.name}</Text>
-                  <Text style={styles.serverUrl}>
-                    {maskIpAddress(activeServer.url || '')}
-                  </Text>
-                  <Text style={styles.serverUser}>
-                    {activeServer.username} ·{' '}
-                    {activeServer.serverType?.toUpperCase()}
-                    {activeServer.version ? ` v${activeServer.version}` : ''}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.switchServerBtn}
-                onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'sources' }) : () => setShowServerSwitcher(true)}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
-                <Text style={styles.switchServerBtnText}>切换服务器</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <View style={styles.noServerPromptBox}>
-              <Text style={styles.noServerPromptText}>未连接服务器</Text>
-              <TouchableOpacity
-                style={styles.connectServerBtn}
-                onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'add' }) : () => setShowServerSwitcher(true)}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="plus-circle" size={16} color="#FFFFFF" />
-                <Text style={styles.connectServerBtnText}>连接服务器</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-
-        {/* 2. Mount Sources Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>存储与挂载源</Text>
-
-          {customSources.length === 0 ? (
-            <View style={styles.emptySourcesBox}>
-              <MaterialCommunityIcons
-                name="folder-network-outline"
-                size={28}
-                color={colors.textMuted}
-              />
-              <Text style={styles.emptySourcesText}>暂无挂载源</Text>
-            </View>
-          ) : (
-            <View style={styles.sourceItemsList}>
-              {customSources.map((s) => (
-                <View key={s.id} style={styles.sourceItemRow}>
-                  <View style={styles.sourceIconBox}>
-                    <MaterialCommunityIcons
-                      name={s.type === 'webdav' ? 'folder-network' : 'cloud'}
-                      size={20}
-                      color={colors.primary}
-                    />
-                  </View>
-                  <View style={styles.sourceInfoCol}>
-                    <Text style={styles.sourceNameText} numberOfLines={1}>
-                      {s.name}
-                    </Text>
-                    <Text style={styles.sourceUrlText} numberOfLines={1}>
-                      {s.type.toUpperCase()} · {maskIpAddress(s.url)}
-                      {s.basePath ? ` (${s.basePath})` : ''}
-                    </Text>
-                  </View>
-                  {onOpenSourceCenter && (
-                    <TouchableOpacity
-                      style={styles.removeSourceBtn}
-                      onPress={() => onOpenSourceCenter({ editCustomSourceId: s.id })}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="编辑挂载源"
-                    >
-                      <MaterialCommunityIcons
-                        name="pencil-outline"
-                        size={18}
-                        color={colors.primary}
-                      />
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={styles.removeSourceBtn}
-                    onPress={() => handleRemoveCustomSource(s)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessibilityLabel="移除挂载源"
-                  >
-                    <MaterialCommunityIcons
-                      name="trash-can-outline"
-                      size={18}
-                      color={colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <TouchableOpacity
-            style={styles.addMountSourceBtn}
-            onPress={onOpenSourceCenter ? () => onOpenSourceCenter({ initialTab: 'add' }) : () => setShowAddCustomSource(true)}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="plus" size={17} color={colors.primary} />
-            <Text style={styles.addMountSourceBtnText}>添加挂载</Text>
-          </TouchableOpacity>
-        </View>
-          </>
-        )}
-
         {activeTab === 'playback' && (
           <>
             {/* 3. Playback & Network Card */}
@@ -810,7 +652,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </>
         )}
 
-        {activeTab === 'sources' && (
+        {activeTab === 'storage' && (
           <>
             {/* 7. Storage & Cache Card */}
         <View style={styles.card}>
@@ -918,13 +760,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>支持协议</Text>
-            <Text style={styles.aboutVal}>Jellyfin / Emby / WebDAV / AList</Text>
+            <Text style={styles.aboutVal}>Jellyfin / Emby / WebDAV / OpenList</Text>
           </View>
         </View>
           </>
         )}
 
-        {activeTab === 'sources' && activeServer && (
+        {activeTab === 'storage' && activeServer && (
           <TouchableOpacity
             style={styles.logoutButton}
             onPress={handleConfirmLogout}
@@ -1128,25 +970,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
       </ScrollView>
 
-      {/* Server Switcher Modal */}
-      <ServerSwitcherModal
-        visible={showServerSwitcher}
-        onClose={() => setShowServerSwitcher(false)}
-        onAddNewServer={() => {
-          onAddNewServer?.();
-          logout();
-        }}
-      />
-
-      {/* Add Custom Source Modal */}
-      <AddCustomSourceModal
-        visible={showAddCustomSource}
-        onClose={() => setShowAddCustomSource(false)}
-        onSuccess={(newSource) => {
-          showSuccess(`已成功挂载「${newSource.name}」`);
-        }}
-      />
-
       {/* Local Media Import & Library Modal */}
       <LocalMediaModal
         visible={showLocalMediaModal}
@@ -1308,52 +1131,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '600',
     marginBottom: 8,
   },
-  serverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  serverIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 11,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  serverInfo: {
-    flex: 1,
-  },
-  serverName: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  serverUrl: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  serverUser: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 3,
-  },
-  switchServerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(118, 118, 128, 0.08)',
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  switchServerBtnText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
-    marginLeft: 6,
-  },
   settingItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1444,95 +1221,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 6,
-  },
-  noServerPromptBox: {
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  noServerPromptText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-  },
-  connectServerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    gap: 6,
-  },
-  connectServerBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  sourceItemsList: {
-    marginBottom: 12,
-  },
-  addMountSourceBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.15)',
-    gap: 6,
-  },
-  addMountSourceBtnText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  emptySourcesBox: {
-    paddingVertical: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptySourcesText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 18,
-    paddingHorizontal: 16,
-  },
-  sourceItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.06)',
-  },
-  sourceIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  sourceInfoCol: {
-    flex: 1,
-  },
-  sourceNameText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  sourceUrlText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  removeSourceBtn: {
-    padding: 6,
   },
   capabilitiesCard: {
     backgroundColor: colors.surface,

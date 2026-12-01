@@ -265,7 +265,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                   {(item as any)._sourceType === 'webdav'
                     ? 'WebDAV'
                     : (item as any)._sourceType === 'openlist'
-                    ? 'AList'
+                    ? 'OpenList'
                     : (item as any)._sourceType === 'pan115'
                     ? '115'
                     : 'Emby'}

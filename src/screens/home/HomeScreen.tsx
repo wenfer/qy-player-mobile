@@ -562,7 +562,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 activeOpacity={0.75}
               >
                 <MaterialCommunityIcons name="cloud-sync" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>AList</Text>
+                <Text style={styles.guideCardTitle}>OpenList</Text>
                 <Text style={styles.guideCardDesc}>聚合盘</Text>
               </TouchableOpacity>
 

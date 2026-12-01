@@ -2,7 +2,7 @@
   "expo": {
     "name": "QY-PLAYER",
     "slug": "qy-player-mobile",
-    "version": "26.48.28",
+    "version": "26.49.01",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -20,11 +20,11 @@
           "audio"
         ]
       },
-      "buildNumber": "264828"
+      "buildNumber": "264901"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264828,
+      "versionCode": 264901,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/brand/android-icon-foreground.png",
@@ -68,7 +68,8 @@
             "backgroundColor": "#0B0E14"
           }
         }
-      ]
+      ],
+      "@preeternal/react-native-cookie-manager"
     ],
     "web": {
       "favicon": "./assets/brand/favicon-48.png"
