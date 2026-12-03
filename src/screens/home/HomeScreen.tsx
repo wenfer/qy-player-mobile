@@ -25,7 +25,6 @@ import { MediaQuickActionModal } from '../../components/media/MediaQuickActionMo
 import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
-import { CustomSourceStorageService } from '../../services/storage/storage-service';
 import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useDownloadStore, DownloadItem } from '../../services/storage/download-store';
@@ -63,7 +62,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onPlayMedia,
   onOpenLibraries,
   onOpenLibrariesMode,
-  onNavigateToTab,
   onAddNewServer,
   onOpenSourceCenter,
   onPlayUnifiedMedia,
@@ -445,7 +443,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={styles.statusRibbonText}>
                 {reconnectStatus === 'checking'
                   ? '正在连接服务器...'
-                  : '当前处于离线状态，点击重新连接'}
+                  : '离线状态 · 点击重连'}
               </Text>
             </View>
             {isReconnecting ? (
@@ -463,13 +461,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={styles.welcomeHeroTitle}>
                 {hasAnyFallbackSource ? '已挂载媒体源' : '未连接媒体源'}
               </Text>
-              <Text style={styles.welcomeHeroSubtitle}>
-                {hasAnyFallbackSource
-                  ? `${customSources.length} 个挂载源${
-                      isPan115LoggedIn ? ` · 115网盘 (${pan115User?.userName || '已登录'})` : ''
-                    }已就绪`
-                  : '连接媒体服务器或挂载网盘开始播放'}
-              </Text>
+              {hasAnyFallbackSource && (
+                <Text style={styles.welcomeHeroSubtitle}>
+                  {`${customSources.length} 个挂载源${
+                    isPan115LoggedIn ? ` · 115网盘 (${pan115User?.userName || '已登录'})` : ''
+                  }已就绪`}
+                </Text>
+              )}
 
               <TouchableOpacity
                 style={styles.welcomePrimaryBtn}
@@ -488,92 +486,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Text style={styles.welcomePrimaryBtnText}>
                   {hasAnyFallbackSource ? '浏览媒体库' : '添加媒体源'}
                 </Text>
-              </TouchableOpacity>
-
-              {hasAnyFallbackSource && (
-                <TouchableOpacity
-                  style={styles.welcomeSecondaryBtn}
-                  onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.primary} />
-                  <Text style={styles.welcomeSecondaryBtnText}>管理媒体源</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <Text style={styles.guideSectionTitle}>媒体源</Text>
-            <View style={styles.guideCardsGrid}>
-              <TouchableOpacity
-                style={styles.guideCard}
-                onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="server-network" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>Emby / Jellyfin</Text>
-                <Text style={styles.guideCardDesc}>媒体服务器</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.guideCard}
-                onPress={() => {
-                  const customList = CustomSourceStorageService.getCustomSources();
-                  if (customList.some((s) => s.type === 'webdav')) {
-                    onOpenLibrariesMode?.('custom');
-                  } else {
-                    onOpenSourceCenter?.();
-                  }
-                }}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="folder-network" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>WebDAV</Text>
-                <Text style={styles.guideCardDesc}>文件挂载</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.guideCard}
-                onPress={() => {
-                  if (onOpenLibrariesMode) {
-                    onOpenLibrariesMode('pan115');
-                  } else if (onNavigateToTab) {
-                    onNavigateToTab('LibrariesTab');
-                  } else {
-                    onOpenSourceCenter?.();
-                  }
-                }}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="cloud" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>115 网盘</Text>
-                <Text style={styles.guideCardDesc}>云盘直链</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.guideCard}
-                onPress={() => {
-                  const customList = CustomSourceStorageService.getCustomSources();
-                  if (customList.some((s) => s.type === 'openlist')) {
-                    onOpenLibrariesMode?.('custom');
-                  } else {
-                    onOpenSourceCenter?.();
-                  }
-                }}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="cloud-sync" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>OpenList</Text>
-                <Text style={styles.guideCardDesc}>聚合盘</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.guideCard}
-                onPress={() => setShowLocalMediaModal(true)}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="folder-play" size={24} color={colors.primary} style={styles.guideIcon} />
-                <Text style={styles.guideCardTitle}>本地视频</Text>
-                <Text style={styles.guideCardDesc}>本机文件</Text>
               </TouchableOpacity>
             </View>
 

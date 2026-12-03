@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { HomeScreen } from '../screens/home/HomeScreen';
-import { LibrariesScreen, LibrarySourceTabMode } from '../screens/library/LibrariesScreen';
+import {
+  LibrariesScreen,
+  LibrariesScreenProps,
+  LibrarySourceTabMode,
+} from '../screens/library/LibrariesScreen';
 import { MusicScreen } from '../screens/music/MusicScreen';
 import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
@@ -18,6 +23,11 @@ import { LocalVideoFile } from '../services/playback/local-video-helper';
 import { ThemeColors, useAppTheme } from '../theme';
 
 const Tab = createBottomTabNavigator();
+
+const LibrariesTabScene: React.FC<LibrariesScreenProps> = (props) => {
+  const isFocused = useIsFocused();
+  return <LibrariesScreen {...props} isFocused={isFocused} />;
+};
 
 interface MainTabNavigatorProps {
   onSelectMedia: (item: JellyfinItem) => void;
@@ -146,7 +156,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         }}
       >
         {() => (
-          <LibrariesScreen
+          <LibrariesTabScene
             onSelectMedia={onSelectMedia}
             onPlayMedia={onPlayMedia}
             onPlay115Video={onPlay115Video}

@@ -617,6 +617,10 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   );
 
   const isDraggingProgress = scrubTime !== null || Boolean(seekHud);
+  const isControlsShown = visible && !isLocked;
+  const isSwipeSeekHudOnly = !isControlsShown && Boolean(seekHud) && !isLocked;
+  const showPlayerOverlay = isControlsShown || isSwipeSeekHudOnly;
+  const showFullControls = isControlsShown && !isDraggingProgress;
   const activeTimeForBar =
     scrubTime !== null ? scrubTime : seekHud ? seekHud.targetTime : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (activeTimeForBar / duration) * 100)) : 0;
@@ -636,7 +640,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
 
   const progressTimeRowNode = (
     <View style={styles.timeAndChapterRow}>
-      <Text style={[styles.timeText, isDraggingProgress && styles.timeTextScrubbing]}>
+      <Text style={[styles.timeText, isDraggingProgress && styles.timeTextScrubbing]} numberOfLines={1}>
         {formatTime(activeTimeForBar)} / {formatTime(duration)}
       </Text>
       {seekHud ? (
@@ -741,38 +745,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
           { right: Math.max(insets.right, 20) + 16 }
         )}
 
-      {/* 3. Swipe Seek Bottom Bar (only when controls are hidden; avoids covering video area) */}
-      {seekHud && !(visible && !isLocked) && (
-        <View
-          style={[
-            styles.seekHudBottomBar,
-            {
-              paddingBottom: Math.max(insets.bottom, 20),
-              paddingLeft: Math.max(insets.left, 16),
-              paddingRight: Math.max(insets.right, 16),
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <View style={styles.seekBarTouch}>
-            <View style={[styles.seekBarTrack, styles.seekBarTrackActive]}>
-              <View style={[styles.seekBarFill, { width: `${progressPercent}%` }]} />
-              <View
-                style={[
-                  styles.seekBarThumb,
-                  styles.seekBarThumbActive,
-                  { left: `${progressPercent}%` },
-                ]}
-              />
-            </View>
-          </View>
-          <View style={styles.bottomRow}>
-            {progressTimeRowNode}
-          </View>
-        </View>
-      )}
-
-      {/* 4. Fast Forward 2.0x HUD */}
+      {/* 3. Fast Forward 2.0x HUD */}
       {isFastForwarding && (
         <View style={styles.fastForwardHud} pointerEvents="none">
           <MaterialCommunityIcons name="play-speed" size={22} color="#FBBF24" />
@@ -780,17 +753,17 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         </View>
       )}
 
-      {/* Controls Container */}
-      {visible && !isLocked && (
+      {/* Unified Controls & Bottom Seek Bar Container */}
+      {showPlayerOverlay && (
         <Animated.View
           style={[
             styles.controlsOverlay,
-            isDraggingProgress && styles.controlsOverlayScrubbing,
-            { opacity: controlsOpacity },
+            (isDraggingProgress || isSwipeSeekHudOnly) && styles.controlsOverlayScrubbing,
+            { opacity: isSwipeSeekHudOnly ? 1 : controlsOpacity },
           ]}
-          pointerEvents="box-none"
+          pointerEvents={isSwipeSeekHudOnly ? 'none' : 'box-none'}
         >
-          {!isDraggingProgress && (
+          {showFullControls && (
             <>
               {/* Top Bar */}
           <View
@@ -839,13 +812,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                   />
                 </TouchableOpacity>
               )}
-
-              {/* Strategy Badge (HDR, Dolby Vision, SDR etc.) */}
-              {strategyBadge ? (
-                <View style={styles.strategyPill}>
-                  <Text style={styles.strategyPillText}>{strategyBadge}</Text>
-                </View>
-              ) : null}
 
               {/* Multi-version switcher button */}
               {onSelectMediaSource && mediaSources && mediaSources.length > 1 && (
@@ -2461,26 +2427,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     </TouchableOpacity>
                   )}
 
-                  {onEnterInAppPiP && (
-                    <TouchableOpacity
-                      style={styles.moreDrawerTile}
-                      onPress={() => {
-                        setShowMoreDrawer(false);
-                        onEnterInAppPiP();
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <MaterialCommunityIcons
-                        name="picture-in-picture-bottom-right"
-                        size={18}
-                        color="#93C5FD"
-                      />
-                      <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-                        小窗播放
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
                   {onEnterPictureInPicture && (
                     <TouchableOpacity
                       style={styles.moreDrawerTile}
@@ -2826,19 +2772,20 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             </>
           )}
 
-          {/* Bottom Bar: Seekbar, Time, Speed, Fullscreen */}
+          {/* Unified Bottom Bar: Seekbar + Single Compact Control Row */}
           <View
             style={[
               styles.bottomBar,
               {
-                paddingBottom: Math.max(insets.bottom, 20),
+                paddingBottom: Math.max(insets.bottom, 16),
                 paddingLeft: Math.max(insets.left, 16),
                 paddingRight: Math.max(insets.right, 16),
               },
             ]}
+            pointerEvents={isSwipeSeekHudOnly ? 'none' : 'box-none'}
           >
             {/* Quick Skip Intro & Outro Action Buttons */}
-            {!isDraggingProgress && isSeries && !isBuffering && (
+            {showFullControls && isSeries && !isBuffering && (
               <View style={styles.skipActionsRow} pointerEvents="box-none">
                 {currentTime < (skipIntroSeconds || 90) && (skipIntroSeconds || 90) > 0 && onSkipIntro && (
                   <TouchableOpacity
@@ -2868,7 +2815,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             )}
 
             {/* A-B Repeat Controller Bar */}
-            {!isDraggingProgress && (showABBar || abRepeatState?.pointA !== null || abRepeatState?.isActive) && (
+            {showFullControls && (showABBar || abRepeatState?.pointA !== null || abRepeatState?.isActive) && (
               <View style={styles.abRepeatBar}>
                 <View style={styles.abStatusGroup}>
                   <MaterialCommunityIcons
@@ -2965,11 +2912,11 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </View>
             )}
 
-            {/* Interactive Scrubbing Progress Bar (Supports Both Tap & Drag) */}
+            {/* Unified Progress Bar (Shared by controls, scrubbing, and swipe-seek HUD) */}
             <View
               style={styles.seekBarTouch}
               onLayout={handleBarLayout}
-              {...seekPanResponder.panHandlers}
+              {...(isSwipeSeekHudOnly ? {} : seekPanResponder.panHandlers)}
             >
               <View style={[styles.seekBarTrack, isDraggingProgress && styles.seekBarTrackActive]}>
                 {abHighlight && (
@@ -3032,175 +2979,181 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </View>
             </View>
 
+            {/* Fixed-Height Single Bottom Row (Playback buttons integrated inline so bar stays at bottom) */}
             <View style={styles.bottomRow}>
-              {/* Time display */}
-              {progressTimeRowNode}
+              <View style={styles.bottomLeftControls}>
+                {showFullControls && (
+                  <View style={styles.bottomPlaybackControls}>
+                    {!isPortrait && isSeries && (
+                      <TouchableOpacity
+                        style={[
+                          styles.bottomControlBtn,
+                          !hasPreviousEpisode && styles.bottomControlBtnDisabled,
+                        ]}
+                        onPress={() => {
+                          if (hasPreviousEpisode && onPlayPreviousEpisode) {
+                            resetHideTimer();
+                            onPlayPreviousEpisode();
+                          }
+                        }}
+                        disabled={!hasPreviousEpisode}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      >
+                        <MaterialCommunityIcons
+                          name="skip-previous"
+                          size={20}
+                          color={hasPreviousEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
+                        />
+                      </TouchableOpacity>
+                    )}
 
-              {!isDraggingProgress && (
+                    {!isPortrait && (
+                      <TouchableOpacity
+                        style={styles.bottomControlBtn}
+                        onPress={() => {
+                          resetHideTimer();
+                          onSeekRelative(-seekSeconds);
+                        }}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      >
+                        <MaterialCommunityIcons name={rewindIconName} size={20} color="#F3F4F6" />
+                      </TouchableOpacity>
+                    )}
+
+                    <TouchableOpacity
+                      style={styles.bottomPlayBtn}
+                      onPress={() => {
+                        resetHideTimer();
+                        onTogglePlay();
+                      }}
+                      activeOpacity={0.75}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    >
+                      <MaterialCommunityIcons
+                        name={isPlaying ? 'pause' : 'play'}
+                        size={24}
+                        color="#F3F4F6"
+                      />
+                    </TouchableOpacity>
+
+                    {!isPortrait && (
+                      <TouchableOpacity
+                        style={styles.bottomControlBtn}
+                        onPress={() => {
+                          resetHideTimer();
+                          onSeekRelative(seekSeconds);
+                        }}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      >
+                        <MaterialCommunityIcons name={forwardIconName} size={20} color="#F3F4F6" />
+                      </TouchableOpacity>
+                    )}
+
+                    {!isPortrait && isSeries && (
+                      <TouchableOpacity
+                        style={[
+                          styles.bottomControlBtn,
+                          !hasNextEpisode && styles.bottomControlBtnDisabled,
+                        ]}
+                        onPress={() => {
+                          if (hasNextEpisode && onPlayNextEpisode) {
+                            resetHideTimer();
+                            onPlayNextEpisode();
+                          }
+                        }}
+                        disabled={!hasNextEpisode}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      >
+                        <MaterialCommunityIcons
+                          name="skip-next"
+                          size={20}
+                          color={hasNextEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
+                        />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {progressTimeRowNode}
+              </View>
+
+              {showFullControls && (
                 <View style={styles.bottomRightActions}>
-                {/* Quick next episode pill button in bottom bar */}
-                {isSeries && hasNextEpisode && onPlayNextEpisode && (
+                  {/* Quick next episode pill button in portrait (landscape uses inline skip-next icon) */}
+                  {isPortrait && isSeries && hasNextEpisode && onPlayNextEpisode && (
+                    <TouchableOpacity
+                      style={styles.bottomNextEpBtn}
+                      onPress={() => {
+                        resetHideTimer();
+                        onPlayNextEpisode();
+                      }}
+                      activeOpacity={0.8}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    >
+                      <MaterialCommunityIcons name="skip-next" size={14} color="#FFFFFF" />
+                      <Text style={styles.bottomNextEpText}>下一集</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {/* Episodes drawer pill button in bottom bar */}
+                  {seriesEpisodes && seriesEpisodes.length > 1 && onSelectEpisode && (
+                    <TouchableOpacity
+                      style={styles.bottomEpisodeBtn}
+                      onPress={() => {
+                        setShowEpisodeMenu((prev) => !prev);
+                        setShowSpeedMenu(false);
+                        setShowSubtitleMenu(false);
+                        setShowAudioMenu(false);
+                        setShowDanmakuMenu(false);
+                        setShowSleepMenu(false);
+                        resetHideTimer();
+                      }}
+                      activeOpacity={0.8}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    >
+                      <MaterialCommunityIcons name="format-list-numbered" size={14} color="#FFFFFF" />
+                      <Text style={styles.bottomNextEpText}>选集</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {/* Speed selector */}
                   <TouchableOpacity
-                    style={styles.bottomNextEpBtn}
+                    style={styles.speedBtn}
+                    onPress={() => {
+                      setShowSpeedMenu((prev) => !prev);
+                      setShowEpisodeMenu(false);
+                      resetHideTimer();
+                    }}
+                  >
+                    <Text style={styles.speedBtnText}>{playbackRate}x</Text>
+                  </TouchableOpacity>
+
+                  {/* Fullscreen toggle */}
+                  <TouchableOpacity
+                    style={styles.bottomPlayBtn}
                     onPress={() => {
                       resetHideTimer();
-                      onPlayNextEpisode();
+                      onToggleFullScreen();
                     }}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <MaterialCommunityIcons name="skip-next" size={15} color="#FFFFFF" />
-                    <Text style={styles.bottomNextEpText}>下一集</Text>
+                    <MaterialCommunityIcons
+                      name={isFullScreen ? 'fullscreen-exit' : 'fullscreen'}
+                      size={22}
+                      color="#F3F4F6"
+                    />
                   </TouchableOpacity>
-                )}
-
-                {/* Episodes drawer pill button in bottom bar */}
-                {seriesEpisodes && seriesEpisodes.length > 1 && onSelectEpisode && (
-                  <TouchableOpacity
-                    style={styles.bottomEpisodeBtn}
-                    onPress={() => {
-                      setShowEpisodeMenu((prev) => !prev);
-                      setShowSpeedMenu(false);
-                      setShowSubtitleMenu(false);
-                      setShowAudioMenu(false);
-                      setShowDanmakuMenu(false);
-                      setShowSleepMenu(false);
-                      resetHideTimer();
-                    }}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                  >
-                    <MaterialCommunityIcons name="format-list-numbered" size={15} color="#FFFFFF" />
-                    <Text style={styles.bottomNextEpText}>选集</Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* Speed selector */}
-                <TouchableOpacity
-                  style={styles.speedBtn}
-                  onPress={() => {
-                    setShowSpeedMenu((prev) => !prev);
-                    setShowEpisodeMenu(false);
-                    resetHideTimer();
-                  }}
-                >
-                  <Text style={styles.speedBtnText}>{playbackRate}x</Text>
-                </TouchableOpacity>
-
-                {/* Fullscreen toggle */}
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={() => {
-                    resetHideTimer();
-                    onToggleFullScreen();
-                  }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialCommunityIcons
-                    name={isFullScreen ? 'fullscreen-exit' : 'fullscreen'}
-                    size={24}
-                    color="#F3F4F6"
-                  />
-                </TouchableOpacity>
                 </View>
               )}
             </View>
 
-            {/* Playback Controls Row (Below progress bar to avoid blocking video center) */}
-            {!isDraggingProgress && (
-              <View style={styles.bottomPlaybackRow}>
-                {isSeries && (
-                  <TouchableOpacity
-                    style={[
-                      styles.episodeSkipBtn,
-                      !hasPreviousEpisode && styles.episodeSkipBtnDisabled,
-                    ]}
-                    onPress={() => {
-                      if (hasPreviousEpisode && onPlayPreviousEpisode) {
-                        resetHideTimer();
-                        onPlayPreviousEpisode();
-                      }
-                    }}
-                    disabled={!hasPreviousEpisode}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <MaterialCommunityIcons
-                      name="skip-previous"
-                      size={26}
-                      color={hasPreviousEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
-                    />
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.skipButton}
-                  onPress={() => {
-                    resetHideTimer();
-                    onSeekRelative(-seekSeconds);
-                  }}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialCommunityIcons name={rewindIconName} size={26} color="#F3F4F6" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.playPauseCircle}
-                  onPress={() => {
-                    resetHideTimer();
-                    onTogglePlay();
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons
-                    name={isPlaying ? 'pause' : 'play'}
-                    size={26}
-                    color="#0b0d14"
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.skipButton}
-                  onPress={() => {
-                    resetHideTimer();
-                    onSeekRelative(seekSeconds);
-                  }}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialCommunityIcons name={forwardIconName} size={26} color="#F3F4F6" />
-                </TouchableOpacity>
-
-                {isSeries && (
-                  <TouchableOpacity
-                    style={[
-                      styles.episodeSkipBtn,
-                      !hasNextEpisode && styles.episodeSkipBtnDisabled,
-                    ]}
-                    onPress={() => {
-                      if (hasNextEpisode && onPlayNextEpisode) {
-                        resetHideTimer();
-                        onPlayNextEpisode();
-                      }
-                    }}
-                    disabled={!hasNextEpisode}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <MaterialCommunityIcons
-                      name="skip-next"
-                      size={26}
-                      color={hasNextEpisode ? '#F3F4F6' : 'rgba(243, 244, 246, 0.25)'}
-                    />
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
             {/* Speed selection popup */}
-            {!isDraggingProgress && showSpeedMenu && (
-              <View style={styles.speedMenu}>
+            {showFullControls && showSpeedMenu && (
+              <View style={[styles.speedMenu, { bottom: Math.max(insets.bottom, 16) + 68 }]}>
                 {/* Header row: Title + Current Speed indicator + Reset button */}
                 <View style={styles.speedMenuHeader}>
                   <View style={styles.speedMenuTitleRow}>
@@ -3352,13 +3305,6 @@ const styles = StyleSheet.create({
   controlsOverlayScrubbing: {
     backgroundColor: 'transparent',
     justifyContent: 'flex-end',
-  },
-  seekHudBottomBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 90,
   },
   topBar: {
     flexDirection: 'row',
@@ -3609,34 +3555,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bottomPlaybackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  skipButton: {
-    padding: 8,
-    marginHorizontal: 10,
-  },
-  episodeSkipBtn: {
-    padding: 8,
-    marginHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  episodeSkipBtnDisabled: {
-    opacity: 0.35,
-  },
-  playPauseCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#eef0f5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 6,
-  },
   bufferingCircle: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -3648,11 +3566,12 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingBottom: 16,
     position: 'relative',
   },
   seekBarTouch: {
-    paddingVertical: 10,
+    height: 24,
+    justifyContent: 'center',
     width: '100%',
   },
   seekBarTrack: {
@@ -3679,13 +3598,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
+    height: 38,
+    marginTop: 2,
+  },
+  bottomLeftControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
+  },
+  bottomPlaybackControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  bottomControlBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomPlayBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomControlBtnDisabled: {
+    opacity: 0.35,
   },
   timeAndChapterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     flex: 1,
+    minWidth: 0,
   },
   currentChapterChip: {
     flexDirection: 'row',
@@ -3743,10 +3693,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    marginRight: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginRight: 6,
     gap: 3,
   },
   bottomNextEpText: {
@@ -3759,7 +3709,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
     backgroundColor: 'rgba(17, 20, 28, 0.85)',
-    marginRight: 10,
+    marginRight: 6,
     borderWidth: 1,
     borderColor: 'rgba(238, 240, 245, 0.12)',
   },
@@ -3770,7 +3720,7 @@ const styles = StyleSheet.create({
   },
   speedMenu: {
     position: 'absolute',
-    bottom: 112,
+    bottom: 84,
     right: 20,
     backgroundColor: 'rgba(17, 20, 28, 0.96)',
     borderRadius: 12,

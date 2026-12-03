@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   StatusBar,
   Dimensions,
   Alert,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -35,11 +37,13 @@ export interface Pan115PlayPayload {
 interface Pan115ScreenProps {
   onPlayVideo: (payload: Pan115PlayPayload) => void;
   embedded?: boolean;
+  isFocused?: boolean;
 }
 
 export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   onPlayVideo,
   embedded = false,
+  isFocused = true,
 }) => {
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
@@ -62,6 +66,58 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
 
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [resolvingPickcode, setResolvingPickcode] = useState<string | null>(null);
+
+  const isFocusedRef = useRef(isFocused);
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const savedScrollOffsetRef = useRef(0);
+  const isRestoringScrollRef = useRef(false);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const currentFolderCid = directoryStack[directoryStack.length - 1]?.cid ?? '';
+  const prevFolderCidRef = useRef(currentFolderCid);
+
+  useEffect(() => {
+    isFocusedRef.current = isFocused;
+  }, [isFocused]);
+
+  useEffect(() => {
+    if (prevFolderCidRef.current !== currentFolderCid) {
+      prevFolderCidRef.current = currentFolderCid;
+      savedScrollOffsetRef.current = 0;
+    }
+  }, [currentFolderCid]);
+
+  const restoreScrollPosition = useCallback(() => {
+    const targetOffset = savedScrollOffsetRef.current;
+    if (targetOffset <= 0) return;
+    isRestoringScrollRef.current = true;
+    if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({ y: targetOffset, animated: false });
+      restoreTimerRef.current = setTimeout(() => {
+        scrollViewRef.current?.scrollTo({ y: targetOffset, animated: false });
+        isRestoringScrollRef.current = false;
+      }, 80);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isFocused && !isLoadingFiles) {
+      restoreScrollPosition();
+    }
+  }, [isFocused, isLoadingFiles, restoreScrollPosition]);
+
+  useEffect(() => {
+    return () => {
+      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+    };
+  }, []);
+
+  const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (isFocusedRef.current && !isRestoringScrollRef.current) {
+      savedScrollOffsetRef.current = Math.max(0, e.nativeEvent.contentOffset.y);
+    }
+  }, []);
 
   useEffect(() => {
     init();
@@ -216,9 +272,12 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
               </View>
             ) : (
               <ScrollView
+                ref={scrollViewRef}
                 style={styles.scrollArea}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
+                onScroll={handleScroll}
+                scrollEventThrottle={16}
               >
                 {/* 1. Folders Section */}
                 {folders.length > 0 && (

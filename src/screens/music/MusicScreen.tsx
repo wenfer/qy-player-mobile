@@ -395,7 +395,6 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           onChangeText={setSearchQuery}
           onSubmitEditing={handleRemoteSearch}
           returnKeyType="search"
-          clearButtonMode="while-editing"
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
@@ -442,17 +441,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
         <View style={styles.emptyBox}>
           <MaterialCommunityIcons name="music-circle-outline" size={48} color={colors.textMuted} />
           <Text style={styles.emptyTitle}>未连接音乐源</Text>
-          <Text style={styles.emptySubtitle}>请连接 Emby/Jellyfin，或点击右上角导入 Subsonic / 洛雪音乐源</Text>
-          <TouchableOpacity
-            style={styles.emptyImportBtn}
-            onPress={() => {
-              if (!guardProFeature('subsonic-and-custom-music')) return;
-              setShowImportModal(true);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.emptyImportBtnText}>导入音乐源</Text>
-          </TouchableOpacity>
+          <Text style={styles.emptySubtitle}>请先连接服务器或导入音乐源</Text>
         </View>
       ) : isLoading ? (
         <View style={styles.loadingBox}>
@@ -502,7 +491,9 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="music-note-off" size={48} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>暂无歌曲</Text>
-              <Text style={styles.emptySubtitle}>服务器未配置音乐库</Text>
+              <Text style={styles.emptySubtitle}>
+                {searchQuery.trim() ? '未找到匹配歌曲' : '当前音乐源暂无歌曲'}
+              </Text>
             </View>
           }
           renderItem={({ item, index }) => {
@@ -673,8 +664,6 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                 <View style={styles.artistInfo}>
                   <Text style={styles.artistNameText}>{item.Name}</Text>
                 </View>
-
-                <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
               </TouchableOpacity>
             );
           }}

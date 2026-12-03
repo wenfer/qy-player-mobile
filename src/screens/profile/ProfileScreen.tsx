@@ -123,22 +123,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         {/* Source Summary Card */}
         <View style={styles.card}>
           <View style={styles.sourceSummaryTop}>
-            <View style={styles.sourceAvatar}>
-              <MaterialCommunityIcons
-                name={activeServer ? 'server-security' : 'cloud-outline'}
-                size={22}
-                color={colors.primary}
-              />
-            </View>
+            <MaterialCommunityIcons
+              name={activeServer ? 'server-security' : 'cloud-outline'}
+              size={22}
+              color={colors.primary}
+              style={styles.sourceAvatarIcon}
+            />
             <View style={styles.sourceSummaryTextCol}>
               <Text style={styles.sourceSummaryTitle} numberOfLines={1}>
                 {activeServer ? activeServer.name : '未连接服务器'}
               </Text>
-              <Text style={styles.sourceSummaryMeta} numberOfLines={1}>
-                {activeServer
-                  ? `${activeServer.username} · ${reconnectStatus === 'connected' ? '在线' : '待重连'}`
-                  : '支持挂载源、115 网盘及本地视频'}
-              </Text>
+              {activeServer && (
+                <Text style={styles.sourceSummaryMeta} numberOfLines={1}>
+                  {`${activeServer.username} · ${reconnectStatus === 'connected' ? '在线' : '待重连'}`}
+                </Text>
+              )}
             </View>
             {onOpenSourceCenter && (
               <TouchableOpacity
@@ -168,7 +167,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onPress={() => onOpenLibrariesMode?.('pan115')}
               activeOpacity={0.75}
             >
-              <MaterialCommunityIcons name="cloud-outline" size={14} color={colors.purple} />
+              <MaterialCommunityIcons name="cloud-outline" size={14} color={colors.primary} />
               <Text style={styles.quickSourceBadgeText}>
                 115 网盘{isPan115LoggedIn ? ` · ${pan115User?.userName || '已登录'}` : ' · 未登录'}
               </Text>
@@ -196,9 +195,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setShowHistory(true)}
             activeOpacity={0.75}
           >
-            <View style={[styles.hubIconBox, { backgroundColor: colors.warningLight }]}>
-              <MaterialCommunityIcons name="history" size={18} color={colors.warning} />
-            </View>
+            <MaterialCommunityIcons name="history" size={20} color={colors.textSecondary} />
             <View style={styles.hubTextCol}>
               <Text style={styles.hubTileTitle} numberOfLines={1}>观看历史</Text>
               <Text style={styles.hubTileValue} numberOfLines={1}>{watchHistoryRecords.length} 条</Text>
@@ -211,9 +208,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setShowPlaylistCenter(true)}
             activeOpacity={0.75}
           >
-            <View style={[styles.hubIconBox, { backgroundColor: colors.purpleLight }]}>
-              <MaterialCommunityIcons name="playlist-play" size={19} color={colors.purple} />
-            </View>
+            <MaterialCommunityIcons name="playlist-play" size={20} color={colors.textSecondary} />
             <View style={styles.hubTextCol}>
               <Text style={styles.hubTileTitle} numberOfLines={1}>片单</Text>
               <Text style={styles.hubTileValue} numberOfLines={1}>{playlists.length} 个</Text>
@@ -226,8 +221,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setShowDownloadCenter(true)}
             activeOpacity={0.75}
           >
-            <View style={[styles.hubIconBox, { backgroundColor: colors.primaryLight }]}>
-              <MaterialCommunityIcons name="download-outline" size={18} color={colors.primary} />
+            <View style={styles.hubIconSlot}>
+              <MaterialCommunityIcons name="download-outline" size={20} color={colors.textSecondary} />
               {hasActiveDownloads && <View style={styles.activeDot} />}
             </View>
             <View style={styles.hubTextCol}>
@@ -244,9 +239,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setShowLocalMediaModal(true)}
             activeOpacity={0.75}
           >
-            <View style={[styles.hubIconBox, { backgroundColor: colors.successLight }]}>
-              <MaterialCommunityIcons name="folder-play-outline" size={18} color={colors.success} />
-            </View>
+            <MaterialCommunityIcons name="folder-play-outline" size={20} color={colors.textSecondary} />
             <View style={styles.hubTextCol}>
               <Text style={styles.hubTileTitle} numberOfLines={1}>本地视频</Text>
               <Text style={styles.hubTileValue} numberOfLines={1}>
@@ -261,11 +254,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
             <Text style={styles.cardTitle}>最近观看</Text>
-            {watchHistoryRecords.length > 0 && (
-              <TouchableOpacity onPress={() => setShowHistory(true)} activeOpacity={0.7}>
-                <Text style={styles.sectionMore}>全部 ({watchHistoryRecords.length})</Text>
-              </TouchableOpacity>
-            )}
           </View>
 
           {recentRecords.length === 0 ? (
@@ -283,13 +271,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     onPress={() => onSelectMedia(recordToJellyfinItem(record))}
                     activeOpacity={0.75}
                   >
-                    <View style={styles.recentIconTile}>
-                      <MaterialCommunityIcons
-                        name={record.type === 'Episode' || record.type === 'Series' ? 'television-play' : 'filmstrip'}
-                        size={18}
-                        color={colors.primary}
-                      />
-                    </View>
+                    <MaterialCommunityIcons
+                      name={record.type === 'Episode' || record.type === 'Series' ? 'television-play' : 'filmstrip'}
+                      size={18}
+                      color={colors.textSecondary}
+                      style={styles.recentRowIcon}
+                    />
                     <View style={styles.recentInfoCol}>
                       <Text style={styles.recentTitle} numberOfLines={1}>
                         {record.title}
@@ -314,9 +301,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
               <Text style={styles.cardTitle}>离线就绪</Text>
-              <TouchableOpacity onPress={() => setShowDownloadCenter(true)} activeOpacity={0.7}>
-                <Text style={styles.sectionMore}>管理 ({completedDownloads.length})</Text>
-              </TouchableOpacity>
             </View>
 
             <View style={styles.recentList}>
@@ -328,19 +312,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     onPress={() => onPlayOffline?.(dl)}
                     activeOpacity={0.75}
                   >
-                    <View style={[styles.recentIconTile, { backgroundColor: colors.successLight }]}>
-                      <MaterialCommunityIcons name="play-circle" size={19} color={colors.success} />
-                    </View>
+                    <MaterialCommunityIcons
+                      name="play-circle-outline"
+                      size={19}
+                      color={colors.primary}
+                      style={styles.recentRowIcon}
+                    />
                     <View style={styles.recentInfoCol}>
                       <Text style={styles.recentTitle} numberOfLines={1}>
                         {dl.seriesName ? `${dl.seriesName} · ${dl.title}` : dl.title}
                       </Text>
                       <Text style={styles.recentMeta} numberOfLines={1}>
-                        {formatBytes(dl.totalBytes || dl.downloadedBytes)} · 已缓存
+                        {formatBytes(dl.totalBytes || dl.downloadedBytes)}
                       </Text>
-                    </View>
-                    <View style={styles.playPill}>
-                      <Text style={styles.playPillText}>播放</Text>
                     </View>
                   </TouchableOpacity>
                 </React.Fragment>
@@ -414,23 +398,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
   },
   sourceSummaryTop: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  sourceAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  sourceAvatarIcon: {
     marginRight: 10,
   },
   sourceSummaryTextCol: {
@@ -492,37 +465,29 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: '48.6%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 10,
     backgroundColor: colors.surface,
     borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
-  hubIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
+  hubIconSlot: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
   },
   hubTextCol: {
     flex: 1,
   },
   activeDot: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    top: -2,
+    right: -3,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: colors.primary,
   },
   hubTileTitle: {
@@ -570,15 +535,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   recentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
-  recentIconTile: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  recentRowIcon: {
     marginRight: 10,
   },
   recentInfoCol: {
@@ -594,16 +553,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11.5,
     marginTop: 2,
-  },
-  playPill: {
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  playPillText: {
-    color: colors.primary,
-    fontSize: 11.5,
-    fontWeight: '600',
   },
 });

@@ -124,11 +124,10 @@ export const LoginScreen: React.FC = () => {
               style={styles.brandLogo}
               contentFit="contain"
             />
-            <Text style={styles.brandSubtitle}>Jellyfin · Emby</Text>
           </View>
 
-          {/* Quick Saved Server Switcher banner if saved servers exist */}
-          {servers.length > 0 && (
+          {/* Quick Saved Server Switcher banner only when more than 3 saved servers exist */}
+          {servers.length > 3 && (
             <TouchableOpacity
               style={styles.savedServersBar}
               activeOpacity={0.8}
@@ -137,7 +136,7 @@ export const LoginScreen: React.FC = () => {
               <View style={styles.savedServersLeft}>
                 <MaterialCommunityIcons name="server-network" size={20} color={colors.primary} />
                 <Text style={styles.savedServersText}>
-                  已保存 {servers.length} 个服务器
+                  查看全部 {servers.length} 个已保存服务器
                 </Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />

@@ -29,18 +29,11 @@ export const LicenseSection: React.FC = () => {
     <View style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <View
-            style={[
-              styles.iconTile,
-              { backgroundColor: status.isPro ? colors.warningLight : colors.surfaceSub },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name="crown-outline"
-              size={18}
-              color={status.isPro ? colors.warning : colors.textMuted}
-            />
-          </View>
+          <MaterialCommunityIcons
+            name="crown-outline"
+            size={20}
+            color={status.isPro ? colors.warning : colors.textSecondary}
+          />
           <View style={styles.titleTextCol}>
             <View style={styles.titleBadgeRow}>
               <Text style={styles.title}>授权与激活</Text>
@@ -118,11 +111,6 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: 10,
       borderWidth: 1,
       borderColor: colors.border,
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.04,
-      shadowRadius: 6,
-      elevation: 1,
     },
     headerRow: {
       flexDirection: 'row',
@@ -135,13 +123,6 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-    },
-    iconTile: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     titleTextCol: {
       flex: 1,

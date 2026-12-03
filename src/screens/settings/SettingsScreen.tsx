@@ -32,7 +32,6 @@ import {
 import { useDownloadStore, formatBytes, DownloadItem } from '../../services/storage/download-store';
 import { useLocalMediaStore } from '../../services/storage/local-media-store';
 import { useWatchHistoryStore } from '../../services/storage/watch-history-store';
-import { usePlaylistStore } from '../../services/storage/playlist-store';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
 import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
 import { AuthStorageService } from '../../services/storage/storage-service';
@@ -40,8 +39,6 @@ import { networkService } from '../../services/network/network-service';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
-import { KeyboardShortcutsModal } from '../../components/player/KeyboardShortcutsModal';
-import { DebugLogModal } from '../../components/settings/DebugLogModal';
 import {
   debugLogger,
   DebugDiagnosticsSummary,
@@ -54,7 +51,6 @@ import { useToast } from '../../components/common/Toast';
 import { ThemeColors, ThemeMode, useAppTheme } from '../../theme';
 import { BRAND_ASSETS } from '../../theme/brand-assets';
 import { APP_VERSION, APP_SDK_INFO } from '../../core/constants/version';
-import { LicenseSection } from '../../components/license/LicenseSection';
 import { useLicenseStore } from '../../stores/license-store';
 
 import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
@@ -115,13 +111,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setShowRatingBadge,
     showYear,
     setShowYear,
-    resetLayoutSettings,
   } = useLibraryLayoutStore();
 
   const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
   const [showDownloadCenter, setShowDownloadCenter] = useState(false);
-  const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
-  const [showDebugLogModal, setShowDebugLogModal] = useState(false);
   const [isExportingLogs, setIsExportingLogs] = useState(false);
   const [debugSummary, setDebugSummary] = useState<DebugDiagnosticsSummary>({
     logCount: 0,
@@ -194,7 +187,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const totalLocalBytes = localVideos.reduce((acc, it) => acc + (it.size || 0), 0);
 
   const watchHistoryRecords = useWatchHistoryStore((s) => s.records);
-  const playlists = usePlaylistStore((s) => s.playlists);
 
   const handleClearHistory = () => {
     Alert.alert('清空观看历史', '确定要删除所有历史播放进度与记录吗？', [
@@ -268,7 +260,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <View style={styles.pinnedTopContainer}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>设置</Text>
-          <Text style={styles.headerVersionTag}>v{APP_VERSION}</Text>
         </View>
 
         <View style={styles.tabBarContainer}>
@@ -312,9 +303,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={styles.cardTitle}>播放与网络</Text>
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="flash" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="flash" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>启动自动重连</Text>
             </View>
@@ -329,9 +318,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="signal-cellular-3" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="signal-cellular-3" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>移动网络提醒</Text>
             </View>
@@ -351,9 +338,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onPress={() => setActiveDropdown('version')}
             activeOpacity={0.75}
           >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="layers-search-outline" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="layers-search-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>多版本偏好</Text>
             </View>
@@ -364,23 +349,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
             </View>
           </TouchableOpacity>
-
-          <View style={styles.rowDivider} />
-
-          {/* Hardware Keyboard & Remote Shortcuts Guide */}
-          <TouchableOpacity
-            style={styles.settingItem}
-            onPress={() => setShowKeyboardShortcuts(true)}
-            activeOpacity={0.75}
-          >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="keyboard-outline" size={17} color={colors.primary} />
-            </View>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>快捷键与遥控器</Text>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
         </View>
 
         {/* 4. Subtitles & Audio Preferences Card */}
@@ -388,9 +356,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={styles.cardTitle}>字幕与音轨</Text>
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="subtitles-outline" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="subtitles-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>自动加载字幕</Text>
             </View>
@@ -405,9 +371,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="translate" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="translate" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>优先中文字幕</Text>
             </View>
@@ -423,9 +387,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="format-list-bulleted-type" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="format-list-bulleted-type" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>优先双语字幕</Text>
             </View>
@@ -446,9 +408,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onPress={() => setActiveDropdown('audioLang')}
             activeOpacity={0.75}
           >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="volume-high" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="volume-high" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>首选音轨语言</Text>
             </View>
@@ -464,9 +424,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* Spatial Audio Virtualizer */}
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="surround-sound" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="surround-sound" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>空间音频</Text>
               <Text style={styles.settingDesc}>耳机模拟环绕声场</Text>
@@ -487,9 +445,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onPress={() => setActiveDropdown('bassBoost')}
             activeOpacity={0.75}
           >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="speaker" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="speaker" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>重低音增强</Text>
             </View>
@@ -505,9 +461,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* Audio Pass-Through */}
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="audio-video" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="audio-video" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>音频源码直通</Text>
               <Text style={styles.settingDesc}>HDMI / 外置功放解码</Text>
@@ -530,9 +484,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={styles.cardTitle}>本地 NFO</Text>
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="file-document-outline" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="file-document-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>读取本地 NFO</Text>
               <Text style={styles.settingDesc}>
@@ -550,9 +502,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="image-outline" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="image-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>使用 NFO 海报</Text>
               <Text style={styles.settingDesc}>
@@ -571,19 +521,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* 6. 外观与片库显示 Card */}
         <View style={styles.card}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <Text style={[styles.cardTitle, { marginBottom: 0 }]}>外观与片库显示</Text>
-            <TouchableOpacity
-              onPress={() => {
-                resetLayoutSettings();
-                showSuccess('已恢复默认海报排版');
-              }}
-              activeOpacity={0.7}
-              style={{ paddingVertical: 2, paddingHorizontal: 6 }}
-            >
-              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '500' }}>恢复默认</Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.cardTitle}>外观与片库显示</Text>
 
           {/* 外观主题 (Dropdown) */}
           <TouchableOpacity
@@ -591,9 +529,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onPress={() => setActiveDropdown('theme')}
             activeOpacity={0.75}
           >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="theme-light-dark" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="theme-light-dark" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>外观主题</Text>
             </View>
@@ -613,9 +549,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onPress={() => setActiveDropdown('columns')}
             activeOpacity={0.75}
           >
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="view-grid-outline" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="view-grid-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>海报列数</Text>
             </View>
@@ -631,9 +565,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* 显示画质分辨率角标 */}
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="high-definition" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="high-definition" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>分辨率角标</Text>
             </View>
@@ -649,9 +581,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* 显示社区评分星级 */}
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="star-outline" size={17} color="#F59E0B" />
-            </View>
+            <MaterialCommunityIcons name="star-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>评分角标</Text>
             </View>
@@ -667,9 +597,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* 显示上映年份 */}
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="calendar-outline" size={17} color="#10B981" />
-            </View>
+            <MaterialCommunityIcons name="calendar-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>上映年份</Text>
             </View>
@@ -690,7 +618,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         <View style={styles.card}>
           <Text style={styles.cardTitle}>存储与缓存</Text>
 
-          {/* 4-Grid Storage Dashboard */}
+          {/* 2-Grid Storage Shortcuts */}
           <View style={styles.storageDashboardGrid}>
             <TouchableOpacity
               style={styles.storageStatTile}
@@ -698,7 +626,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               activeOpacity={0.75}
             >
               <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="download-circle-outline" size={20} color={colors.primary} />
+                <MaterialCommunityIcons name="download-circle-outline" size={18} color={colors.textSecondary} />
                 <Text style={styles.storageStatLabel}>离线下载</Text>
               </View>
               <Text style={styles.storageStatVal}>{formatBytes(totalDownloadedBytes)}</Text>
@@ -711,45 +639,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               activeOpacity={0.75}
             >
               <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="file-video-outline" size={20} color="#10B981" />
+                <MaterialCommunityIcons name="file-video-outline" size={18} color={colors.textSecondary} />
                 <Text style={styles.storageStatLabel}>本地视频</Text>
               </View>
               <Text style={styles.storageStatVal}>{formatFileSize(totalLocalBytes)}</Text>
               <Text style={styles.storageStatSub}>{localVideos.length} 部</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.storageStatTile}
-              onPress={handleClearHistory}
-              activeOpacity={0.75}
-            >
-              <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="history" size={20} color="#F59E0B" />
-                <Text style={styles.storageStatLabel}>观看历史</Text>
-              </View>
-              <Text style={styles.storageStatVal}>{watchHistoryRecords.length}</Text>
-              <Text style={styles.storageStatSub}>条记录</Text>
-            </TouchableOpacity>
-
-            <View style={styles.storageStatTile}>
-              <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="playlist-play" size={20} color="#8B5CF6" />
-                <Text style={styles.storageStatLabel}>片单</Text>
-              </View>
-              <Text style={styles.storageStatVal}>{playlists.length}</Text>
-              <Text style={styles.storageStatSub}>个</Text>
-            </View>
           </View>
 
           <View style={styles.rowDivider} />
 
           <View style={styles.settingItem}>
-            <View style={styles.sfIconTile}>
-              <MaterialCommunityIcons name="broom" size={17} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons name="broom" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
               <Text style={styles.settingLabel}>图片与临时缓存</Text>
-              <Text style={styles.settingDesc}>释放缩略图磁盘空间</Text>
             </View>
             <TouchableOpacity
               style={styles.clearCacheBtn}
@@ -759,14 +662,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <Text style={styles.clearCacheBtnText}>清理缓存</Text>
             </TouchableOpacity>
           </View>
+
+          <View style={styles.rowDivider} />
+
+          <View style={styles.settingItem}>
+            <MaterialCommunityIcons name="history" size={18} color={colors.textSecondary} style={styles.settingIcon} />
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>观看历史</Text>
+              <Text style={styles.settingDesc}>{watchHistoryRecords.length} 条记录</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.clearCacheBtn}
+              onPress={handleClearHistory}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.clearCacheBtnText}>清空记录</Text>
+            </TouchableOpacity>
+          </View>
         </View>
           </>
         )}
 
         {activeTab === 'about' && (
           <>
-            <LicenseSection />
-
             {/* 7. About Card */}
         <View style={styles.card}>
           <View style={styles.aboutBrandHeader}>
@@ -850,15 +768,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.diagSecondaryBtn}
-              onPress={() => setShowDebugLogModal(true)}
-              activeOpacity={0.75}
-            >
-              <MaterialCommunityIcons name="text-box-search-outline" size={16} color={colors.textPrimary} />
-              <Text style={styles.diagSecondaryBtnText}>查看</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
               style={styles.diagClearBtn}
               onPress={() => {
                 Alert.alert('清空调试日志', '确定清空本地记录的运行日志与崩溃堆栈吗？', [
@@ -899,12 +808,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             {/* 8. Dedicated Bottom Capabilities Card */}
         <View style={styles.capabilitiesCard}>
           <View style={styles.capCardHeader}>
-            <View style={styles.capCardIconBox}>
-              <MaterialCommunityIcons name="tune-vertical" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.capCardHeaderTextCol}>
-              <Text style={styles.capCardTitle}>设备解码能力</Text>
-            </View>
+            <MaterialCommunityIcons name="tune-vertical" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
+            <Text style={styles.capCardTitle}>设备解码能力</Text>
           </View>
 
           {/* Section 1: Video Hardware Decoding */}
@@ -912,58 +817,26 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>HEVC 10-bit 硬解</Text>
-              <View
-                style={[
-                  styles.capBadge,
-                  capabilities.supportsHevc10Bit && styles.capBadgeSuccess,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.capBadgeText,
-                    capabilities.supportsHevc10Bit && styles.capBadgeTextSuccess,
-                  ]}
-                >
-                  {capabilities.supportsHevc10Bit ? '硬件支持' : '软件兼容'}
-                </Text>
-              </View>
+              <Text style={[styles.capValText, capabilities.supportsHevc10Bit && styles.capValTextActive]}>
+                {capabilities.supportsHevc10Bit ? '硬件支持' : '软件兼容'}
+              </Text>
             </View>
 
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>AVC / H.264 4K</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  硬件直解
-                </Text>
-              </View>
+              <Text style={[styles.capValText, styles.capValTextActive]}>硬件直解</Text>
             </View>
 
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>AV1 编码</Text>
-              <View
-                style={[
-                  styles.capBadge,
-                  capabilities.supportsAv1 && styles.capBadgeSuccess,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.capBadgeText,
-                    capabilities.supportsAv1 && styles.capBadgeTextSuccess,
-                  ]}
-                >
-                  {capabilities.supportsAv1 ? '硬件支持' : '软解兼容'}
-                </Text>
-              </View>
+              <Text style={[styles.capValText, capabilities.supportsAv1 && styles.capValTextActive]}>
+                {capabilities.supportsAv1 ? '硬件支持' : '软解兼容'}
+              </Text>
             </View>
 
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>VP9 / WebM</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  硬件支持
-                </Text>
-              </View>
+              <Text style={[styles.capValText, styles.capValTextActive]}>硬件支持</Text>
             </View>
           </View>
 
@@ -974,40 +847,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>HDR10 / HLG</Text>
-              <View
-                style={[
-                  styles.capBadge,
-                  capabilities.supportsHdr10 && styles.capBadgeSuccess,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.capBadgeText,
-                    capabilities.supportsHdr10 && styles.capBadgeTextSuccess,
-                  ]}
-                >
-                  {capabilities.supportsHdr10 ? '支持 HDR' : 'SDR 映射'}
-                </Text>
-              </View>
+              <Text style={[styles.capValText, capabilities.supportsHdr10 && styles.capValTextActive]}>
+                {capabilities.supportsHdr10 ? '支持 HDR' : 'SDR 映射'}
+              </Text>
             </View>
 
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>杜比视界 Dolby Vision</Text>
-              <View
-                style={[
-                  styles.capBadge,
-                  capabilities.supportsDolbyVision && styles.capBadgeSuccess,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.capBadgeText,
-                    capabilities.supportsDolbyVision && styles.capBadgeTextSuccess,
-                  ]}
-                >
-                  {capabilities.supportsDolbyVision ? '支持杜比' : 'SDR 映射'}
-                </Text>
-              </View>
+              <Text style={[styles.capValText, capabilities.supportsDolbyVision && styles.capValTextActive]}>
+                {capabilities.supportsDolbyVision ? '支持杜比' : 'SDR 映射'}
+              </Text>
             </View>
           </View>
 
@@ -1018,30 +867,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <View style={styles.capGrid}>
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>Dolby Atmos 杜比全景声</Text>
-              <View
-                style={[
-                  styles.capBadge,
-                  capabilities.supportsDolbyAtmos && styles.capBadgeSuccess,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.capBadgeText,
-                    capabilities.supportsDolbyAtmos && styles.capBadgeTextSuccess,
-                  ]}
-                >
-                  {capabilities.supportsDolbyAtmos ? '支持全景声' : '立体声'}
-                </Text>
-              </View>
+              <Text style={[styles.capValText, capabilities.supportsDolbyAtmos && styles.capValTextActive]}>
+                {capabilities.supportsDolbyAtmos ? '支持全景声' : '立体声'}
+              </Text>
             </View>
 
             <View style={styles.capGridItem}>
               <Text style={styles.capLabel}>多声道透传</Text>
-              <View style={[styles.capBadge, styles.capBadgeSuccess]}>
-                <Text style={[styles.capBadgeText, styles.capBadgeTextSuccess]}>
-                  5.1 / 7.1
-                </Text>
-              </View>
+              <Text style={[styles.capValText, styles.capValTextActive]}>5.1 / 7.1</Text>
             </View>
           </View>
 
@@ -1099,22 +932,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         visible={showDownloadCenter}
         onClose={() => setShowDownloadCenter(false)}
         onPlayOffline={onPlayOffline}
-      />
-
-      {/* Hardware Keyboard & Remote Shortcuts Modal */}
-      <KeyboardShortcutsModal
-        visible={showKeyboardShortcuts}
-        onClose={() => setShowKeyboardShortcuts(false)}
-      />
-
-      {/* Debug Log Preview & Export Modal */}
-      <DebugLogModal
-        visible={showDebugLogModal}
-        onClose={() => {
-          setShowDebugLogModal(false);
-          void refreshDebugSummary();
-        }}
-        onLogsCleared={() => void refreshDebugSummary()}
       />
 
       {/* Dropdown Picker Modals */}
@@ -1246,11 +1063,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderColor: colors.border,
     padding: 13,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
   },
   cardTitle: {
     color: colors.textSecondary,
@@ -1264,19 +1076,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
   },
-  sfIconTile: {
-    width: 30,
-    height: 30,
-    borderRadius: 7,
-    backgroundColor: colors.surfaceSub,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+  settingIcon: {
+    width: 22,
+    textAlign: 'center',
+    marginRight: 10,
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(0, 0, 0, 0.06)',
-    marginLeft: 42,
+    marginLeft: 32,
     marginVertical: 4,
   },
   settingTextCol: {
@@ -1353,31 +1161,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     padding: 16,
     marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
   },
   capCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 14,
-  },
-  capCardIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  capCardHeaderTextCol: {
-    flex: 1,
+    marginBottom: 12,
   },
   capCardTitle: {
     color: colors.textPrimary,
@@ -1393,55 +1184,36 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   capDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(0, 0, 0, 0.06)',
+    backgroundColor: colors.border,
     marginVertical: 12,
   },
   capGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 12,
   },
   capGridItem: {
-    width: '48%',
-    backgroundColor: 'rgba(118, 118, 128, 0.05)',
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    width: '47%',
+    paddingVertical: 2,
   },
   capLabel: {
     color: colors.textSecondary,
-    fontSize: 11,
-    marginBottom: 6,
+    fontSize: 11.5,
+    marginBottom: 3,
   },
-  capBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: colors.surface,
-  },
-  capBadgeSuccess: {
-    backgroundColor: colors.primaryLight,
-  },
-  capBadgeText: {
+  capValText: {
     color: colors.textMuted,
-    fontSize: 10,
+    fontSize: 12.5,
     fontWeight: '500',
   },
-  capBadgeTextSuccess: {
+  capValTextActive: {
     color: colors.primary,
     fontWeight: '600',
   },
   metricsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(118, 118, 128, 0.05)',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    paddingVertical: 4,
   },
   metricCol: {
     alignItems: 'center',

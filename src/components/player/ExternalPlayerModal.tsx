@@ -123,12 +123,7 @@ export const ExternalPlayerModal: React.FC<ExternalPlayerModalProps> = ({
                   disabled={Boolean(launchingId)}
                   activeOpacity={0.75}
                 >
-                  <View
-                    style={[
-                      styles.iconTile,
-                      { backgroundColor: `${app.accentColor}20` },
-                    ]}
-                  >
+                  <View style={styles.iconSlot}>
                     <MaterialCommunityIcons
                       name={app.iconName as any}
                       size={22}
@@ -250,10 +245,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.07)',
   },
-  iconTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+  iconSlot: {
+    width: 28,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,

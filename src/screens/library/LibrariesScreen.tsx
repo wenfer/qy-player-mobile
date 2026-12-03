@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import {
   useWindowDimensions,
   Modal,
   TouchableWithoutFeedback,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -80,6 +82,7 @@ export interface LibrariesScreenProps {
   initialLibraryId?: string | null;
   onOpenSourceCenter?: () => void;
   onBatchModeChange?: (active: boolean) => void;
+  isFocused?: boolean;
 }
 
 export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
@@ -91,6 +94,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   initialLibraryId = null,
   onOpenSourceCenter,
   onBatchModeChange,
+  isFocused = true,
 }) => {
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
@@ -102,8 +106,22 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     : null;
   const client = clientManager.getActiveClient();
 
-  const { width: windowWidth } = useWindowDimensions();
-  const { posterColumns, setPosterColumns } = useLibraryLayoutStore();
+  const isFocusedRef = useRef(isFocused);
+  const { width: rawWindowWidth } = useWindowDimensions();
+  const [focusedWindowWidth, setFocusedWindowWidth] = useState(rawWindowWidth);
+
+  if (isFocused && rawWindowWidth > 0 && focusedWindowWidth !== rawWindowWidth) {
+    setFocusedWindowWidth(rawWindowWidth);
+  }
+
+  useEffect(() => {
+    isFocusedRef.current = isFocused;
+  }, [isFocused]);
+
+  // Freeze responsive width while unfocused so landscape video playback does not
+  // re-layout or change FlatList numColumns/key underneath the navigation stack.
+  const windowWidth = isFocused ? rawWindowWidth : focusedWindowWidth;
+  const { posterColumns } = useLibraryLayoutStore();
   const [viewMode, setViewMode] = useState<LibraryViewMode>(() => {
     const saved = storageService.preferences.getString(LIBRARY_VIEW_MODE_KEY);
     if (saved === 'poster' || saved === 'backdrop' || saved === 'list') {
@@ -161,6 +179,68 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   const [items, setItems] = useState<JellyfinItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Scroll position preservation across navigation & orientation changes
+  const serverListRef = useRef<FlatList<JellyfinItem> | null>(null);
+  const savedServerScrollOffsetRef = useRef(0);
+  const isRestoringServerScrollRef = useRef(false);
+  const serverScrollRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const customListRef = useRef<FlatList<UnifiedMediaItem> | null>(null);
+  const savedCustomScrollOffsetRef = useRef(0);
+  const isRestoringCustomScrollRef = useRef(false);
+  const customScrollRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const restoreServerScrollPosition = useCallback(() => {
+    const targetOffset = savedServerScrollOffsetRef.current;
+    if (targetOffset <= 0) return;
+    isRestoringServerScrollRef.current = true;
+    if (serverScrollRestoreTimerRef.current) {
+      clearTimeout(serverScrollRestoreTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      serverListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+      serverScrollRestoreTimerRef.current = setTimeout(() => {
+        serverListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+        isRestoringServerScrollRef.current = false;
+      }, 80);
+    });
+  }, []);
+
+  const restoreCustomScrollPosition = useCallback(() => {
+    const targetOffset = savedCustomScrollOffsetRef.current;
+    if (targetOffset <= 0) return;
+    isRestoringCustomScrollRef.current = true;
+    if (customScrollRestoreTimerRef.current) {
+      clearTimeout(customScrollRestoreTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      customListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+      customScrollRestoreTimerRef.current = setTimeout(() => {
+        customListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+        isRestoringCustomScrollRef.current = false;
+      }, 80);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (serverScrollRestoreTimerRef.current) clearTimeout(serverScrollRestoreTimerRef.current);
+      if (customScrollRestoreTimerRef.current) clearTimeout(customScrollRestoreTimerRef.current);
+    };
+  }, []);
+
+  const handleServerListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (isFocusedRef.current && !isRestoringServerScrollRef.current) {
+      savedServerScrollOffsetRef.current = Math.max(0, e.nativeEvent.contentOffset.y);
+    }
+  }, []);
+
+  const handleCustomListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (isFocusedRef.current && !isRestoringCustomScrollRef.current) {
+      savedCustomScrollOffsetRef.current = Math.max(0, e.nativeEvent.contentOffset.y);
+    }
+  }, []);
+
   // Sorting, filtering & search states
   const [showSearch, setShowSearch] = useState(false);
   const [selectedSort, setSelectedSort] = useState<SortOptionKey>('SortName');
@@ -191,6 +271,23 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     setSelectedMinRating('all');
   }, []);
 
+  // Reset saved server list scroll only when user changes library, tab, sort, or filters
+  const serverFilterQueryKey = `${selectedLibraryId ?? ''}|${tabMode}|${selectedSort}|${sortOrder}|${selectedGenre}|${selectedStatus}|${selectedYearRange}|${selectedMinRating}`;
+  const prevServerQueryKeyRef = useRef(serverFilterQueryKey);
+  useEffect(() => {
+    if (prevServerQueryKeyRef.current !== serverFilterQueryKey) {
+      prevServerQueryKeyRef.current = serverFilterQueryKey;
+      savedServerScrollOffsetRef.current = 0;
+    }
+  }, [serverFilterQueryKey]);
+
+  // Restore scroll position when returning to focused library tab or after column layout change
+  useEffect(() => {
+    if (isFocused && tabMode === 'server') {
+      restoreServerScrollPosition();
+    }
+  }, [isFocused, tabMode, effectiveColumns, restoreServerScrollPosition]);
+
   // Custom Mount Sources state
   const customSources = useCustomSources();
   const [userSelectedSourceId, setUserSelectedSourceId] = useState<string | null>(null);
@@ -211,6 +308,21 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   const [currentPath, setCurrentPath] = useState<string>('/');
   const [pathHistory, setPathHistory] = useState<string[]>([]);
   const [customItems, setCustomItems] = useState<UnifiedMediaItem[]>([]);
+
+  const customLocationKey = `${selectedSourceId ?? ''}|${currentPath}|${tabMode}`;
+  const prevCustomLocationKeyRef = useRef(customLocationKey);
+  useEffect(() => {
+    if (prevCustomLocationKeyRef.current !== customLocationKey) {
+      prevCustomLocationKeyRef.current = customLocationKey;
+      savedCustomScrollOffsetRef.current = 0;
+    }
+  }, [customLocationKey]);
+
+  useEffect(() => {
+    if (isFocused && tabMode === 'custom') {
+      restoreCustomScrollPosition();
+    }
+  }, [isFocused, tabMode, restoreCustomScrollPosition]);
   const [isCustomLoading, setIsCustomLoading] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
 
@@ -596,17 +708,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     items.length,
   ]);
 
-  const handleShufflePress = useCallback(() => {
-    if (items.length === 0) {
-      showInfo('暂无内容');
-      return;
-    }
-    const randomIndex = Math.floor(Math.random() * items.length);
-    const chosen = items[randomIndex];
-    showInfo(`随机选择: ${chosen.Name}`);
-    onSelectMedia(chosen);
-  }, [items, onSelectMedia, showInfo]);
-
   // Load custom source directory items
   const loadCustomDirectory = useCallback(
     async (sourceId: string, dirPath: string) => {
@@ -965,25 +1066,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     </TouchableOpacity>
                   </View>
 
-                  {viewMode === 'poster' && (
-                    <TouchableOpacity
-                      style={styles.densityCycleBtn}
-                      onPress={() => {
-                        const nextCols = posterColumns === 2 ? 3 : posterColumns === 3 ? 4 : 2;
-                        setPosterColumns(nextCols);
-                      }}
-                      activeOpacity={0.7}
-                      accessibilityLabel={`当前${posterColumns}列海报，点击切换`}
-                    >
-                      <MaterialCommunityIcons
-                        name="view-column-outline"
-                        size={13}
-                        color={colors.primary}
-                      />
-                      <Text style={styles.densityCycleText}>{posterColumns}列</Text>
-                    </TouchableOpacity>
-                  )}
-
                   {/* Current Sort Pill */}
                   <TouchableOpacity
                     style={[styles.compactToolBtn, styles.compactToolBtnActive]}
@@ -1034,25 +1116,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       </View>
                     )}
                   </TouchableOpacity>
-
-                  {activeFilterCount > 0 && (
-                    <TouchableOpacity
-                      style={styles.resetFiltersBtn}
-                      onPress={handleResetFilters}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.resetFiltersText}>重置</Text>
-                    </TouchableOpacity>
-                  )}
-
-                  <TouchableOpacity
-                    style={styles.shufflePill}
-                    onPress={handleShufflePress}
-                    activeOpacity={0.75}
-                  >
-                    <MaterialCommunityIcons name="dice-5" size={14} color={colors.primary} />
-                    <Text style={styles.shufflePillText}>随机</Text>
-                  </TouchableOpacity>
                 </ScrollView>
               </View>
             )}
@@ -1094,12 +1157,16 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               </View>
             ) : (
               <FlatList
+                ref={serverListRef}
                 key={`media_grid_${viewMode}_${effectiveColumns}`}
                 data={items}
                 keyExtractor={(item) => item.Id}
                 numColumns={effectiveColumns}
                 contentContainerStyle={[styles.gridContent, { paddingHorizontal: gridPadding }]}
                 columnWrapperStyle={effectiveColumns > 1 ? { gap: gridGap, marginBottom: 16 } : undefined}
+                onScroll={handleServerListScroll}
+                scrollEventThrottle={16}
+                onLayout={restoreServerScrollPosition}
                 renderItem={({ item }) => (
                   <MediaCard
                     item={item}
@@ -1122,7 +1189,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 )}
                 onEndReached={handleLoadMore}
                 onEndReachedThreshold={0.5}
-                ListFooterComponent={() =>
+                ListFooterComponent={
                   isLoadingMore ? (
                     <ActivityIndicator
                       size="small"
@@ -1147,20 +1214,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 data={customSources}
                 keyExtractor={(s) => s.id}
                 contentContainerStyle={styles.customSourceScroll}
-                ListFooterComponent={
-                  <TouchableOpacity
-                    style={styles.addSourcePill}
-                    onPress={onOpenSourceCenter || (() => setShowAddModal(true))}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialCommunityIcons
-                      name="plus"
-                      size={14}
-                      color={colors.primary}
-                    />
-                    <Text style={styles.addSourcePillText}>挂载新源</Text>
-                  </TouchableOpacity>
-                }
                 renderItem={({ item: source }) => {
                   const isSelected = source.id === selectedSourceId;
                   return (
@@ -1262,9 +1315,13 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   </View>
                 ) : (
                   <FlatList
+                    ref={customListRef}
                     data={customItems}
                     keyExtractor={(item) => item.id}
                     contentContainerStyle={styles.customListContent}
+                    onScroll={handleCustomListScroll}
+                    scrollEventThrottle={16}
+                    onLayout={restoreCustomScrollPosition}
                     renderItem={({ item }) => {
                       if (item.isFolder) {
                         return (
@@ -1287,7 +1344,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                               >
                                 {item.title}
                               </Text>
-                              <Text style={styles.customItemMeta}>文件夹</Text>
                             </View>
                             <MaterialCommunityIcons
                               name="chevron-right"
@@ -1331,18 +1387,11 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                             >
                               {item.title}
                             </Text>
-                            <Text style={styles.customItemMeta}>
-                              {formatBytes(item.sizeBytes) || '未知大小'}
-                              {item.overview ? ` · ${item.overview}` : ''}
-                            </Text>
-                          </View>
-                          <View style={styles.playTag}>
-                            <MaterialCommunityIcons
-                              name="play"
-                              size={14}
-                              color={colors.primary}
-                            />
-                            <Text style={styles.playTagText}>播放</Text>
+                            {(formatBytes(item.sizeBytes) || item.overview) ? (
+                              <Text style={styles.customItemMeta}>
+                                {[formatBytes(item.sizeBytes), item.overview].filter(Boolean).join(' · ')}
+                              </Text>
+                            ) : null}
                           </View>
                         </TouchableOpacity>
                       );
@@ -1359,6 +1408,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
           <View style={styles.customContainer}>
             <Pan115Screen
               embedded
+              isFocused={isFocused}
               onPlayVideo={(payload) => onPlay115Video?.(payload)}
             />
           </View>
@@ -1764,7 +1814,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 <Text style={styles.customSheetTitle} numberOfLines={2}>
                   {customQuickActionItem?.title}
                 </Text>
-                <Text style={styles.customSheetSubtitle}>网络挂载源快捷操作</Text>
 
                 <View style={styles.customSheetActions}>
                   <TouchableOpacity
