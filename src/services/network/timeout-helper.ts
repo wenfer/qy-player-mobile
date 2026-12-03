@@ -72,7 +72,20 @@ export async function fetchWithTimeout(
   timeoutMessage?: string
 ): Promise<Response> {
   const controller = new AbortController();
+  const externalSignal = init?.signal;
   let didTimeout = false;
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
 
   try {
     return await withTimeout(
@@ -96,5 +109,7 @@ export async function fetchWithTimeout(
         : new RequestTimeoutError(timeoutMs, timeoutMessage);
     }
     throw err;
+  } finally {
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }

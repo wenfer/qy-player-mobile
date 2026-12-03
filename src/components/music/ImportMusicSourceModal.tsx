@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -43,14 +43,6 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
   const [tab, setTab] = useState<ImportTab>('subsonic');
   const [formError, setFormError] = useState<string | null>(null);
-  const [prevVisible, setPrevVisible] = useState(visible);
-
-  if (prevVisible !== visible) {
-    setPrevVisible(visible);
-    if (!visible) {
-      setFormError(null);
-    }
-  }
 
   // Subsonic form state
   const [subName, setSubName] = useState('');
@@ -66,7 +58,59 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   const [lxCustomName, setLxCustomName] = useState('');
   const [isLxSubmitting, setIsLxSubmitting] = useState(false);
 
+  const lxAbortRef = useRef<AbortController | null>(null);
+  const subAbortRef = useRef<AbortController | null>(null);
+  const importSeqRef = useRef(0);
+
+  const [prevVisible, setPrevVisible] = useState(visible);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setFormError(null);
+      setIsLxSubmitting(false);
+      setIsSubSubmitting(false);
+    }
+  }
+
+  const abortInFlightRequests = useCallback(() => {
+    importSeqRef.current += 1;
+    if (lxAbortRef.current) {
+      lxAbortRef.current.abort();
+      lxAbortRef.current = null;
+    }
+    if (subAbortRef.current) {
+      subAbortRef.current.abort();
+      subAbortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      abortInFlightRequests();
+    }
+    return () => {
+      abortInFlightRequests();
+    };
+  }, [visible, abortInFlightRequests]);
+
+  const handleCancelSubmitting = useCallback(() => {
+    abortInFlightRequests();
+    setIsLxSubmitting(false);
+    setIsSubSubmitting(false);
+    setFormError(null);
+    showInfo('已取消导入');
+  }, [abortInFlightRequests, showInfo]);
+
+  const handleClose = useCallback(() => {
+    abortInFlightRequests();
+    setIsLxSubmitting(false);
+    setIsSubSubmitting(false);
+    setFormError(null);
+    onClose();
+  }, [abortInFlightRequests, onClose]);
+
   const handleSaveSubsonic = async () => {
+    if (isSubSubmitting) return;
     setFormError(null);
     const cleanUrl = subUrl.trim().replace(/\/+$/, '');
     if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
@@ -82,6 +126,9 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       return;
     }
 
+    const reqSeq = ++importSeqRef.current;
+    subAbortRef.current?.abort();
+    subAbortRef.current = new AbortController();
     setIsSubSubmitting(true);
     showInfo('正在连接 Subsonic 服务...');
     try {
@@ -92,6 +139,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
         password: subPassword,
       });
       await client.ping();
+      if (reqSeq !== importSeqRef.current) return;
 
       addSubsonicSource({
         name: subName.trim() || cleanUrl.replace(/^https?:\/\//i, ''),
@@ -106,23 +154,51 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       setSubPassword('');
       onClose();
     } catch (err: unknown) {
+      if (reqSeq !== importSeqRef.current) return;
       const msg = err instanceof Error ? err.message : '连接验证失败';
       const formatted = `连接失败: ${msg}`;
       setFormError(formatted);
       showError(formatted);
     } finally {
-      setIsSubSubmitting(false);
+      if (reqSeq === importSeqRef.current) {
+        setIsSubSubmitting(false);
+        subAbortRef.current = null;
+      }
     }
   };
 
   const handleImportLxFromUrlOrPaste = async () => {
+    if (isLxSubmitting) return;
     setFormError(null);
+
+    if (lxMode === 'url') {
+      const trimmedUrl = lxUrl.trim();
+      if (!/^https?:\/\//i.test(trimmedUrl)) {
+        const msg = '请输入有效的 http/https 脚本链接';
+        setFormError(msg);
+        showError(msg);
+        return;
+      }
+    } else if (!lxRawContent.trim()) {
+      const msg = '音乐源内容为空';
+      setFormError(msg);
+      showError(msg);
+      return;
+    }
+
+    const reqSeq = ++importSeqRef.current;
+    lxAbortRef.current?.abort();
+    const controller = new AbortController();
+    lxAbortRef.current = controller;
     setIsLxSubmitting(true);
+
     try {
       const parsed =
         lxMode === 'url'
-          ? await fetchAndParseLxMusicSource(lxUrl)
+          ? await fetchAndParseLxMusicSource(lxUrl, controller.signal)
           : parseLxMusicSource(lxRawContent);
+
+      if (reqSeq !== importSeqRef.current || controller.signal.aborted) return;
 
       addLxSource({
         name: lxCustomName.trim() || parsed.name,
@@ -140,25 +216,34 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       setLxCustomName('');
       onClose();
     } catch (err: unknown) {
+      if (reqSeq !== importSeqRef.current || controller.signal.aborted) return;
       const msg = err instanceof Error ? err.message : '解析失败';
       setFormError(msg);
       showError(msg);
     } finally {
-      setIsLxSubmitting(false);
+      if (reqSeq === importSeqRef.current) {
+        setIsLxSubmitting(false);
+        lxAbortRef.current = null;
+      }
     }
   };
 
   const handlePickLxFile = async () => {
+    if (isLxSubmitting) return;
     setFormError(null);
+    const reqSeq = ++importSeqRef.current;
+    setIsLxSubmitting(true);
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['application/javascript', 'text/javascript', 'application/json', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
       });
+      if (reqSeq !== importSeqRef.current) return;
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       const asset = result.assets[0];
       const file = new FileSystem.File(asset.uri);
       const content = await file.text();
+      if (reqSeq !== importSeqRef.current) return;
       const parsed = parseLxMusicSource(content);
       addLxSource({
         name: lxCustomName.trim() || parsed.name || asset.name.replace(/\.(js|json)$/i, ''),
@@ -173,19 +258,24 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       setLxCustomName('');
       onClose();
     } catch (err: unknown) {
+      if (reqSeq !== importSeqRef.current) return;
       const msg = err instanceof Error ? err.message : '文件导入失败';
       setFormError(msg);
       showError(msg);
+    } finally {
+      if (reqSeq === importSeqRef.current) {
+        setIsLxSubmitting(false);
+      }
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={handleClose} />
         <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
@@ -195,7 +285,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
             <Text style={styles.title}>导入音乐源</Text>
             <TouchableOpacity
               style={styles.closeBtn}
-              onPress={onClose}
+              onPress={handleClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <MaterialCommunityIcons name="close" size={18} color={colors.textSecondary} />
@@ -291,12 +381,14 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
                 <TouchableOpacity
                   style={styles.submitBtn}
-                  onPress={handleSaveSubsonic}
-                  disabled={isSubSubmitting}
+                  onPress={isSubSubmitting ? handleCancelSubmitting : handleSaveSubsonic}
                   activeOpacity={0.8}
                 >
                   {isSubSubmitting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <View style={styles.submittingRow}>
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <Text style={styles.submitBtnText}>取消</Text>
+                    </View>
                   ) : (
                     <Text style={styles.submitBtnText}>测试并导入</Text>
                   )}
@@ -367,20 +459,23 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
                 <View style={styles.lxActionRow}>
                   <TouchableOpacity
                     style={[styles.submitBtn, styles.lxPrimaryBtn]}
-                    onPress={handleImportLxFromUrlOrPaste}
-                    disabled={isLxSubmitting}
+                    onPress={isLxSubmitting ? handleCancelSubmitting : handleImportLxFromUrlOrPaste}
                     activeOpacity={0.8}
                   >
                     {isLxSubmitting ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <View style={styles.submittingRow}>
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <Text style={styles.submitBtnText}>取消</Text>
+                      </View>
                     ) : (
                       <Text style={styles.submitBtnText}>解析并导入</Text>
                     )}
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={styles.fileBtn}
+                    style={[styles.fileBtn, isLxSubmitting && { opacity: 0.5 }]}
                     onPress={handlePickLxFile}
+                    disabled={isLxSubmitting}
                     activeOpacity={0.8}
                   >
                     <MaterialCommunityIcons name="file-upload-outline" size={18} color={colors.primary} />
@@ -544,6 +639,11 @@ const createStyles = (colors: ThemeColors) =>
       color: '#FFFFFF',
       fontSize: 14,
       fontWeight: '700',
+    },
+    submittingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     fileBtn: {
       flexDirection: 'row',

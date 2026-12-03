@@ -179,7 +179,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
         const res = await searchLxSourceTracks(activeImportedSource, searchQuery);
         setSongs(res);
         if (res.length === 0) {
-          showInfo('未搜索到匹配曲目（或该洛雪源仅支持直接解析播放）');
+          showInfo('未搜索到匹配曲目，请更换关键词重试');
         }
       } catch {
         showError('洛雪源搜索失败');
@@ -397,8 +397,17 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           returnKeyType="search"
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
+          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
             <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
+        {activeImportedSource && searchQuery.trim().length > 0 && (
+          <TouchableOpacity
+            onPress={handleRemoteSearch}
+            style={styles.remoteSearchBtn}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.remoteSearchBtnText}>搜索</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -490,9 +499,17 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="music-note-off" size={48} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>暂无歌曲</Text>
+              <Text style={styles.emptyTitle}>
+                {activeImportedSource?.type === 'lx' && !searchQuery.trim()
+                  ? '输入歌名或歌手搜索'
+                  : '暂无歌曲'}
+              </Text>
               <Text style={styles.emptySubtitle}>
-                {searchQuery.trim() ? '未找到匹配歌曲' : '当前音乐源暂无歌曲'}
+                {searchQuery.trim()
+                  ? '未找到匹配歌曲'
+                  : activeImportedSource?.type === 'lx'
+                    ? '输入关键词后点击搜索或回车即可匹配曲目'
+                    : '当前音乐源暂无歌曲'}
               </Text>
             </View>
           }
@@ -794,6 +811,17 @@ const createStyles = (colors: ThemeColors) =>
     flex: 1,
     color: colors.textPrimary,
     fontSize: 13,
+  },
+  remoteSearchBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  remoteSearchBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   categoryTabs: {
     flexDirection: 'row',
