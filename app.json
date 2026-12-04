@@ -2,7 +2,7 @@
   "expo": {
     "name": "QY-PLAYER",
     "slug": "qy-player-mobile",
-    "version": "26.49.05",
+    "version": "26.49.08",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -20,11 +20,11 @@
           "audio"
         ]
       },
-      "buildNumber": "264905"
+      "buildNumber": "264908"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264905,
+      "versionCode": 264908,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/brand/android-icon-foreground.png",
@@ -37,7 +37,8 @@
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "WAKE_LOCK",
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_AUDIO"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -46,6 +47,16 @@
         "expo-camera",
         {
           "cameraPermission": "用于扫描服务器连接二维码"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "允许 $(PRODUCT_NAME) 访问本地媒体以扫描音乐文件",
+          "savePhotosPermission": "允许 $(PRODUCT_NAME) 保存本地媒体文件",
+          "granularPermissions": [
+            "audio"
+          ]
         }
       ],
       "expo-font",

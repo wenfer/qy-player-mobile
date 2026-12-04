@@ -9,7 +9,7 @@ import {
 const MUSIC_SOURCES_STORAGE_KEY = '@qy_imported_music_sources_v1';
 const ACTIVE_MUSIC_SOURCE_KEY = '@qy_active_music_source_id_v1';
 
-export type ActiveMusicSourceId = 'emby' | string;
+export type ActiveMusicSourceId = 'emby' | 'local' | string;
 
 interface MusicSourceStoreState {
   sources: ImportedMusicSource[];
@@ -91,7 +91,7 @@ export const useMusicSourceStore = create<MusicSourceStoreState>((set, get) => (
 
   getActiveImportedSource: () => {
     const { sources, activeSourceId } = get();
-    if (activeSourceId === 'emby') return undefined;
+    if (activeSourceId === 'emby' || activeSourceId === 'local') return undefined;
     return sources.find((s) => s.id === activeSourceId);
   },
 }));

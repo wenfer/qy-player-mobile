@@ -1,17 +1,23 @@
 import { SubsonicClient } from '../services/music-source/subsonic-client';
 import {
+  clearLxRuntimeCache,
   fetchAndParseLxMusicSource,
+  isNonApiDocUrl,
   parseKuwoSearchResponse,
   parseLxMusicSource,
   resolveLxTrackStreamUrl,
+  resolveLxTrackStreamUrlDetailed,
   searchLxSourceTracks,
 } from '../services/music-source/lx-music-source';
+import { lxWebViewBridge } from '../services/music-source/lx-webview-bridge';
 import { useMusicSourceStore } from '../services/music-source/music-source-store';
 import { storageService } from '../services/storage/storage-service';
 
 describe('Music Sources (Subsonic & LX Music)', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    clearLxRuntimeCache();
+    lxWebViewBridge.resetForTests();
     storageService.preferences.clearAll();
     useMusicSourceStore.setState({
       sources: [],
@@ -233,6 +239,280 @@ describe('Music Sources (Subsonic & LX Music)', () => {
       const promise = fetchAndParseLxMusicSource('https://example.com/source.js', controller.signal);
       controller.abort();
       await expect(promise).rejects.toThrow();
+    });
+
+    it('supports currentScriptInfo, globalThis helpers, buffer, md5, aesEncrypt, and form requests', async () => {
+      const fetchMock = jest.fn().mockImplementation((_url: string, init?: RequestInit) => {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Map([['content-type', 'application/json']]),
+          text: async () =>
+            JSON.stringify({
+              url: 'https://cdn.example.com/signed.mp3',
+              receivedBody: init?.body,
+            }),
+        });
+      });
+      globalThis.fetch = fetchMock as any;
+
+      const script = `
+        /**
+         * @name 野花测试源
+         * @version 2.0.0
+         * @author TestAuthor
+         */
+        const { EVENT_NAMES, on, send, request, utils, currentScriptInfo } = globalThis.lx;
+        if (currentScriptInfo.name !== '野花测试源') {
+          throw new Error('missing currentScriptInfo');
+        }
+        on(EVENT_NAMES.request, ({ source, action, info }) => {
+          return new globalThis.Promise((resolve, reject) => {
+            const hash = utils.crypto.md5('abc');
+            const b64 = utils.buffer.bufToString(utils.buffer.from('hello', 'utf8'), 'base64');
+            const aesOut = utils.buffer.bufToString(
+              utils.crypto.aesEncrypt(utils.buffer.from('hello', 'utf8'), 'aes-128-ecb', utils.buffer.from('1234567890123456', 'utf8')),
+              'hex'
+            );
+            request('https://api.example.com/url', {
+              method: 'POST',
+              form: { sign: hash, b64, aesOut, id: info.musicInfo.songmid },
+            }, (err, resp) => {
+              if (err) return reject(err);
+              if (resp.headers['content-type'] !== 'application/json') {
+                return reject(new Error('missing resp.headers'));
+              }
+              resolve(resp.body.url);
+            });
+          });
+        });
+        send(EVENT_NAMES.inited, { sources: { kw: { type: 'music', qualitys: ['128k', '320k'] } } });
+      `;
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: '野花测试源',
+        supportedPlatforms: ['kw'],
+        rawScript: script,
+      });
+
+      const url = await resolveLxTrackStreamUrl(source, {
+        Id: 'lx:src:kw:999',
+        Name: '私奔',
+        Type: 'Audio',
+        ExternalSourceType: 'lx',
+        ExternalPlatform: 'kw',
+        ExternalSongMid: '999',
+        ExternalLazyResolve: true,
+      });
+
+      expect(url).toBe('https://cdn.example.com/signed.mp3');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const bodyStr = String(fetchMock.mock.calls[0][1]?.body || '');
+      // RFC 1321 MD5('abc') = 900150983cd24fb0d6963f7d28e17f72
+      expect(bodyStr).toContain('sign=900150983cd24fb0d6963f7d28e17f72');
+      expect(bodyStr).toContain('b64=aGVsbG8%3D');
+    });
+
+    it('waits for async script initialization and falls back from 320k to 128k', async () => {
+      const asyncScript = `
+        /**
+         * @name 异步源
+         */
+        (async () => {
+          await globalThis.Promise.resolve();
+          globalThis.lx.on(globalThis.lx.EVENT_NAMES.request, async ({ info }) => {
+            if (info.type === '320k') {
+              throw new Error('320k unavailable');
+            }
+            return { url: 'https://cdn.example.com/fallback-128k.mp3' };
+          });
+          globalThis.lx.send(globalThis.lx.EVENT_NAMES.inited, {
+            sources: { tx: { type: 'music', qualitys: ['128k', '320k'] } },
+          });
+        })();
+      `;
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: '异步源',
+        supportedPlatforms: ['wy'], // stale import-time platform
+        rawScript: asyncScript,
+      });
+
+      const url = await resolveLxTrackStreamUrl(source, {
+        Id: 'lx:src:tx:001',
+        Name: '私奔',
+        Type: 'Audio',
+        ExternalSourceType: 'lx',
+        ExternalPlatform: 'tx',
+        ExternalSongMid: '001',
+        ExternalLazyResolve: true,
+      });
+
+      expect(url).toBe('https://cdn.example.com/fallback-128k.mp3');
+    });
+
+    it('discovers live script platforms in searchLxSourceTracks even when stored supportedPlatforms are stale', async () => {
+      const txOnlyScript = `
+        /**
+         * @name TX源
+         */
+        globalThis.lx.on(globalThis.lx.EVENT_NAMES.request, async () => 'https://cdn.example.com/tx.mp3');
+        globalThis.lx.send(globalThis.lx.EVENT_NAMES.inited, {
+          sources: { tx: { type: 'music', qualitys: ['128k'] } },
+        });
+      `;
+
+      globalThis.fetch = jest.fn().mockImplementation((url: string) => {
+        if (url.includes('c.y.qq.com/soso/fcgi-bin/client_search_cp')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              data: {
+                song: {
+                  list: [
+                    {
+                      songmid: 'tx_mid_1',
+                      songname: '私奔',
+                      singer: [{ name: '郑钧' }],
+                      albumname: '第三只眼',
+                      albummid: 'alb_1',
+                      interval: 300,
+                    },
+                  ],
+                },
+              },
+            }),
+          });
+        }
+        return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
+      });
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: 'TX源',
+        supportedPlatforms: ['kw', 'wy'], // stale platforms
+        rawScript: txOnlyScript,
+      });
+
+      const tracks = await searchLxSourceTracks(source, '私奔');
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].ExternalPlatform).toBe('tx');
+      expect(tracks[0].ExternalSongMid).toBe('tx_mid_1');
+    });
+
+    it('keeps MusicScreen sourceStrip non-shrinking without maxHeight clipping', () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
+      const screenContent = fs.readFileSync('src/screens/music/MusicScreen.tsx', 'utf8');
+      expect(screenContent).toContain('sourceStripWrap');
+      expect(screenContent).toContain('flexGrow: 0');
+      expect(screenContent).toContain('flexShrink: 0');
+      expect(screenContent).not.toContain('maxHeight: 40');
+    });
+
+    it('treats version.json URLs as non-API URLs and routes through WebView bridge when hosted', async () => {
+      expect(isNonApiDocUrl('https://m-api.ceseet.me/version.json')).toBe(true);
+      expect(isNonApiDocUrl('https://api.example.com/music')).toBe(false);
+
+      lxWebViewBridge.registerHost({
+        ensureMountedAndReady: async () => true,
+        sendPayload: (payload) => {
+          if (payload.type === 'load_script') {
+            lxWebViewBridge.handleWebViewMessage(
+              JSON.stringify({
+                type: 'script_loaded',
+                callId: payload.callId,
+                platforms: ['wy'],
+                sources: { wy: { type: 'music', qualitys: ['128k', '320k'] } },
+                hasHandler: true,
+              })
+            );
+          } else if (payload.type === 'invoke_request') {
+            lxWebViewBridge.handleWebViewMessage(
+              JSON.stringify({
+                type: 'invoke_result',
+                callId: payload.callId,
+                result: 'https://cdn.example.com/webview-resolved.mp3',
+              })
+            );
+          }
+        },
+      });
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: 'WebView桥接源',
+        supportedPlatforms: ['kw'],
+        rawScript: `/** @name WebView桥接源 */\nglobalThis.lx.on('request', async () => '');`,
+      });
+
+      const url = await resolveLxTrackStreamUrl(source, {
+        Id: 'lx:src:wy:186513',
+        Name: '私奔',
+        Type: 'Audio',
+        ExternalSourceType: 'lx',
+        ExternalPlatform: 'wy',
+        ExternalSongMid: '186513',
+        ExternalLazyResolve: true,
+      });
+
+      expect(url).toBe('https://cdn.example.com/webview-resolved.mp3');
+    });
+
+    it('uses same-origin iframe isolation, onLoadEnd ping, and non-zero keepalive in LxScriptSandboxWebView', () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
+      const webviewContent = fs.readFileSync(
+        'src/components/music/LxScriptSandboxWebView.tsx',
+        'utf8'
+      );
+
+      expect(webviewContent).toContain("document.createElement('iframe')");
+      expect(webviewContent).toContain('iframeWin.lx = lxApi');
+      expect(webviewContent).toContain("baseUrl: 'https://localhost/'");
+      expect(webviewContent).toContain('onLoadEnd={handleLoadEnd}');
+      expect(webviewContent).toContain('opacity: 0.01');
+      expect(webviewContent).not.toContain('Object.create(window)');
+      expect(webviewContent).not.toContain('width: 0');
+      expect(webviewContent).not.toContain('opacity: 0,');
+    });
+
+    it('surfaces descriptive reason from resolveLxTrackStreamUrlDetailed on script init failure', async () => {
+      lxWebViewBridge.registerHost({
+        ensureMountedAndReady: async () => true,
+        sendPayload: (payload) => {
+          if (payload.type === 'load_script') {
+            lxWebViewBridge.handleWebViewMessage(
+              JSON.stringify({
+                type: 'script_loaded',
+                callId: payload.callId,
+                platforms: [],
+                sources: {},
+                hasHandler: false,
+                error: 'Illegal invocation',
+              })
+            );
+          }
+        },
+      });
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: '异常源',
+        supportedPlatforms: ['wy'],
+        rawScript: `/** @name 异常源 */\nthrow new Error('Illegal invocation');`,
+      });
+
+      const res = await resolveLxTrackStreamUrlDetailed(source, {
+        Id: 'lx:src:wy:123',
+        Name: '私奔',
+        Type: 'Audio',
+        ExternalSourceType: 'lx',
+        ExternalPlatform: 'wy',
+        ExternalSongMid: '123',
+        ExternalLazyResolve: true,
+      });
+
+      expect(res.url).toBeNull();
+      expect(res.reason).toBe('Illegal invocation');
     });
   });
 

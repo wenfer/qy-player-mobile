@@ -4,6 +4,8 @@ import {
   JellyfinLibrary,
   JellyfinItem,
   JellyfinUser,
+  DeleteMediaInfo,
+  extractParentFolderPath,
 } from './jellyfin-client';
 import { ApiError } from './errors';
 
@@ -257,5 +259,71 @@ export class EmbyClient extends JellyfinClient {
       PlayMethod: playMethod,
       ...(playSessionId ? { PlaySessionId: playSessionId } : {}),
     });
+  }
+
+  override async getDeleteInfo(itemId: string): Promise<DeleteMediaInfo> {
+    try {
+      const response = await this.runWithHardTimeout((signal) =>
+        this.client.get(`/emby/Items/${itemId}/DeleteInfo`, { signal })
+      );
+      const rawPaths = Array.isArray(response.data?.Paths)
+        ? (response.data.Paths as unknown[]).map((p) => String(p)).filter(Boolean)
+        : [];
+      const firstPath = rawPaths[0];
+      const folderPath = firstPath
+        ? /\.[a-z0-9]{1,5}$/i.test(firstPath)
+          ? extractParentFolderPath(firstPath)
+          : firstPath
+        : undefined;
+      return { paths: rawPaths, folderPath };
+    } catch {
+      return { paths: [] };
+    }
+  }
+
+  override async deleteItem(itemId: string): Promise<void> {
+    const extractStatus = (err: unknown): number | undefined =>
+      (err as { response?: { status?: number }; status?: number })?.response?.status ??
+      (err as { status?: number })?.status;
+
+    try {
+      await this.runWithHardTimeout((signal) =>
+        this.client.delete(`/emby/Items/${itemId}`, { signal })
+      );
+    } catch (err: unknown) {
+      const status = extractStatus(err);
+      if (status === 404 || status === 405) {
+        try {
+          await this.runWithHardTimeout((signal) =>
+            this.client.post('/emby/Items/Delete', null, {
+              params: { Ids: itemId },
+              signal,
+            })
+          );
+          return;
+        } catch (fallbackErr: unknown) {
+          const fbStatus = extractStatus(fallbackErr);
+          if (fbStatus === 401 || fbStatus === 403) {
+            throw new ApiError(
+              '当前账号没有服务端删除权限，请在 Emby 服务端为用户开启“允许删除媒体”权限',
+              'AUTH_FAILED',
+              fbStatus
+            );
+          }
+          if (fbStatus === 404) {
+            throw new ApiError('服务端未找到该媒体项，可能已被删除', 'NOT_FOUND', 404);
+          }
+          throw fallbackErr;
+        }
+      }
+      if (status === 401 || status === 403) {
+        throw new ApiError(
+          '当前账号没有服务端删除权限，请在 Emby 服务端为用户开启“允许删除媒体”权限',
+          'AUTH_FAILED',
+          status
+        );
+      }
+      throw err;
+    }
   }
 }

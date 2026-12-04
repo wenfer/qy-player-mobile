@@ -40,3 +40,11 @@ export const downloadAsync = jest.fn().mockResolvedValue({
   uri: 'file:///mock/documents/offline_media/test.mp4',
   status: 200,
 });
+
+export const StorageAccessFramework = {
+  requestDirectoryPermissionsAsync: jest.fn().mockResolvedValue({
+    granted: true,
+    directoryUri: 'content://com.android.externalstorage.documents/tree/primary%3AMusic',
+  }),
+  readDirectoryAsync: jest.fn().mockResolvedValue([]),
+};

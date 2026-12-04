@@ -13,6 +13,7 @@ import { useLicenseStore } from './src/stores/license-store';
 import { usePlaybackSettingsStore } from './src/services/storage/playback-settings';
 import { CustomSourceStorageService } from './src/services/storage/storage-service';
 import { useMusicSourceStore } from './src/services/music-source/music-source-store';
+import { LxScriptSandboxWebView } from './src/components/music/LxScriptSandboxWebView';
 
 installDebugLogger();
 
@@ -134,6 +135,7 @@ export default function App() {
           <ToastProvider>
             <StatusBar style={isDark ? 'light' : 'dark'} />
             <RootNavigator />
+            <LxScriptSandboxWebView />
           </ToastProvider>
         </ErrorBoundary>
       </SafeAreaProvider>

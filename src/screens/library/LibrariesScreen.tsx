@@ -37,6 +37,7 @@ import { Pan115Screen, Pan115PlayPayload } from '../pan115/Pan115Screen';
 import { buildCustomMountDownloadItem } from '../../services/playback/season-download-helper';
 import { useDownloadStore } from '../../services/storage/download-store';
 import { guardProFeature } from '../../stores/license-store';
+import { useDeletedMediaStore } from '../../stores/deleted-media-store';
 import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import {
   SORT_OPTIONS,
@@ -178,6 +179,14 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
   const [items, setItems] = useState<JellyfinItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const deletedMediaIds = useDeletedMediaStore((s) => s.deletedIds);
+  const visibleServerItems = useMemo(
+    () =>
+      items.filter(
+        (it) => !deletedMediaIds[it.Id] && !(it.SeriesId && deletedMediaIds[it.SeriesId])
+      ),
+    [items, deletedMediaIds]
+  );
 
   // Scroll position preservation across navigation & orientation changes
   const serverListRef = useRef<FlatList<JellyfinItem> | null>(null);
@@ -1146,7 +1155,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={styles.loadingText}>加载中...</Text>
               </View>
-            ) : items.length === 0 ? (
+            ) : visibleServerItems.length === 0 ? (
               <View style={styles.emptyBox}>
                 <MaterialCommunityIcons
                   name="folder-outline"
@@ -1159,7 +1168,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               <FlatList
                 ref={serverListRef}
                 key={`media_grid_${viewMode}_${effectiveColumns}`}
-                data={items}
+                data={visibleServerItems}
                 keyExtractor={(item) => item.Id}
                 numColumns={effectiveColumns}
                 contentContainerStyle={[styles.gridContent, { paddingHorizontal: gridPadding }]}

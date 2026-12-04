@@ -20,6 +20,8 @@ module.exports = {
     '^expo-file-system$': '<rootDir>/src/__mocks__/expo-file-system.ts',
     '^expo-file-system/(.*)$': '<rootDir>/src/__mocks__/expo-file-system.ts',
     '^expo-document-picker$': '<rootDir>/src/__mocks__/expo-document-picker.ts',
+    '^expo-media-library$': '<rootDir>/src/__mocks__/expo-media-library.ts',
+    '^expo-media-library/(.*)$': '<rootDir>/src/__mocks__/expo-media-library.ts',
     '\\.(png|jpg|jpeg|webp|svg)$': '<rootDir>/src/__mocks__/asset-mock.ts',
     '^react-native-webview$': '<rootDir>/src/__mocks__/react-native-webview.ts',
     '^@preeternal/react-native-cookie-manager$': '<rootDir>/src/__mocks__/cookie-manager.ts',

@@ -90,6 +90,10 @@ export interface JellyfinItem {
   Id: string;
   Name: string;
   Type: string;
+  Path?: string;
+  ParentId?: string;
+  CanDelete?: boolean;
+  IsFolder?: boolean;
   SeriesName?: string;
   SeriesId?: string;
   SeasonName?: string;
@@ -146,6 +150,20 @@ export interface JellyfinLyrics {
 export interface JellyfinClientOptions {
   timeout?: number;
   onUnauthorized?: () => void;
+}
+
+export interface DeleteMediaInfo {
+  paths: string[];
+  folderPath?: string;
+}
+
+export function extractParentFolderPath(filePath?: string): string | undefined {
+  if (!filePath) return undefined;
+  const trimmed = filePath.trim().replace(/[\\/]+$/, '');
+  if (!trimmed) return undefined;
+  const sepIdx = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  if (sepIdx <= 0) return undefined;
+  return trimmed.slice(0, sepIdx);
 }
 
 export class JellyfinClient {
@@ -681,5 +699,62 @@ export class JellyfinClient {
         ReplaceAllMetadata: false,
       },
     });
+  }
+
+  async getDeleteInfo(itemId: string): Promise<DeleteMediaInfo> {
+    try {
+      const response = await this.runWithHardTimeout((signal) =>
+        this.client.get(`/Items/${itemId}/DeleteInfo`, { signal })
+      );
+      const rawPaths = Array.isArray(response.data?.Paths)
+        ? (response.data.Paths as unknown[]).map((p) => String(p)).filter(Boolean)
+        : [];
+      const firstPath = rawPaths[0];
+      const folderPath = firstPath
+        ? /\.[a-z0-9]{1,5}$/i.test(firstPath)
+          ? extractParentFolderPath(firstPath)
+          : firstPath
+        : undefined;
+      return { paths: rawPaths, folderPath };
+    } catch {
+      return { paths: [] };
+    }
+  }
+
+  async deleteItem(itemId: string): Promise<void> {
+    try {
+      await this.runWithHardTimeout((signal) =>
+        this.client.delete(`/Items/${itemId}`, { signal })
+      );
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number }; status?: number })?.response?.status ??
+        (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        throw new ApiError(
+          '当前账号没有服务端删除权限，请在服务端为用户开启“允许删除媒体”权限',
+          'AUTH_FAILED',
+          status
+        );
+      }
+      if (status === 404) {
+        throw new ApiError('服务端未找到该媒体项，可能已被删除', 'NOT_FOUND', 404);
+      }
+      throw err;
+    }
+  }
+
+  async deleteMediaFolder(
+    item: JellyfinItem,
+    overrideTargetId?: string
+  ): Promise<{ deletedItemId: string; deletedPaths: string[] }> {
+    const targetId = overrideTargetId || item.Id;
+    const info = await withTimeout(this.getDeleteInfo(targetId), 3000).catch(
+      (): DeleteMediaInfo => ({ paths: [] })
+    );
+    const fallbackPath = extractParentFolderPath(item.Path) || item.Path;
+    const deletedPaths =
+      info.paths.length > 0 ? info.paths : fallbackPath ? [fallbackPath] : [];
+    await this.deleteItem(targetId);
+    return { deletedItemId: targetId, deletedPaths };
   }
 }

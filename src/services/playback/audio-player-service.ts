@@ -80,19 +80,23 @@ export class AudioPlayerService {
    * Convert MusicTrackItem (Jellyfin or external source) to TrackPlayer Track
    */
   public buildTrack(item: MusicTrackItem, client: JellyfinClient | null): Track {
+    const isExternal = Boolean(item.ExternalSourceType);
     const artistName =
       item.Artists?.join(', ') || item.AlbumArtist || '未知歌手';
-    const artworkUrl =
-      item.ExternalArtworkUrl ||
-      (client ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 500) : undefined);
-    const streamUrl =
-      item.ExternalAudioStreamUrl ||
-      (client ? client.getAudioStreamUrl(item.Id) : '');
-    const headers =
-      item.ExternalHeaders ||
-      (!item.ExternalAudioStreamUrl && client?.accessToken
-        ? { 'X-Emby-Token': client.accessToken }
-        : undefined);
+    const artworkUrl = isExternal
+      ? item.ExternalArtworkUrl
+      : item.ExternalArtworkUrl ||
+        (client ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 500) : undefined);
+    const streamUrl = isExternal
+      ? item.ExternalAudioStreamUrl || ''
+      : item.ExternalAudioStreamUrl ||
+        (client ? client.getAudioStreamUrl(item.Id) : '');
+    const headers = isExternal
+      ? item.ExternalHeaders
+      : item.ExternalHeaders ||
+        (!item.ExternalAudioStreamUrl && client?.accessToken
+          ? { 'X-Emby-Token': client.accessToken }
+          : undefined);
 
     return {
       id: item.Id,
@@ -124,7 +128,9 @@ export class AudioPlayerService {
     const tracks = playlist
       .map((p) => this.buildTrack(p, client))
       .filter((t) => Boolean(t.url));
-    if (tracks.length === 0) return;
+    if (tracks.length === 0) {
+      throw new Error('无法获取有效音频播放地址');
+    }
 
     const targetIndex = tracks.findIndex((t) => t.id === item.Id);
     const initialIndex = targetIndex >= 0 ? targetIndex : 0;

@@ -1,5 +1,21 @@
 import { LxMusicSourceConfig, MusicTrackItem } from './types';
 import { fetchWithTimeout, withTimeout } from '../network/timeout-helper';
+import {
+  aesEncrypt,
+  bufferFrom,
+  bufferToString,
+  md5Hex,
+  randomBytes,
+} from './lx-crypto-utils';
+import {
+  LxSourceDeclaration,
+  lxWebViewBridge,
+  serializeFormUrlEncoded,
+} from './lx-webview-bridge';
+
+function isHermesEngine(): boolean {
+  return typeof (globalThis as { HermesInternal?: unknown }).HermesInternal !== 'undefined';
+}
 
 export interface ParsedLxSourceMetadata {
   name: string;
@@ -14,7 +30,13 @@ export interface ParsedLxSourceMetadata {
 
 type LxRequestCallback = (
   err: Error | null,
-  resp: { statusCode: number; body: unknown; headers?: Record<string, string> },
+  resp: {
+    statusCode: number;
+    statusMessage?: string;
+    body: unknown;
+    headers: Record<string, string>;
+    raw?: string;
+  },
   body?: unknown
 ) => void;
 
@@ -27,11 +49,18 @@ type LxEventHandler = (payload: {
       songmid?: string;
       hash?: string;
       id?: string;
+      strMediaMid?: string;
+      copyrightId?: string;
       name?: string;
       singer?: string;
+      albumName?: string;
+      interval?: string;
+      types?: { type: string; size: string }[];
+      _types?: Record<string, { size: string }>;
+      meta?: Record<string, unknown>;
     };
   };
-}) => Promise<string> | string;
+}) => Promise<unknown> | unknown;
 
 const DEFAULT_PLATFORMS = ['kw', 'kg', 'tx', 'wy', 'mg'];
 
@@ -41,14 +70,16 @@ function extractJsDocTag(script: string, tag: string): string | undefined {
   return match?.[1]?.trim();
 }
 
-function isNonApiDocUrl(url: string): boolean {
+export function isNonApiDocUrl(url: string): boolean {
   const lower = url.toLowerCase();
+  const pathPart = lower.split('?')[0].split('#')[0];
   return (
     lower.includes('github.com') ||
     lower.includes('gitee.com') ||
     lower.includes('raw.githubusercontent.com') ||
     lower.includes('greasyfork.org') ||
-    lower.includes('jsdelivr.net')
+    lower.includes('jsdelivr.net') ||
+    /\.(json|js|md|txt)$/i.test(pathPart)
   );
 }
 
@@ -62,28 +93,61 @@ function extractApiEndpoint(script: string): string | undefined {
   return matches.find((url) => !isNonApiDocUrl(url));
 }
 
-function createLxRequestBridge() {
+function createLxRequestBridge(onPendingChange?: (delta: number) => void) {
   return (
     url: string,
     optionsOrCb?:
-      | { method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number }
+      | {
+          method?: string;
+          headers?: Record<string, unknown>;
+          body?: unknown;
+          form?: Record<string, unknown>;
+          timeout?: number;
+        }
       | LxRequestCallback,
     maybeCb?: LxRequestCallback
   ) => {
     const callback = typeof optionsOrCb === 'function' ? optionsOrCb : maybeCb;
     const opts = typeof optionsOrCb === 'object' && optionsOrCb !== null ? optionsOrCb : {};
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.timeout || 15000);
+    const timeoutMs =
+      typeof opts.timeout === 'number' && opts.timeout > 0
+        ? Math.min(opts.timeout, 12000)
+        : 8000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const headers: Record<string, string> = {};
+    if (opts.headers && typeof opts.headers === 'object') {
+      for (const [k, v] of Object.entries(opts.headers)) {
+        if (v !== undefined && v !== null) {
+          headers[k] = String(v);
+        }
+      }
+    }
+
+    let requestBody: string | undefined;
+    if (opts.form && typeof opts.form === 'object') {
+      requestBody = serializeFormUrlEncoded(opts.form);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      }
+    } else if (opts.body !== undefined) {
+      if (typeof opts.body === 'string') {
+        requestBody = opts.body;
+      } else {
+        requestBody = JSON.stringify(opts.body);
+        if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+          headers['Content-Type'] = 'application/json';
+        }
+      }
+    }
+
+    onPendingChange?.(1);
 
     fetch(url, {
-      method: opts.method || 'GET',
-      headers: opts.headers,
-      body:
-        opts.body !== undefined
-          ? typeof opts.body === 'string'
-            ? opts.body
-            : JSON.stringify(opts.body)
-          : undefined,
+      method: (opts.method || 'GET').toUpperCase(),
+      headers,
+      body: requestBody,
       signal: controller.signal,
     })
       .then(async (res) => {
@@ -94,26 +158,73 @@ function createLxRequestBridge() {
         } catch {
           // keep text body
         }
-        callback?.(null, { statusCode: res.status, body: parsed }, parsed);
+        const respHeaders: Record<string, string> = {};
+        res.headers?.forEach?.((value, key) => {
+          respHeaders[key.toLowerCase()] = value;
+        });
+        callback?.(
+          null,
+          {
+            statusCode: res.status,
+            statusMessage: res.statusText || '',
+            headers: respHeaders,
+            body: parsed,
+            raw: text,
+          },
+          parsed
+        );
       })
       .catch((err: unknown) => {
         const error = err instanceof Error ? err : new Error(String(err));
-        callback?.(error, { statusCode: 0, body: null }, null);
+        callback?.(error, { statusCode: 0, headers: {}, body: null }, null);
       })
-      .finally(() => clearTimeout(timer));
+      .finally(() => {
+        clearTimeout(timer);
+        onPendingChange?.(-1);
+      });
 
     return () => controller.abort();
   };
 }
 
-interface LxRuntimeResult {
+export interface LxRuntimeResult {
   handler: LxEventHandler | null;
   platforms: string[];
+  sources: Record<string, LxSourceDeclaration>;
+  inited: boolean;
+  initedPromise: Promise<void>;
+  hasPendingInitRequests: () => boolean;
+  error?: string;
 }
 
-export function runLxScriptRuntime(rawScript: string): LxRuntimeResult {
+const lxRuntimeCache = new Map<string, LxRuntimeResult>();
+
+export function clearLxRuntimeCache(): void {
+  lxRuntimeCache.clear();
+}
+
+export function runLxScriptRuntime(
+  rawScript: string,
+  scriptMeta?: Partial<Pick<ParsedLxSourceMetadata, 'name' | 'description' | 'version' | 'author'>>
+): LxRuntimeResult {
   let registeredHandler: LxEventHandler | null = null;
   let declaredPlatforms: string[] = [];
+  let declaredSources: Record<string, LxSourceDeclaration> = {};
+  let inited = false;
+  let pendingRequests = 0;
+  let resolveInited!: () => void;
+  const initedPromise = new Promise<void>((resolve) => {
+    resolveInited = resolve;
+  });
+
+  const currentScriptInfo = {
+    name: extractJsDocTag(rawScript, 'name') || scriptMeta?.name || '',
+    description: extractJsDocTag(rawScript, 'description') || scriptMeta?.description || '',
+    version: extractJsDocTag(rawScript, 'version') || scriptMeta?.version || '',
+    author: extractJsDocTag(rawScript, 'author') || scriptMeta?.author || '',
+    homepage: extractJsDocTag(rawScript, 'homepage') || '',
+    rawScript,
+  };
 
   const lxApi = {
     EVENT_NAMES: {
@@ -123,38 +234,124 @@ export function runLxScriptRuntime(rawScript: string): LxRuntimeResult {
     },
     version: '2.0.0',
     env: 'mobile',
-    request: createLxRequestBridge(),
+    currentScriptInfo,
+    request: createLxRequestBridge((delta) => {
+      pendingRequests = Math.max(0, pendingRequests + delta);
+    }),
     on: (eventName: string, handler: LxEventHandler) => {
       if (eventName === 'request' && typeof handler === 'function') {
         registeredHandler = handler;
       }
     },
-    send: (eventName: string, data?: { sources?: Record<string, unknown> }) => {
-      if (eventName === 'inited' && data?.sources && typeof data.sources === 'object') {
-        declaredPlatforms = Object.keys(data.sources);
+    send: (
+      eventName: string,
+      data?: { sources?: Record<string, LxSourceDeclaration> }
+    ) => {
+      if (eventName === 'inited') {
+        if (data?.sources && typeof data.sources === 'object') {
+          declaredSources = data.sources;
+          declaredPlatforms = Object.keys(data.sources);
+        }
+        inited = true;
+        resolveInited();
       }
       return Promise.resolve();
     },
     utils: {
       buffer: {
-        from: (input: string) => input,
-        bufToString: (input: unknown) => String(input ?? ''),
+        from: (input: unknown, encoding?: string) => bufferFrom(input, encoding),
+        bufToString: (input: unknown, format?: string) => bufferToString(input, format),
+      },
+      crypto: {
+        md5: (input: string | Uint8Array) => md5Hex(input),
+        randomBytes: (size: number) => randomBytes(size),
+        aesEncrypt: (buffer: unknown, mode: string, key: unknown, iv?: unknown) =>
+          aesEncrypt(buffer, mode, key, iv),
+      },
+      zlib: {
+        inflate: async (input: unknown) => bufferFrom(input),
+        deflate: async (input: unknown) => bufferFrom(input),
       },
     },
   };
 
+  let runtimeError: string | undefined;
   try {
     const runner = new Function('lx', 'globalThis', 'window', 'self', rawScript);
-    const fakeGlobal = { lx: lxApi };
+    const fakeGlobal = Object.create(globalThis) as Record<string, unknown>;
+    fakeGlobal.lx = lxApi;
+    fakeGlobal.globalThis = fakeGlobal;
+    fakeGlobal.window = fakeGlobal;
+    fakeGlobal.self = fakeGlobal;
+    fakeGlobal.setTimeout = setTimeout;
+    fakeGlobal.clearTimeout = clearTimeout;
+    fakeGlobal.setInterval = setInterval;
+    fakeGlobal.clearInterval = clearInterval;
     runner(lxApi, fakeGlobal, fakeGlobal, fakeGlobal);
-  } catch {
-    // Fallback to static metadata extraction when script uses unsupported Node globals
+  } catch (err) {
+    runtimeError = err instanceof Error ? err.message : String(err);
+    console.warn('[LxMusicSource] script runtime error:', runtimeError);
   }
 
   return {
-    handler: registeredHandler,
-    platforms: declaredPlatforms,
+    get handler() {
+      return registeredHandler;
+    },
+    get platforms() {
+      return declaredPlatforms;
+    },
+    get sources() {
+      return declaredSources;
+    },
+    get inited() {
+      return inited;
+    },
+    initedPromise,
+    hasPendingInitRequests: () => pendingRequests > 0,
+    error: runtimeError,
   };
+}
+
+export async function ensureLxScriptRuntime(
+  source: LxMusicSourceConfig
+): Promise<LxRuntimeResult | null> {
+  if (!source.rawScript || source.rawScript.trim().startsWith('{')) {
+    return null;
+  }
+  const cacheKey = `${source.id}:${source.rawScript}`;
+  const cached = lxRuntimeCache.get(cacheKey);
+  if (cached && cached.handler) {
+    return cached;
+  }
+
+  const runtime = runLxScriptRuntime(source.rawScript, {
+    name: source.name,
+    description: source.description,
+    version: source.version,
+    author: source.author,
+  });
+
+  if (!runtime.inited) {
+    await Promise.resolve();
+    if (!runtime.inited && (!runtime.handler || runtime.hasPendingInitRequests())) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          runtime.initedPromise,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 5000);
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+  }
+
+  if (runtime.handler) {
+    lxRuntimeCache.set(cacheKey, runtime);
+  }
+  return runtime;
 }
 
 export function parseLxMusicSource(
@@ -201,13 +398,15 @@ export function parseLxMusicSource(
   const author = extractJsDocTag(trimmed, 'author');
   const description = extractJsDocTag(trimmed, 'description');
 
-  const runtime = runLxScriptRuntime(trimmed);
+  // On Hermes, skip synchronous JS execution during import so obfuscated selfDefending scripts
+  // never block the UI thread; WebView V8 sandbox will execute and discover platforms on demand.
+  const runtime = isHermesEngine() ? null : runLxScriptRuntime(trimmed);
   const hasLxMarkers =
     Boolean(name) ||
     trimmed.includes('EVENT_NAMES') ||
     trimmed.includes('globalThis.lx') ||
-    runtime.handler !== null ||
-    runtime.platforms.length > 0;
+    trimmed.includes('musicUrl') ||
+    Boolean(runtime && (runtime.handler !== null || runtime.platforms.length > 0));
 
   if (!hasLxMarkers) {
     throw new Error('未识别到有效的洛雪音乐源脚本或 JSON 配置');
@@ -219,7 +418,7 @@ export function parseLxMusicSource(
     author,
     description,
     supportedPlatforms:
-      runtime.platforms.length > 0 ? runtime.platforms : DEFAULT_PLATFORMS,
+      runtime && runtime.platforms.length > 0 ? runtime.platforms : DEFAULT_PLATFORMS,
     apiEndpoint: extractApiEndpoint(trimmed),
     rawScript: trimmed,
     scriptUrl,
@@ -254,73 +453,208 @@ export async function fetchAndParseLxMusicSource(
   return parseLxMusicSource(text, cleanUrl);
 }
 
+function extractHttpUrl(resolved: unknown): string | null {
+  if (typeof resolved === 'string' && /^https?:\/\//i.test(resolved)) {
+    return resolved;
+  }
+  if (resolved && typeof resolved === 'object') {
+    const obj = resolved as {
+      url?: unknown;
+      musicUrl?: unknown;
+      data?: unknown;
+    };
+    if (typeof obj.url === 'string' && /^https?:\/\//i.test(obj.url)) {
+      return obj.url;
+    }
+    if (typeof obj.musicUrl === 'string' && /^https?:\/\//i.test(obj.musicUrl)) {
+      return obj.musicUrl;
+    }
+    if (typeof obj.data === 'string' && /^https?:\/\//i.test(obj.data)) {
+      return obj.data;
+    }
+    if (obj.data && typeof obj.data === 'object') {
+      const nestedUrl = (obj.data as { url?: unknown }).url;
+      if (typeof nestedUrl === 'string' && /^https?:\/\//i.test(nestedUrl)) {
+        return nestedUrl;
+      }
+    }
+  }
+  return null;
+}
+
+export interface LxResolveResult {
+  url: string | null;
+  reason?: string;
+}
+
+export async function resolveLxTrackStreamUrlDetailed(
+  source: LxMusicSourceConfig,
+  track: MusicTrackItem,
+  quality = '320k'
+): Promise<LxResolveResult> {
+  if (track.ExternalAudioStreamUrl && !track.ExternalLazyResolve) {
+    return { url: track.ExternalAudioStreamUrl };
+  }
+
+  const isJsScript = Boolean(source.rawScript && !source.rawScript.trim().startsWith('{'));
+  const useWebView = isJsScript && lxWebViewBridge.isAvailable();
+
+  const webViewInit = useWebView ? await lxWebViewBridge.initScript(source) : null;
+  const runtime =
+    isJsScript && !useWebView && !isHermesEngine()
+      ? await ensureLxScriptRuntime(source)
+      : null;
+
+  const discoveredPlatforms =
+    webViewInit?.platforms && webViewInit.platforms.length > 0
+      ? webViewInit.platforms
+      : runtime?.platforms && runtime.platforms.length > 0
+        ? runtime.platforms
+        : source.supportedPlatforms;
+  const discoveredSources = webViewInit?.sources || runtime?.sources || {};
+
+  const platform =
+    track.ExternalPlatform ||
+    discoveredPlatforms[0] ||
+    'kw';
+  const songId = track.ExternalSongMid || track.Id.replace(/^lx:[^:]+:(?:[^:]+:)?/, '');
+  const artist = track.Artists?.join(', ') || track.AlbumArtist || '';
+
+  const declaredQualitys = discoveredSources?.[platform]?.qualitys;
+  const preferredOrder = [quality, '320k', '128k', 'flac', ...(declaredQualitys || [])];
+  const uniqueOrder = preferredOrder.filter((q, idx) => Boolean(q) && preferredOrder.indexOf(q) === idx);
+  let candidateQualities =
+    declaredQualitys && declaredQualitys.length > 0
+      ? uniqueOrder.filter((q) => declaredQualitys.includes(q))
+      : uniqueOrder;
+  if (candidateQualities.length === 0) {
+    candidateQualities = [quality, '128k'].filter((q, idx, arr) => arr.indexOf(q) === idx);
+  }
+
+  const durationSec = track.RunTimeTicks ? Math.round(track.RunTimeTicks / 10000000) : 0;
+  const intervalStr =
+    durationSec > 0
+      ? `${String(Math.floor(durationSec / 60)).padStart(2, '0')}:${String(durationSec % 60).padStart(2, '0')}`
+      : '';
+  const musicInfo = {
+    songmid: songId,
+    hash: songId,
+    id: songId,
+    strMediaMid: songId,
+    copyrightId: songId,
+    name: track.Name,
+    singer: artist,
+    albumName: track.Album || '',
+    interval: intervalStr,
+    types: candidateQualities.map((q) => ({ type: q, size: '' })),
+    _types: Object.fromEntries(candidateQualities.map((q) => [q, { size: '' }])),
+    meta: {
+      songId,
+      hash: songId,
+      strMediaMid: songId,
+      copyrightId: songId,
+      albumName: track.Album || '',
+    },
+  };
+
+  let lastReason: string | undefined;
+
+  if (useWebView && webViewInit?.hasHandler) {
+    for (const q of candidateQualities) {
+      try {
+        const resolved = await lxWebViewBridge.invokeMusicUrl(
+          source,
+          {
+            source: platform,
+            action: 'musicUrl',
+            info: {
+              type: q,
+              musicInfo,
+            },
+          },
+          25000
+        );
+        const extracted = extractHttpUrl(resolved);
+        if (extracted) {
+          return { url: extracted };
+        }
+        lastReason = `${platform}/${q} 返回空链接`;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lastReason = `${platform}/${q}: ${msg}`;
+        console.warn(`[LxMusicSource] WebView musicUrl failed (${source.name}/${platform}/${q}):`, msg);
+      }
+    }
+  } else if (runtime?.handler) {
+    for (const q of candidateQualities) {
+      try {
+        const resolved = await withTimeout(
+          Promise.resolve(
+            runtime.handler({
+              source: platform,
+              action: 'musicUrl',
+              info: {
+                type: q,
+                musicInfo,
+              },
+            })
+          ),
+          25000,
+          { message: '解析洛雪音乐播放地址超时' }
+        );
+        const extracted = extractHttpUrl(resolved);
+        if (extracted) {
+          return { url: extracted };
+        }
+        lastReason = `${platform}/${q} 返回空链接`;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lastReason = `${platform}/${q}: ${msg}`;
+        console.warn(`[LxMusicSource] musicUrl failed (${source.name}/${platform}/${q}):`, msg);
+      }
+    }
+  } else if (webViewInit?.error || runtime?.error) {
+    lastReason = webViewInit?.error || runtime?.error;
+    console.warn(`[LxMusicSource] no handler registered for ${source.name}:`, lastReason);
+  } else if (isJsScript && isHermesEngine() && !useWebView) {
+    lastReason = '脚本运行沙箱未就绪';
+  }
+
+  if (source.apiEndpoint && !isNonApiDocUrl(source.apiEndpoint)) {
+    const base = source.apiEndpoint.replace(/\/+$/, '');
+    for (const q of candidateQualities) {
+      const url = `${base}/url/${platform}/${encodeURIComponent(songId)}/${encodeURIComponent(q)}`;
+      try {
+        const res = await fetchWithTimeout(
+          url,
+          undefined,
+          12000,
+          '连接洛雪音乐源超时，请检查链接或网络状态'
+        );
+        if (res.ok) {
+          const json = (await res.json()) as unknown;
+          const extracted = extractHttpUrl(json);
+          if (extracted) return { url: extracted };
+        }
+      } catch {
+        // try next quality
+      }
+    }
+  }
+
+  console.warn(
+    `[LxMusicSource] unable to resolve stream URL for "${track.Name}" (${platform}:${songId}): ${lastReason || 'unknown'}`
+  );
+  return { url: null, reason: lastReason };
+}
+
 export async function resolveLxTrackStreamUrl(
   source: LxMusicSourceConfig,
   track: MusicTrackItem,
   quality = '320k'
 ): Promise<string | null> {
-  if (track.ExternalAudioStreamUrl && !track.ExternalLazyResolve) {
-    return track.ExternalAudioStreamUrl;
-  }
-
-  const platform = track.ExternalPlatform || source.supportedPlatforms[0] || 'kw';
-  const songId = track.ExternalSongMid || track.Id.replace(/^lx:[^:]+:/, '');
-  const artist = track.Artists?.join(', ') || track.AlbumArtist || '';
-
-  if (source.rawScript && !source.rawScript.trim().startsWith('{')) {
-    const runtime = runLxScriptRuntime(source.rawScript);
-    if (runtime.handler) {
-      const resolved = (await runtime.handler({
-        source: platform,
-        action: 'musicUrl',
-        info: {
-          type: quality,
-          musicInfo: {
-            songmid: songId,
-            hash: songId,
-            id: songId,
-            name: track.Name,
-            singer: artist,
-          },
-        },
-      })) as unknown;
-      if (typeof resolved === 'string' && /^https?:\/\//i.test(resolved)) {
-        return resolved;
-      }
-      if (resolved && typeof resolved === 'object') {
-        const obj = resolved as { url?: unknown; data?: unknown };
-        if (typeof obj.url === 'string' && /^https?:\/\//i.test(obj.url)) {
-          return obj.url;
-        }
-        if (typeof obj.data === 'string' && /^https?:\/\//i.test(obj.data)) {
-          return obj.data;
-        }
-      }
-    }
-  }
-
-  if (source.apiEndpoint) {
-    const base = source.apiEndpoint.replace(/\/+$/, '');
-    const url = `${base}/url/${platform}/${encodeURIComponent(songId)}/${encodeURIComponent(quality)}`;
-    try {
-      const res = await fetchWithTimeout(
-        url,
-        undefined,
-        12000,
-        '连接洛雪音乐源超时，请检查链接或网络状态'
-      );
-      if (res.ok) {
-        const json = (await res.json()) as { url?: string; data?: string | { url?: string } };
-        if (typeof json.url === 'string') return json.url;
-        if (typeof json.data === 'string' && /^https?:\/\//i.test(json.data)) return json.data;
-        if (typeof json.data === 'object' && json.data?.url) return json.data.url;
-      }
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
+  const result = await resolveLxTrackStreamUrlDetailed(source, track, quality);
+  return result.url;
 }
 
 function buildLxTrackItem(
@@ -540,6 +874,49 @@ async function searchKuwoTracks(sourceId: string, keyword: string): Promise<Musi
   }
 }
 
+async function searchQqTracks(sourceId: string, keyword: string): Promise<MusicTrackItem[]> {
+  try {
+    const res = await fetchWithTimeout(
+      `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=25&w=${encodeURIComponent(keyword)}&format=json`,
+      { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://y.qq.com/' } },
+      8000,
+      '搜索 QQ 音乐曲库超时'
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: {
+        song?: {
+          list?: {
+            songmid?: string;
+            songname?: string;
+            singer?: { name?: string }[];
+            albumname?: string;
+            albummid?: string;
+            interval?: number;
+          }[];
+        };
+      };
+    };
+    const list = Array.isArray(json?.data?.song?.list) ? json.data.song.list : [];
+    return list
+      .filter((entry) => Boolean(entry.songmid && entry.songname))
+      .map((entry) =>
+        buildLxTrackItem(sourceId, 'tx', {
+          mid: String(entry.songmid),
+          name: entry.songname || '未知曲目',
+          singer: entry.singer?.map((s) => s.name).filter(Boolean).join(', '),
+          album: entry.albumname,
+          durationSec: typeof entry.interval === 'number' && entry.interval > 0 ? entry.interval : undefined,
+          artworkUrl: entry.albummid
+            ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${entry.albummid}.jpg`
+            : undefined,
+        })
+      );
+  } catch {
+    return [];
+  }
+}
+
 export async function searchLxSourceTracks(
   source: LxMusicSourceConfig,
   query: string
@@ -553,18 +930,29 @@ export async function searchLxSourceTracks(
     return customTracks;
   }
 
-  // 2. Standard LX custom scripts only resolve URLs (musicUrl), so search public platform catalogs
-  //    matching the source's declared platforms and lazily resolve playback URLs via the LX script.
-  const searchOrder: ('wy' | 'kg' | 'kw')[] = [];
-  for (const plat of source.supportedPlatforms) {
-    if ((plat === 'wy' || plat === 'kg' || plat === 'kw') && !searchOrder.includes(plat)) {
+  // 2. Discover live platforms from WebView sandbox or JS runtime (avoiding stale defaults)
+  const isJsScript = Boolean(source.rawScript && !source.rawScript.trim().startsWith('{'));
+  let livePlatforms = source.supportedPlatforms;
+  if (isJsScript && lxWebViewBridge.isAvailable()) {
+    const initRes = await lxWebViewBridge.initScript(source);
+    if (initRes.platforms.length > 0) {
+      livePlatforms = initRes.platforms;
+    }
+  } else if (isJsScript && !isHermesEngine()) {
+    const runtime = await ensureLxScriptRuntime(source);
+    if (runtime && runtime.platforms.length > 0) {
+      livePlatforms = runtime.platforms;
+    }
+  }
+
+  const searchOrder: ('wy' | 'kg' | 'kw' | 'tx')[] = [];
+  for (const plat of livePlatforms) {
+    if ((plat === 'wy' || plat === 'kg' || plat === 'kw' || plat === 'tx') && !searchOrder.includes(plat)) {
       searchOrder.push(plat);
     }
   }
-  for (const fallback of ['wy', 'kg', 'kw'] as const) {
-    if (!searchOrder.includes(fallback)) {
-      searchOrder.push(fallback);
-    }
+  if (searchOrder.length === 0) {
+    searchOrder.push('wy', 'kg', 'kw', 'tx');
   }
 
   for (const plat of searchOrder) {
@@ -573,7 +961,9 @@ export async function searchLxSourceTracks(
         ? await searchNeteaseTracks(source.id, trimmed)
         : plat === 'kg'
           ? await searchKugouTracks(source.id, trimmed)
-          : await searchKuwoTracks(source.id, trimmed);
+          : plat === 'tx'
+            ? await searchQqTracks(source.id, trimmed)
+            : await searchKuwoTracks(source.id, trimmed);
     if (tracks.length > 0) {
       return tracks;
     }

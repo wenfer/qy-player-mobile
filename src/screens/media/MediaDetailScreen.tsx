@@ -17,9 +17,12 @@ import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
+  extractParentFolderPath,
   JellyfinItem,
   JellyfinPerson,
 } from '../../services/api/jellyfin-client';
+import { withTimeout } from '../../services/network/timeout-helper';
+import { useDeletedMediaStore } from '../../stores/deleted-media-store';
 import { clientManager } from '../../services/api/client-manager';
 import { MediaCard } from '../../components/media/MediaCard';
 import { ActorFilmographyModal } from '../../components/media/ActorFilmographyModal';
@@ -76,7 +79,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   onSelectMedia,
 }) => {
   const { colors, isDark } = useAppTheme();
-  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
   const client = clientManager.getActiveClient();
@@ -120,9 +123,10 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   }
   const [doubanInfo, setDoubanInfo] = useState<DoubanMovieInfo | null>(null);
   const [isPlaylistModalVisible, setIsPlaylistModalVisible] = useState(false);
+  const [isDeletingMedia, setIsDeletingMedia] = useState(false);
   const [seriesDetailTab, setSeriesDetailTab] = useState<'episodes' | 'info'>('episodes');
   const { douban: doubanConfig, trakt: traktConfig } = useSyncSettingsStore();
-  const { items: downloadQueueItems, getItemDownload, addDownload } = useDownloadStore();
+  const { items: downloadQueueItems, getItemDownload, addDownload, removeDownload } = useDownloadStore();
   const { bookmarks: allBookmarks } = useBookmarkStore();
   const savedBookmarks = useMemo(
     () => (item?.Id ? allBookmarks[item.Id] || [] : []),
@@ -802,9 +806,94 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const hasBackdropImage = Boolean(backdropUrl && !backdropLoadFailed);
   const topControlReserve = Math.max(insets.top, 16) + 54;
   const isLandscapeViewport = isWideSplit || windowWidth > windowHeight;
-  const heroMinHeight = isLandscapeViewport
-    ? Math.max(topControlReserve + 92, Math.min(240, Math.round(windowHeight * 0.44)))
-    : Math.max(topControlReserve + 120, Math.min(340, Math.round(windowHeight * 0.36)));
+  const hasPosterImage = Boolean(primaryUrl && !posterLoadFailed);
+  const pageBackgroundUri = isLandscapeViewport
+    ? hasBackdropImage
+      ? backdropUrl
+      : hasPosterImage
+        ? primaryUrl
+        : undefined
+    : hasPosterImage
+      ? primaryUrl
+      : hasBackdropImage
+        ? backdropUrl
+        : undefined;
+
+  const executeDeleteMedia = async (targetId: string, label: string) => {
+    if (!client || !item || isDeletingMedia) return;
+    setIsDeletingMedia(true);
+    try {
+      await client.deleteMediaFolder(item, targetId);
+      await removeDownload(targetId).catch(() => {});
+      if (targetId !== item.Id) {
+        await removeDownload(item.Id).catch(() => {});
+      }
+      if (targetId === seriesId && episodes.length > 0) {
+        await Promise.all(episodes.map((ep) => removeDownload(ep.Id).catch(() => {})));
+      }
+      clearRecentPlaybackProgress(item.Id);
+      useDeletedMediaStore.getState().markDeleted(targetId);
+      useDeletedMediaStore.getState().markDeleted(item.Id);
+      showSuccess(`已从服务端删除「${label}」及相关文件夹`);
+      onBack();
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : '删除服务端媒体失败');
+    } finally {
+      setIsDeletingMedia(false);
+    }
+  };
+
+  const handleDeleteMediaPress = async () => {
+    if (!client || !item || isDeletingMedia) return;
+
+    const previewTargetId = item.Type === 'Episode' && item.SeriesId ? item.SeriesId : item.Id;
+    const info = await withTimeout(client.getDeleteInfo(previewTargetId), 3000).catch(() => ({
+      paths: [] as string[],
+      folderPath: undefined,
+    }));
+    const displayPath =
+      info.paths[0] ||
+      info.folderPath ||
+      extractParentFolderPath(item.Path) ||
+      item.Path ||
+      item.Name;
+
+    if (item.Type === 'Episode' && item.SeriesId) {
+      const targetSeriesId = item.SeriesId;
+      const targetSeriesName = item.SeriesName || item.Name;
+      Alert.alert(
+        '删除服务端媒体',
+        `可选择删除当前分集或联动删除整部剧集文件夹（不可恢复）。\n\n路径：${displayPath}`,
+        [
+          {
+            text: '删除整部剧集文件夹',
+            style: 'destructive',
+            onPress: () => void executeDeleteMedia(targetSeriesId, targetSeriesName),
+          },
+          {
+            text: '仅删除当前分集',
+            style: 'destructive',
+            onPress: () => void executeDeleteMedia(item.Id, item.Name),
+          },
+          { text: '取消', style: 'cancel' },
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(
+      '确认删除媒体及文件夹',
+      `将联动服务端永久删除「${item.Name}」及整个文件夹（包含视频、字幕与元数据），此操作不可恢复。\n\n路径：${displayPath}`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '确认删除',
+          style: 'destructive',
+          onPress: () => void executeDeleteMedia(item.Id, item.Name),
+        },
+      ]
+    );
+  };
 
   const runtimeLabel = item.Type !== 'BoxSet' ? formatRuntime(item.RunTimeTicks) : null;
   const studiosLabel =
@@ -898,6 +987,20 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           <MaterialCommunityIcons name="playlist-plus" size={18} color={colors.purple} />
           <Text style={styles.secondaryActionTileText} numberOfLines={1}>加入片单</Text>
         </TouchableOpacity>
+
+        {Boolean(client) && item.CanDelete !== false && (
+          <TouchableOpacity
+            style={[styles.secondaryActionTile, styles.deleteActionTile]}
+            onPress={() => void handleDeleteMediaPress()}
+            disabled={isDeletingMedia}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
+            <Text style={[styles.secondaryActionTileText, styles.deleteActionTileText]} numberOfLines={1}>
+              {isDeletingMedia ? '删除中...' : '删除媒体'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
     </>
   );
@@ -1488,95 +1591,94 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
+
+      {/* Full-Page Poster / Backdrop Atmospheric Background */}
+      <View style={styles.pageBackgroundLayer} pointerEvents="none">
+        {pageBackgroundUri ? (
+          <Image
+            source={{ uri: pageBackgroundUri }}
+            style={styles.pageBackgroundImage}
+            contentFit="cover"
+            contentPosition="top"
+            blurRadius={14}
+            cachePolicy="memory-disk"
+            onError={() => {
+              if (pageBackgroundUri === backdropUrl) {
+                setBackdropLoadFailed(true);
+              } else if (pageBackgroundUri === primaryUrl) {
+                setPosterLoadFailed(true);
+              }
+            }}
+          />
+        ) : (
+          <View style={styles.pageBackgroundPlaceholder} />
+        )}
+        <View style={styles.pageBackgroundScrim} />
+        <View style={styles.pageBackgroundGradientBottom} />
+      </View>
+
+      {/* Floating Top Navigation Controls */}
+      <TouchableOpacity
+        style={[styles.backButton, { top: Math.max(insets.top, 16) + 8 }]}
+        onPress={onBack}
+        activeOpacity={0.8}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
+        <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.textPrimary} />
+        </BlurView>
+      </TouchableOpacity>
+
+      <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
+        <TouchableOpacity
+          onPress={handleToggleFavorite}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+            <MaterialCommunityIcons
+              name={isFavorite ? 'heart' : 'heart-outline'}
+              size={20}
+              color={isFavorite ? '#EF4444' : colors.textPrimary}
+            />
+          </BlurView>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={handleTogglePlayed}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+            <MaterialCommunityIcons
+              name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+              size={20}
+              color={isPlayed ? '#10B981' : colors.textPrimary}
+            />
+          </BlurView>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
+        style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Full-bleed Hero Header with Poster/Backdrop Background & Full-width Title */}
+        {/* Compact Header Info over Full-Page Background */}
         <View
           style={[
             styles.heroSection,
             {
-              minHeight: heroMinHeight,
-              paddingTop: topControlReserve + 10,
+              paddingTop: topControlReserve + 12,
             },
           ]}
         >
-          {hasBackdropImage && backdropUrl ? (
-            <Image
-              source={{ uri: backdropUrl }}
-              style={styles.backdropImage}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              onError={() => {
-                if (!backdropLoadFailed) {
-                  setBackdropLoadFailed(true);
-                }
-              }}
-            />
-          ) : primaryUrl && !posterLoadFailed ? (
-            <Image
-              source={{ uri: primaryUrl }}
-              style={styles.backdropImage}
-              contentFit="cover"
-              contentPosition="top"
-              cachePolicy="memory-disk"
-              onError={() => setPosterLoadFailed(true)}
-            />
-          ) : (
-            <View style={styles.backdropPlaceholder} />
-          )}
-
-          {/* Layered Scrims for Legibility over Any Artwork */}
-          <View style={styles.backdropOverlayTop} />
-          <View style={styles.backdropOverlayMid} />
-          <View style={styles.backdropOverlayBottom} />
-
-          {/* Back button with Frosted Glass BlurView */}
-          <TouchableOpacity
-            style={[styles.backButton, { top: Math.max(insets.top, 16) + 8 }]}
-            onPress={onBack}
-            activeOpacity={0.8}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
-              <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
-            </BlurView>
-          </TouchableOpacity>
-
-          {/* Top Right Actions: Favorite & Played Toggle */}
-          <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
-            <TouchableOpacity
-              onPress={handleToggleFavorite}
-              activeOpacity={0.8}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
-                <MaterialCommunityIcons
-                  name={isFavorite ? 'heart' : 'heart-outline'}
-                  size={20}
-                  color={isFavorite ? '#EF4444' : '#FFFFFF'}
-                />
-              </BlurView>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleTogglePlayed}
-              activeOpacity={0.8}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <BlurView intensity={70} tint="dark" style={styles.backButtonBlur}>
-                <MaterialCommunityIcons
-                  name={isPlayed ? 'check-circle' : 'check-circle-outline'}
-                  size={20}
-                  color={isPlayed ? '#10B981' : '#FFFFFF'}
-                />
-              </BlurView>
-            </TouchableOpacity>
-          </View>
-
-          {/* Full-width Title & Metadata Anchored at Bottom of Hero */}
+          {/* Full-width Title & Metadata */}
           <View style={styles.heroContent}>
             <Text style={styles.heroTitle} numberOfLines={3}>
               {item.Name}
@@ -1601,7 +1703,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                   <MaterialCommunityIcons
                     name="chevron-right"
                     size={16}
-                    color="#93C5FD"
+                    color={colors.primary}
                   />
                 </TouchableOpacity>
               ) : (
@@ -1614,7 +1716,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
             <View style={styles.metaBadgesRow}>
               {item.Type === 'BoxSet' && (
                 <View style={styles.heroBadge}>
-                  <MaterialCommunityIcons name="folder-multiple" size={11} color="#D1D5DB" style={{ marginRight: 4 }} />
+                  <MaterialCommunityIcons name="folder-multiple" size={11} color={colors.textSecondary} style={{ marginRight: 4 }} />
                   <Text style={styles.heroBadgeText}>系列合集</Text>
                 </View>
               )}
@@ -2056,10 +2158,37 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  pageBackgroundLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 0,
+  },
+  pageBackgroundImage: {
+    ...StyleSheet.absoluteFill,
+  },
+  pageBackgroundPlaceholder: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.background,
+  },
+  pageBackgroundScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: isDark ? 'rgba(11, 14, 20, 0.72)' : 'rgba(244, 246, 250, 0.80)',
+  },
+  pageBackgroundGradientBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '55%',
+    backgroundColor: isDark ? 'rgba(11, 14, 20, 0.24)' : 'rgba(244, 246, 250, 0.18)',
+  },
+  scrollView: {
+    flex: 1,
+    zIndex: 2,
   },
   loadingContainer: {
     flex: 1,
@@ -2078,43 +2207,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   heroSection: {
     width: '100%',
     position: 'relative',
-    backgroundColor: '#0B0E14',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
+    paddingBottom: 4,
     zIndex: 1,
-  },
-  backdropImage: {
-    ...StyleSheet.absoluteFill,
-  },
-  backdropPlaceholder: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#141923',
-  },
-  backdropOverlayTop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(11, 14, 20, 0.24)',
-  },
-  backdropOverlayMid: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '65%',
-    backgroundColor: 'rgba(11, 14, 20, 0.48)',
-  },
-  backdropOverlayBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '42%',
-    backgroundColor: 'rgba(11, 14, 20, 0.78)',
   },
   backButton: {
     position: 'absolute',
     top: 48,
     left: 16,
-    zIndex: 10,
+    zIndex: 20,
   },
   backButtonBlur: {
     width: 40,
@@ -2123,33 +2223,30 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(15, 23, 42, 0.12)',
     overflow: 'hidden',
   },
   topRightActions: {
     position: 'absolute',
     top: 48,
     right: 16,
-    zIndex: 10,
+    zIndex: 20,
     flexDirection: 'row',
     gap: 10,
   },
   heroContent: {
     width: '100%',
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 8,
     zIndex: 5,
   },
   heroTitle: {
     width: '100%',
-    color: '#FFFFFF',
-    fontSize: 23,
+    color: colors.textPrimary,
+    fontSize: 24,
     fontWeight: '800',
-    lineHeight: 29,
+    lineHeight: 30,
     letterSpacing: -0.4,
-    textShadowColor: 'rgba(0, 0, 0, 0.55)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
   },
   heroSeriesLink: {
     flexDirection: 'row',
@@ -2159,30 +2256,30 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 2,
   },
   heroSeriesName: {
-    color: '#93C5FD',
+    color: colors.primary,
     fontSize: 13.5,
     fontWeight: '600',
   },
   heroBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
     marginRight: 6,
     marginBottom: 4,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.12)',
     flexDirection: 'row',
     alignItems: 'center',
   },
   heroBadgeText: {
-    color: '#F3F4F6',
+    color: colors.textPrimary,
     fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   heroSubMetaText: {
-    color: 'rgba(255, 255, 255, 0.72)',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 4,
     fontWeight: '500',
@@ -2456,6 +2553,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 11.5,
     fontWeight: '600',
+  },
+  deleteActionTile: {
+    borderColor: 'rgba(239, 68, 68, 0.28)',
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+  },
+  deleteActionTileText: {
+    color: '#EF4444',
   },
   downloadBtnCompleted: {
     backgroundColor: colors.successLight,

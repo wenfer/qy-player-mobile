@@ -21,6 +21,15 @@ import { useAuthStore } from '../../stores/auth-store';
 import { useMusicStore } from '../../stores/music-player-store';
 import { guardProFeature } from '../../stores/license-store';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
+import {
+  LOCAL_MUSIC_CACHE_DIR,
+  useLocalMusicStore,
+} from '../../services/music-source/local-music-store';
+import {
+  scanAllDeviceAudio,
+} from '../../services/music-source/local-music-scanner';
+import { formatBytes } from '../../services/storage/download-store';
+import { audioPlayerService } from '../../services/playback/audio-player-service';
 import { SubsonicClient } from '../../services/music-source/subsonic-client';
 import { searchLxSourceTracks } from '../../services/music-source/lx-music-source';
 import { MusicTrackItem } from '../../services/music-source/types';
@@ -52,12 +61,24 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const setActiveSourceId = useMusicSourceStore((s) => s.setActiveSourceId);
   const removeSource = useMusicSourceStore((s) => s.removeSource);
 
+  const localEntries = useLocalMusicStore((s) => s.entries);
+  const removeLocalTrack = useLocalMusicStore((s) => s.removeTrack);
+  const clearLocalPlaylist = useLocalMusicStore((s) => s.clearPlaylist);
+  const retryLocalDownload = useLocalMusicStore((s) => s.retryDownload);
+  const addScannedTracks = useLocalMusicStore((s) => s.addScannedTracks);
+  const getTotalCachedBytes = useLocalMusicStore((s) => s.getTotalCachedBytes);
+  const isLocalSource = activeSourceId === 'local';
+
   const activeImportedSource = useMemo(
-    () => (activeSourceId === 'emby' ? undefined : importedSources.find((s) => s.id === activeSourceId)),
+    () =>
+      activeSourceId === 'emby' || activeSourceId === 'local'
+        ? undefined
+        : importedSources.find((s) => s.id === activeSourceId),
     [activeSourceId, importedSources]
   );
 
   const [showImportModal, setShowImportModal] = useState(false);
+  const [isScanningLocal, setIsScanningLocal] = useState(false);
   const [activeTab, setActiveTab] = useState<MusicTab>('songs');
   const [songs, setSongs] = useState<MusicTrackItem[]>([]);
   const [albums, setAlbums] = useState<MusicTrackItem[]>([]);
@@ -66,15 +87,48 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const effectiveSourceKey = activeImportedSource
-    ? `imported:${activeImportedSource.id}`
-    : client
-      ? `emby:${activeServerKey || activeServerId || '__active__'}`
-      : null;
+  const effectiveSourceKey = isLocalSource
+    ? 'local'
+    : activeImportedSource
+      ? `imported:${activeImportedSource.id}`
+      : client
+        ? `emby:${activeServerKey || activeServerId || '__active__'}`
+        : null;
 
-  const isLoading = Boolean(effectiveSourceKey && loadedSourceKey !== effectiveSourceKey);
+  const isLoading = Boolean(!isLocalSource && effectiveSourceKey && loadedSourceKey !== effectiveSourceKey);
+
+  const localEntryMap = useMemo(
+    () => new Map(localEntries.map((entry) => [entry.id, entry])),
+    [localEntries]
+  );
+
+  const localTracks = useMemo(() => {
+    return localEntries.map((entry) => {
+      const usableUrl =
+        entry.localUri || entry.remoteUrl || entry.track.ExternalAudioStreamUrl;
+      return {
+        ...entry.track,
+        ExternalAudioStreamUrl: usableUrl,
+        LocalAudioUri: entry.localUri,
+        LocalFileSize: entry.fileSize,
+        ExternalLazyResolve: !usableUrl,
+        ExternalSourceType:
+          entry.track.ExternalSourceType || (entry.origin === 'scanned' ? 'local' : undefined),
+      };
+    });
+  }, [localEntries]);
+
+  const activeSongsList = isLocalSource ? localTracks : songs;
 
   const fetchMusicData = useCallback(async () => {
+    if (isLocalSource) {
+      setAlbums([]);
+      setArtists([]);
+      setLoadedSourceKey('local');
+      setRefreshing(false);
+      return;
+    }
+
     if (activeImportedSource?.type === 'subsonic') {
       try {
         const subClient = new SubsonicClient(activeImportedSource);
@@ -140,7 +194,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       setLoadedSourceKey(effectiveSourceKey);
       setRefreshing(false);
     }
-  }, [activeImportedSource, client, effectiveSourceKey, searchQuery, showError]);
+  }, [activeImportedSource, client, effectiveSourceKey, isLocalSource, searchQuery, showError]);
 
   useEffect(() => {
     let isMounted = true;
@@ -190,7 +244,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   };
 
   // Filter songs by search query
-  const filteredSongs = songs.filter((s) => {
+  const filteredSongs = activeSongsList.filter((s) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const nameMatch = s.Name?.toLowerCase().includes(q);
@@ -198,6 +252,92 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
     const albumMatch = s.Album?.toLowerCase().includes(q);
     return nameMatch || artistMatch || albumMatch;
   });
+
+  const handleScanLocalMusic = useCallback(async () => {
+    if (isScanningLocal) return;
+    setIsScanningLocal(true);
+    try {
+      showInfo('正在全盘扫描本地音乐...');
+      const files = await scanAllDeviceAudio({ cacheDir: LOCAL_MUSIC_CACHE_DIR });
+      const { added, skipped } = addScannedTracks(files);
+      setActiveSourceId('local');
+      setActiveTab('songs');
+
+      if (added > 0) {
+        showSuccess(`扫描完成：新增 ${added} 首本地音乐`);
+      } else if (skipped > 0) {
+        showInfo(`共扫描到 ${skipped} 首歌曲，均已在本地列表中`);
+      } else {
+        showInfo('未在设备上发现本地音频文件');
+      }
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : '扫描本地音乐失败');
+    } finally {
+      setIsScanningLocal(false);
+    }
+  }, [addScannedTracks, isScanningLocal, setActiveSourceId, showError, showInfo, showSuccess]);
+
+  const handleRemoveLocalEntry = useCallback(
+    (item: MusicTrackItem) => {
+      const entry = localEntryMap.get(item.Id);
+      const isCachedFile = entry?.origin === 'cached';
+      Alert.alert(
+        '移除本地歌曲',
+        isCachedFile
+          ? `确定移除「${item.Name}」吗？将同时删除已下载的本地音频文件。`
+          : `确定从本地播放列表中移除「${item.Name}」吗？（外部本地文件不会被删除）`,
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '移除',
+            style: 'destructive',
+            onPress: () => {
+              void (async () => {
+                if (currentTrack?.Id === item.Id) {
+                  await audioPlayerService.stop().catch(() => {});
+                  useMusicStore.setState({ isPlaying: false, isBuffering: false });
+                }
+                const res = await removeLocalTrack(item.Id);
+                showSuccess(
+                  res.deletedFile ? '已移除并删除本地音频文件' : '已从本地播放列表移除'
+                );
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [currentTrack?.Id, localEntryMap, removeLocalTrack, showSuccess]
+  );
+
+  const handleClearLocalPlaylist = useCallback(() => {
+    if (localEntries.length === 0) return;
+    Alert.alert(
+      '清空本地播放列表',
+      '确定清空本地播放列表并自动删除已下载的本地音频文件吗？',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '清空并删除',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              if (currentTrack && localEntryMap.has(currentTrack.Id)) {
+                await audioPlayerService.stop().catch(() => {});
+                useMusicStore.setState({ isPlaying: false, isBuffering: false });
+              }
+              const { deletedFiles } = await clearLocalPlaylist();
+              showSuccess(
+                deletedFiles > 0
+                  ? `已清空列表并删除 ${deletedFiles} 个本地音频文件`
+                  : '已清空本地播放列表'
+              );
+            })();
+          },
+        },
+      ]
+    );
+  }, [clearLocalPlaylist, currentTrack, localEntries.length, localEntryMap, showSuccess]);
 
   const filteredAlbums = albums.filter((a) => {
     if (!searchQuery.trim()) return true;
@@ -319,66 +459,96 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       </View>
 
       {/* Music Source Selector Strip */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.sourceStripContent}
-        style={styles.sourceStrip}
-      >
-        <TouchableOpacity
-          style={[styles.sourceChip, activeSourceId === 'emby' && styles.sourceChipActive]}
-          onPress={() => setActiveSourceId('emby')}
-          activeOpacity={0.8}
+      <View style={styles.sourceStripWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sourceStripContent}
+          style={styles.sourceStrip}
         >
-          <MaterialCommunityIcons
-            name="server"
-            size={14}
-            color={activeSourceId === 'emby' ? colors.primary : colors.textSecondary}
-          />
-          <Text
-            style={[
-              styles.sourceChipText,
-              activeSourceId === 'emby' && styles.sourceChipTextActive,
-            ]}
+          <TouchableOpacity
+            style={[styles.sourceChip, activeSourceId === 'emby' && styles.sourceChipActive]}
+            onPress={() => setActiveSourceId('emby')}
+            activeOpacity={0.8}
           >
-            媒体服务器
-          </Text>
-        </TouchableOpacity>
-
-        {importedSources.map((src) => {
-          const isActive = activeSourceId === src.id;
-          return (
-            <TouchableOpacity
-              key={src.id}
-              style={[styles.sourceChip, isActive && styles.sourceChipActive]}
-              onPress={() => setActiveSourceId(src.id)}
-              onLongPress={() => {
-                Alert.alert('移除音乐源', `确定要移除「${src.name}」吗？`, [
-                  { text: '取消', style: 'cancel' },
-                  {
-                    text: '移除',
-                    style: 'destructive',
-                    onPress: () => {
-                      removeSource(src.id);
-                      showSuccess(`已移除「${src.name}」`);
-                    },
-                  },
-                ]);
-              }}
-              activeOpacity={0.8}
+            <MaterialCommunityIcons
+              name="server"
+              size={14}
+              color={activeSourceId === 'emby' ? colors.primary : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.sourceChipText,
+                activeSourceId === 'emby' && styles.sourceChipTextActive,
+              ]}
             >
-              <MaterialCommunityIcons
-                name={src.type === 'subsonic' ? 'music-box-multiple-outline' : 'script-text-outline'}
-                size={14}
-                color={isActive ? colors.primary : colors.textSecondary}
-              />
-              <Text style={[styles.sourceChipText, isActive && styles.sourceChipTextActive]}>
-                {src.name}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+              媒体服务器
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.sourceChip, isLocalSource && styles.sourceChipActive]}
+            onPress={() => {
+              setActiveSourceId('local');
+              setActiveTab('songs');
+            }}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name="playlist-music"
+              size={14}
+              color={isLocalSource ? colors.primary : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.sourceChipText,
+                isLocalSource && styles.sourceChipTextActive,
+              ]}
+            >
+              {localEntries.length > 0 ? `本地列表 (${localEntries.length})` : '本地列表'}
+            </Text>
+          </TouchableOpacity>
+
+          {importedSources.map((src) => {
+            const isActive = activeSourceId === src.id;
+            return (
+              <TouchableOpacity
+                key={src.id}
+                style={[styles.sourceChip, isActive && styles.sourceChipActive]}
+                onPress={() => setActiveSourceId(src.id)}
+                onLongPress={() => {
+                  Alert.alert('移除音乐源', `确定要移除「${src.name}」吗？`, [
+                    { text: '取消', style: 'cancel' },
+                    {
+                      text: '移除',
+                      style: 'destructive',
+                      onPress: () => {
+                        removeSource(src.id);
+                        showSuccess(`已移除「${src.name}」`);
+                      },
+                    },
+                  ]);
+                }}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons
+                  name={src.type === 'subsonic' ? 'music-box-multiple-outline' : 'script-text-outline'}
+                  size={14}
+                  color={isActive ? colors.primary : colors.textSecondary}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[styles.sourceChipText, isActive && styles.sourceChipTextActive]}
+                >
+                  {src.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* Search Input */}
       <View style={styles.searchBar}>
@@ -412,38 +582,61 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
         )}
       </View>
 
-      {/* Category Tabs */}
-      <View style={styles.categoryTabs}>
-        <TouchableOpacity
-          style={[styles.categoryTab, activeTab === 'songs' && styles.categoryTabActive]}
-          onPress={() => setActiveTab('songs')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.categoryText, activeTab === 'songs' && styles.categoryTextActive]}>
-            单曲 ({filteredSongs.length})
+      {/* Category Tabs or Local Playlist Stats Bar */}
+      {isLocalSource ? (
+        <View style={styles.localStatsBar}>
+          <Text style={styles.localStatsText}>
+            本地列表 {localEntries.length} 首 · 已缓存 {formatBytes(getTotalCachedBytes())}
           </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.localScanInlineBtn}
+            onPress={() => void handleScanLocalMusic()}
+            disabled={isScanningLocal}
+            activeOpacity={0.8}
+          >
+            {isScanningLocal ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <MaterialCommunityIcons name="folder-search-outline" size={14} color={colors.primary} />
+            )}
+            <Text style={styles.localScanInlineBtnText}>
+              {isScanningLocal ? '扫描中...' : '扫描本地音乐'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.categoryTabs}>
+          <TouchableOpacity
+            style={[styles.categoryTab, activeTab === 'songs' && styles.categoryTabActive]}
+            onPress={() => setActiveTab('songs')}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.categoryText, activeTab === 'songs' && styles.categoryTextActive]}>
+              单曲 ({filteredSongs.length})
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.categoryTab, activeTab === 'albums' && styles.categoryTabActive]}
-          onPress={() => setActiveTab('albums')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.categoryText, activeTab === 'albums' && styles.categoryTextActive]}>
-            专辑 ({filteredAlbums.length})
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.categoryTab, activeTab === 'albums' && styles.categoryTabActive]}
+            onPress={() => setActiveTab('albums')}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.categoryText, activeTab === 'albums' && styles.categoryTextActive]}>
+              专辑 ({filteredAlbums.length})
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.categoryTab, activeTab === 'artists' && styles.categoryTabActive]}
-          onPress={() => setActiveTab('artists')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.categoryText, activeTab === 'artists' && styles.categoryTextActive]}>
-            歌手 ({filteredArtists.length})
-          </Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={[styles.categoryTab, activeTab === 'artists' && styles.categoryTabActive]}
+            onPress={() => setActiveTab('artists')}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.categoryText, activeTab === 'artists' && styles.categoryTextActive]}>
+              歌手 ({filteredArtists.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Content Section */}
       {!effectiveSourceKey ? (
@@ -474,25 +667,46 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           ListHeaderComponent={
             filteredSongs.length > 0 ? (
               <View style={styles.songActionsHeader}>
-                <TouchableOpacity
-                  style={styles.playAllBtn}
-                  onPress={() => playAll(filteredSongs, 0, false)}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
-                  <Text style={styles.playAllBtnText}>
-                    播放全部 ({filteredSongs.length})
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.songActionsLeft}>
+                  <TouchableOpacity
+                    style={styles.playAllBtn}
+                    onPress={() => {
+                      void playAll(filteredSongs, 0, false).catch((err) =>
+                        showError(err instanceof Error ? err.message : '播放失败')
+                      );
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
+                    <Text style={styles.playAllBtnText}>
+                      播放全部 ({filteredSongs.length})
+                    </Text>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.shuffleBtn}
-                  onPress={() => playAll(filteredSongs, 0, true)}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="shuffle" size={16} color={colors.textSecondary} />
-                  <Text style={styles.shuffleBtnText}>随机播放</Text>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.shuffleBtn}
+                    onPress={() => {
+                      void playAll(filteredSongs, 0, true).catch((err) =>
+                        showError(err instanceof Error ? err.message : '播放失败')
+                      );
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <MaterialCommunityIcons name="shuffle" size={16} color={colors.textSecondary} />
+                    <Text style={styles.shuffleBtnText}>随机</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {isLocalSource && (
+                  <TouchableOpacity
+                    style={styles.clearLocalBtn}
+                    onPress={handleClearLocalPlaylist}
+                    activeOpacity={0.8}
+                  >
+                    <MaterialCommunityIcons name="delete-sweep-outline" size={16} color="#EF4444" />
+                    <Text style={styles.clearLocalBtnText}>清空</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : null
           }
@@ -500,16 +714,20 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="music-note-off" size={48} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>
-                {activeImportedSource?.type === 'lx' && !searchQuery.trim()
-                  ? '输入歌名或歌手搜索'
-                  : '暂无歌曲'}
+                {isLocalSource
+                  ? '本地播放列表为空'
+                  : activeImportedSource?.type === 'lx' && !searchQuery.trim()
+                    ? '输入歌名或歌手搜索'
+                    : '暂无歌曲'}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {searchQuery.trim()
                   ? '未找到匹配歌曲'
-                  : activeImportedSource?.type === 'lx'
-                    ? '输入关键词后点击搜索或回车即可匹配曲目'
-                    : '当前音乐源暂无歌曲'}
+                  : isLocalSource
+                    ? '播放任意歌曲将自动加入并下载到本地，也可点击上方“扫描本地音乐”全盘导入'
+                    : activeImportedSource?.type === 'lx'
+                      ? '输入关键词后点击搜索或回车即可匹配曲目'
+                      : '当前音乐源暂无歌曲'}
               </Text>
             </View>
           }
@@ -519,12 +737,18 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
               item.Artists?.join(', ') || item.AlbumArtist || '未知歌手';
             const artworkUrl =
               item.ExternalArtworkUrl ||
-              (client ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 150) : undefined);
+              (!item.ExternalSourceType && client
+                ? client.getImageUrl(item.AlbumId || item.Id, 'Primary', 150)
+                : undefined);
 
             return (
               <TouchableOpacity
                 style={[styles.songRow, isCurrent && styles.songRowActive]}
-                onPress={() => playSong(item, filteredSongs)}
+                onPress={() => {
+                  void playSong(item, filteredSongs).catch((err) =>
+                    showError(err instanceof Error ? err.message : '播放失败')
+                  );
+                }}
                 activeOpacity={0.7}
               >
                 {/* Index or Playing Indicator */}
@@ -563,12 +787,57 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                   <Text style={styles.songSubMeta} numberOfLines={1}>
                     {artistName} · {item.Album || '未知专辑'}
                   </Text>
+                  {isLocalSource && (() => {
+                    const entry = localEntryMap.get(item.Id);
+                    if (!entry) return null;
+                    if (entry.downloadStatus === 'downloading') {
+                      return (
+                        <Text style={styles.localStatusDownloading}>
+                          缓存中 {Math.round(entry.progress * 100)}%
+                        </Text>
+                      );
+                    }
+                    if (entry.downloadStatus === 'failed') {
+                      return (
+                        <TouchableOpacity
+                          onPress={() => void retryLocalDownload(entry.id)}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                        >
+                          <Text style={styles.localStatusFailed}>缓存失败 · 点击重试</Text>
+                        </TouchableOpacity>
+                      );
+                    }
+                    return (
+                      <Text style={styles.localStatusDone}>
+                        {entry.origin === 'scanned' ? '本地扫描' : '已离线缓存'}
+                        {entry.fileSize ? ` · ${formatBytes(entry.fileSize)}` : ''}
+                      </Text>
+                    );
+                  })()}
                 </View>
 
-                {/* Duration */}
+                {/* Duration & Cached/Delete Action */}
+                {!isLocalSource && localEntryMap.get(item.Id)?.downloadStatus === 'completed' && (
+                  <MaterialCommunityIcons
+                    name="check-circle-outline"
+                    size={15}
+                    color="#10B981"
+                    style={styles.cachedBadgeIcon}
+                  />
+                )}
                 <Text style={styles.durationText}>
                   {formatDuration(item.RunTimeTicks)}
                 </Text>
+                {isLocalSource && (
+                  <TouchableOpacity
+                    style={styles.localDeleteBtn}
+                    onPress={() => handleRemoveLocalEntry(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
+                  </TouchableOpacity>
+                )}
               </TouchableOpacity>
             );
           }}
@@ -704,6 +973,7 @@ const createStyles = (colors: ThemeColors) =>
     backgroundColor: colors.background,
   },
   header: {
+    flexShrink: 0,
     paddingHorizontal: 18,
     paddingTop: 6,
     paddingBottom: 4,
@@ -746,22 +1016,30 @@ const createStyles = (colors: ThemeColors) =>
     fontSize: 12.5,
     fontWeight: '600',
   },
+  sourceStripWrap: {
+    flexShrink: 0,
+    marginTop: 6,
+    marginBottom: 4,
+  },
   sourceStrip: {
-    maxHeight: 40,
-    marginTop: 4,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   sourceStripContent: {
     paddingHorizontal: 16,
+    paddingVertical: 4,
     gap: 8,
     alignItems: 'center',
   },
   sourceChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 16,
+    minHeight: 34,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 17,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -772,8 +1050,10 @@ const createStyles = (colors: ThemeColors) =>
   },
   sourceChipText: {
     color: colors.textSecondary,
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '500',
+    includeFontPadding: false,
   },
   sourceChipTextActive: {
     color: colors.primary,
@@ -792,13 +1072,15 @@ const createStyles = (colors: ThemeColors) =>
     fontWeight: '600',
   },
   searchBar: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     marginHorizontal: 16,
-    marginVertical: 6,
+    marginTop: 4,
+    marginBottom: 8,
     paddingHorizontal: 12,
-    height: 38,
+    minHeight: 42,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
@@ -824,6 +1106,7 @@ const createStyles = (colors: ThemeColors) =>
     fontWeight: '600',
   },
   categoryTabs: {
+    flexShrink: 0,
     flexDirection: 'row',
     paddingHorizontal: 16,
     marginBottom: 8,
@@ -862,6 +1145,74 @@ const createStyles = (colors: ThemeColors) =>
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     marginBottom: 6,
+    gap: 8,
+  },
+  songActionsLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  localStatsBar: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  localStatsText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  localScanInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+  },
+  localScanInlineBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  clearLocalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  clearLocalBtnText: {
+    color: '#EF4444',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  localStatusDone: {
+    color: '#10B981',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  localStatusDownloading: {
+    color: colors.primary,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  localStatusFailed: {
+    color: '#EF4444',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  cachedBadgeIcon: {
+    marginRight: 6,
+  },
+  localDeleteBtn: {
+    marginLeft: 8,
+    padding: 4,
   },
   playAllBtn: {
     flexDirection: 'row',

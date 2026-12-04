@@ -5,7 +5,8 @@ import { audioPlayerService } from '../services/playback/audio-player-service';
 import { findCurrentLine, ParsedLrc } from '../core/lrc/lrc-parser';
 import { MusicTrackItem } from '../services/music-source/types';
 import { useMusicSourceStore } from '../services/music-source/music-source-store';
-import { resolveLxTrackStreamUrl } from '../services/music-source/lx-music-source';
+import { resolveLxTrackStreamUrlDetailed } from '../services/music-source/lx-music-source';
+import { useLocalMusicStore } from '../services/music-source/local-music-store';
 
 export interface MusicPlayerState {
   currentTrack: MusicTrackItem | null;
@@ -104,20 +105,40 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
     const client = clientManager.getActiveClient();
     let resolvedSong: MusicTrackItem = song;
 
-    if (song.ExternalSourceType === 'lx' && song.ExternalLazyResolve && song.ExternalSourceId) {
+    let resolveReason: string | undefined;
+    const cachedLocalUri = await useLocalMusicStore.getState().getUsableLocalUri(song.Id);
+    if (cachedLocalUri) {
+      resolvedSong = {
+        ...song,
+        ExternalAudioStreamUrl: cachedLocalUri,
+        LocalAudioUri: cachedLocalUri,
+        ExternalLazyResolve: false,
+      };
+    } else if (
+      song.ExternalSourceType === 'lx' &&
+      song.ExternalLazyResolve &&
+      song.ExternalSourceId
+    ) {
       const lxCfg = useMusicSourceStore
         .getState()
         .sources.find((s) => s.id === song.ExternalSourceId && s.type === 'lx');
       if (lxCfg && lxCfg.type === 'lx') {
-        const resolvedUrl = await resolveLxTrackStreamUrl(lxCfg, song);
-        if (resolvedUrl) {
+        const resolved = await resolveLxTrackStreamUrlDetailed(lxCfg, song);
+        if (resolved.url) {
           resolvedSong = {
             ...song,
-            ExternalAudioStreamUrl: resolvedUrl,
+            ExternalAudioStreamUrl: resolved.url,
             ExternalLazyResolve: false,
           };
+        } else {
+          resolveReason = resolved.reason;
         }
       }
+    }
+
+    if (resolvedSong.ExternalSourceType && !resolvedSong.ExternalAudioStreamUrl) {
+      const detail = resolveReason ? `（${resolveReason}）` : '，请检查音乐源配置或网络状态';
+      throw new Error(`无法解析该曲目的播放地址${detail}`);
     }
 
     if (!client && !resolvedSong.ExternalAudioStreamUrl) return;
@@ -141,7 +162,25 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
       currentLyricIndex: -1,
     });
 
-    await audioPlayerService.playTrack(resolvedSong, list, client);
+    try {
+      await audioPlayerService.playTrack(resolvedSong, list, client);
+    } catch (err) {
+      set({ isPlaying: false, isBuffering: false });
+      throw err;
+    }
+
+    const builtTrack = audioPlayerService.buildTrack(resolvedSong, client);
+    const playedStreamUrl = typeof builtTrack.url === 'string' ? builtTrack.url : '';
+    if (playedStreamUrl) {
+      void useLocalMusicStore
+        .getState()
+        .recordAndCacheTrack(
+          resolvedSong,
+          playedStreamUrl,
+          builtTrack.headers as Record<string, string> | undefined
+        )
+        .catch(() => {});
+    }
 
     // Fetch lyrics async
     const lyrics = await audioPlayerService.fetchLyrics(resolvedSong, client);

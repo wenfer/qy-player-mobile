@@ -1,6 +1,6 @@
 import { JellyfinItem } from '../api/jellyfin-client';
 
-export type MusicSourceKind = 'emby' | 'subsonic' | 'lx';
+export type MusicSourceKind = 'emby' | 'subsonic' | 'lx' | 'local';
 
 export interface SubsonicSourceConfig {
   id: string;
@@ -30,6 +30,8 @@ export type ImportedMusicSource = SubsonicSourceConfig | LxMusicSourceConfig;
 
 export interface MusicTrackItem extends JellyfinItem {
   ExternalAudioStreamUrl?: string;
+  LocalAudioUri?: string;
+  LocalFileSize?: number;
   ExternalArtworkUrl?: string;
   ExternalLrcContent?: string;
   ExternalHeaders?: Record<string, string>;

@@ -4,6 +4,7 @@ import { JellyfinClient, JellyfinItem } from '../services/api/jellyfin-client';
 import { parseLrc, findCurrentLine } from '../core/lrc/lrc-parser';
 import { useMusicStore } from '../stores/music-player-store';
 import { clientManager } from '../services/api/client-manager';
+import { LocalMusicStorageService, useLocalMusicStore } from '../services/music-source/local-music-store';
 
 // Mock TrackPlayer
 jest.mock('react-native-track-player', () => {
@@ -77,6 +78,8 @@ describe('Phase 3 Music Playback & LRC Lyrics Engine (AC-AUDIO-01 ~ AC-AUDIO-03)
 
   beforeEach(() => {
     jest.useFakeTimers();
+    LocalMusicStorageService.saveEntries([]);
+    useLocalMusicStore.setState({ entries: [] });
     clientManager.setActiveServer({
       id: 'server_1',
       name: 'Test Server',
@@ -314,6 +317,72 @@ describe('Phase 3 Music Playback & LRC Lyrics Engine (AC-AUDIO-01 ~ AC-AUDIO-03)
       expect(TrackPlayer.seekTo).toHaveBeenCalledWith(15);
       expect(useMusicStore.getState().currentTime).toBe(15);
       expect(useMusicStore.getState().currentLyricIndex).toBe(1);
+    });
+  });
+
+  describe('New Architecture Patch & External Source Error Handling', () => {
+    it('patches MusicService.kt to avoid ReactNativeHost in New Architecture', () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('fs') as { readFileSync: (filePath: string, encoding: string) => string };
+      const patchContent = fs.readFileSync(
+        'patches/react-native-track-player.patch',
+        'utf8'
+      );
+      const serviceContent = fs.readFileSync(
+        'node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt',
+        'utf8'
+      );
+
+      expect(patchContent).toContain('MusicService.kt');
+      expect(patchContent).toContain('getCurrentReactContextSafe');
+      expect(serviceContent).toContain('getCurrentReactContextSafe');
+      expect(serviceContent).not.toContain('reactNativeHost.reactInstanceManager');
+    });
+
+    it('does not fall back to Emby URLs for external tracks missing stream or artwork URL', () => {
+      const service = AudioPlayerService.getInstance();
+      const lxSong = {
+        Id: 'lx:src_1:kw:12345',
+        Name: '外部歌曲',
+        Type: 'Audio' as const,
+        Artists: ['测试歌手'],
+        ExternalSourceType: 'lx' as const,
+        ExternalSourceId: 'src_1',
+      };
+
+      const track = service.buildTrack(lxSong, mockClient);
+
+      expect(track.url).toBe('');
+      expect(track.artwork).toBeUndefined();
+      expect(track.headers).toBeUndefined();
+    });
+
+    it('rejects with a clear error when external track fails URL resolution even with active Emby client', async () => {
+      const lxSong = {
+        Id: 'lx:src_1:kw:12345',
+        Name: '外部歌曲',
+        Type: 'Audio' as const,
+        Artists: ['测试歌手'],
+        ExternalSourceType: 'lx' as const,
+        ExternalSourceId: 'src_1',
+      };
+
+      await expect(
+        useMusicStore.getState().playSong(lxSong, [lxSong])
+      ).rejects.toThrow('无法解析该曲目的播放地址，请检查音乐源配置或网络状态');
+
+      expect(TrackPlayer.play).not.toHaveBeenCalled();
+    });
+
+    it('resets isPlaying to false when TrackPlayer.play rejects during playSong', async () => {
+      (TrackPlayer.play as jest.Mock).mockRejectedValueOnce(new Error('native play error'));
+
+      await expect(
+        useMusicStore.getState().playSong(sampleSong1, [sampleSong1])
+      ).rejects.toThrow('native play error');
+
+      expect(useMusicStore.getState().isPlaying).toBe(false);
+      expect(useMusicStore.getState().isBuffering).toBe(false);
     });
   });
 });
