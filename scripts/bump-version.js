@@ -125,7 +125,7 @@ export const APP_VERSION = '${version}';
 export const APP_BUILD_NUMBER = ${versionCode};
 export const APP_NAME = 'QY Player';
 export const APP_CLIENT_ID = 'QY-Player-Mobile';
-export const APP_SDK_INFO = 'Expo SDK 57';
+export const APP_SDK_INFO = 'Expo SDK 58';
 `;
   fs.writeFileSync(VERSION_TS_PATH, versionTsContent, 'utf8');
   console.log(`Updated ${path.relative(ROOT_DIR, VERSION_TS_PATH)}`);

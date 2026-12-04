@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   FlatList,
   Modal,
-  Dimensions,
+  useWindowDimensions,
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,9 +27,10 @@ import { LrcLine } from '../../core/lrc/lrc-parser';
 import { AudioSpectrumVisualizer } from '../../components/music/AudioSpectrumVisualizer';
 import { colors } from '../../theme';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 export const MusicPlayerScreen: React.FC = () => {
+  const { width: windowWidth } = useWindowDimensions();
+  const discSize = Math.min(windowWidth * 0.76, 300);
+  const styles = useMemo(() => createStyles(discSize), [discSize]);
   const {
     currentTrack,
     playlist,
@@ -121,7 +122,7 @@ export const MusicPlayerScreen: React.FC = () => {
   // Handle scrubber tap / seek
   const handleSeekPress = (e: { nativeEvent: { locationX: number } }) => {
     if (duration <= 0) return;
-    const barWidth = SCREEN_WIDTH - 48;
+    const barWidth = Math.max(1, windowWidth - 48);
     const clickRatio = Math.max(0, Math.min(1, e.nativeEvent.locationX / barWidth));
     const targetSeconds = clickRatio * duration;
     seekTo(targetSeconds);
@@ -135,7 +136,7 @@ export const MusicPlayerScreen: React.FC = () => {
       onRequestClose={closePlayerModal}
     >
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <StatusBar barStyle="light-content" backgroundColor="#0B0E14" />
+        <StatusBar barStyle="light-content" />
 
         {/* 1. Top Header Bar */}
         <View style={styles.headerBar}>
@@ -501,9 +502,8 @@ export const MusicPlayerScreen: React.FC = () => {
   );
 };
 
-const DISC_SIZE = Math.min(SCREEN_WIDTH * 0.76, 300);
-
-const styles = StyleSheet.create({
+const createStyles = (discSize: number) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0B0E14',
@@ -553,8 +553,8 @@ const styles = StyleSheet.create({
   },
   // Vinyl styles
   vinylContainer: {
-    width: DISC_SIZE + 40,
-    height: DISC_SIZE + 40,
+    width: discSize + 40,
+    height: discSize + 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -595,9 +595,9 @@ const styles = StyleSheet.create({
     borderColor: '#9CA3AF',
   },
   vinylDisc: {
-    width: DISC_SIZE,
-    height: DISC_SIZE,
-    borderRadius: DISC_SIZE / 2,
+    width: discSize,
+    height: discSize,
+    borderRadius: discSize / 2,
     backgroundColor: '#111827',
     alignItems: 'center',
     justifyContent: 'center',
@@ -611,32 +611,32 @@ const styles = StyleSheet.create({
   },
   grooveRing1: {
     position: 'absolute',
-    width: DISC_SIZE - 24,
-    height: DISC_SIZE - 24,
-    borderRadius: (DISC_SIZE - 24) / 2,
+    width: discSize - 24,
+    height: discSize - 24,
+    borderRadius: (discSize - 24) / 2,
     borderWidth: 1,
     borderColor: '#1E293B',
   },
   grooveRing2: {
     position: 'absolute',
-    width: DISC_SIZE - 50,
-    height: DISC_SIZE - 50,
-    borderRadius: (DISC_SIZE - 50) / 2,
+    width: discSize - 50,
+    height: discSize - 50,
+    borderRadius: (discSize - 50) / 2,
     borderWidth: 1,
     borderColor: '#1E293B',
   },
   grooveRing3: {
     position: 'absolute',
-    width: DISC_SIZE - 80,
-    height: DISC_SIZE - 80,
-    borderRadius: (DISC_SIZE - 80) / 2,
+    width: discSize - 80,
+    height: discSize - 80,
+    borderRadius: (discSize - 80) / 2,
     borderWidth: 1,
     borderColor: '#1E293B',
   },
   centerLabel: {
-    width: DISC_SIZE * 0.56,
-    height: DISC_SIZE * 0.56,
-    borderRadius: (DISC_SIZE * 0.56) / 2,
+    width: discSize * 0.56,
+    height: discSize * 0.56,
+    borderRadius: (discSize * 0.56) / 2,
     overflow: 'hidden',
     backgroundColor: '#1E293B',
     alignItems: 'center',

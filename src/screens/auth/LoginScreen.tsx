@@ -22,7 +22,7 @@ import { ServerType } from '../../services/storage/types';
 import { useToast } from '../../components/common/Toast';
 import { QRScannerModal } from '../../components/auth/QRScannerModal';
 import { LanDiscoveryModal } from '../../components/auth/LanDiscoveryModal';
-import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
+import { UnifiedSourceManagerModal } from '../../components/media-source/UnifiedSourceManagerModal';
 import { DiscoveredServer } from '../../services/discovery/lan-discovery';
 import { ThemeColors, useAppTheme } from '../../theme';
 import { BRAND_ASSETS } from '../../theme/brand-assets';
@@ -104,10 +104,7 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -365,14 +362,10 @@ export const LoginScreen: React.FC = () => {
       />
 
       {/* Server Switcher Modal */}
-      <ServerSwitcherModal
+      <UnifiedSourceManagerModal
         visible={showServerSwitcher}
+        initialTab="sources"
         onClose={() => setShowServerSwitcher(false)}
-        onAddNewServer={() => {
-          setUrl('');
-          setUsername('');
-          setPassword('');
-        }}
       />
     </SafeAreaView>
   );

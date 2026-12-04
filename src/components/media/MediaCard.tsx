@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { clientManager } from '../../services/api/client-manager';
 import { extractMediaSpecs } from '../../services/playback/media-spec-helper';
@@ -301,25 +300,23 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           item.CommunityRating &&
           item.CommunityRating > 0 &&
           !isBackdrop && (
-            <BlurView
-              intensity={70}
-              tint="dark"
+            <View
               style={[styles.ratingBadge, isCompact && styles.ratingBadgeCompact]}
             >
               <MaterialCommunityIcons name="star" size={isCompact ? 9 : 11} color={colors.gold} />
               <Text style={[styles.ratingText, isCompact && styles.ratingTextCompact]}>
                 {item.CommunityRating.toFixed(1)}
               </Text>
-            </BlurView>
+            </View>
           )
         )}
 
         {/* Play Icon Overlay on Backdrops */}
         {isBackdrop && (
           <View style={styles.playOverlay}>
-            <BlurView intensity={75} tint="systemThinMaterial" style={styles.playIconCircle}>
+            <View style={styles.playIconCircle}>
               <MaterialCommunityIcons name="play" size={22} color="#FFFFFF" style={{ marginLeft: 2 }} />
-            </BlurView>
+            </View>
           </View>
         )}
 
@@ -395,7 +392,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 6,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: 'rgba(11, 14, 20, 0.78)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
@@ -413,13 +410,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   ratingText: {
     color: '#FFFFFF',
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
     marginLeft: 3,
   },
   ratingTextCompact: {
-    fontSize: 9,
+    fontSize: 11,
     marginLeft: 2,
   },
   playOverlay: {
@@ -432,9 +429,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    backgroundColor: 'rgba(11, 14, 20, 0.58)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.6)',
+    borderColor: 'rgba(255, 255, 255, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -469,7 +466,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '400',
   },
   subtitleCompact: {
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 1,
   },
 
@@ -547,7 +544,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   listMetaDot: {
     color: colors.textMuted,
-    fontSize: 10,
+    fontSize: 11,
   },
   listSpecBadge: {
     paddingHorizontal: 5,
@@ -557,7 +554,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   listSpecBadgeText: {
     color: colors.primary,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   listHdrBadge: {
@@ -597,12 +594,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   sourceBadgeText: {
     color: '#FFFFFF',
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
   badgeTextCompact: {
-    fontSize: 8,
+    fontSize: 11,
   },
   selectBadge: {
     position: 'absolute',
@@ -644,7 +641,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   resolutionBadgeText: {
     color: '#93C5FD',
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
   },
 });

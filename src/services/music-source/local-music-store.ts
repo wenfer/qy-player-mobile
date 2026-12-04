@@ -2,7 +2,14 @@ import { create } from 'zustand';
 import * as FileSystem from 'expo-file-system/legacy';
 import { storageService } from '../storage/storage-service';
 import { MusicTrackItem } from './types';
-import { ScannedLocalAudio, SUPPORTED_AUDIO_EXTENSIONS } from './local-music-scanner';
+import {
+  evaluateLocalAudioFilter,
+  extractFileNameFromUri,
+  LocalAudioFilterOptions,
+  probeLocalAudioFileSize,
+  ScannedLocalAudio,
+  SUPPORTED_AUDIO_EXTENSIONS,
+} from './local-music-scanner';
 
 export const LOCAL_MUSIC_PLAYLIST_KEY = '@qy_local_music_playlist_v1';
 export const LOCAL_MUSIC_CACHE_DIR = `${FileSystem.documentDirectory || ''}local_music/`;
@@ -81,7 +88,11 @@ export interface LocalMusicStore {
   retryDownload: (id: string) => Promise<void>;
   getUsableLocalUri: (id: string) => Promise<string | null>;
   addScannedTracks: (files: ScannedLocalAudio[]) => { added: number; skipped: number };
+  pruneFilteredScannedTracks: (
+    options: LocalAudioFilterOptions
+  ) => Promise<{ removed: number }>;
   removeTrack: (id: string) => Promise<{ deletedFile: boolean }>;
+  removeTracks: (ids: string[]) => Promise<{ removedCount: number; deletedFiles: number }>;
   clearPlaylist: () => Promise<{ deletedFiles: number }>;
   getTotalCachedBytes: () => number;
   isTrackCached: (id: string) => boolean;
@@ -370,6 +381,66 @@ export const useLocalMusicStore = create<LocalMusicStore>((set, get) => {
       return { added: newEntries.length, skipped };
     },
 
+    pruneFilteredScannedTracks: async (options) => {
+      const current = get().entries;
+      if (current.length === 0) return { removed: 0 };
+
+      const minBytes = Math.max(0, options.minFileSizeBytes ?? 0);
+      const keptEntries: LocalMusicEntry[] = [];
+      let removed = 0;
+      let changed = false;
+
+      for (const entry of current) {
+        if (entry.origin !== 'scanned') {
+          keptEntries.push(entry);
+          continue;
+        }
+
+        const uri = entry.localUri || entry.track.LocalAudioUri || '';
+        const filename = uri ? extractFileNameFromUri(uri) : entry.track.Name;
+        let fileSize = entry.fileSize ?? entry.track.LocalFileSize;
+
+        if (fileSize === undefined && minBytes > 0 && uri.startsWith('file://')) {
+          fileSize = await probeLocalAudioFileSize(uri);
+        }
+
+        const verdict = evaluateLocalAudioFilter(
+          {
+            uri,
+            filename,
+            fileSize,
+          },
+          options
+        );
+
+        if (!verdict.included) {
+          removed += 1;
+          changed = true;
+          continue;
+        }
+
+        if (fileSize !== undefined && entry.fileSize === undefined) {
+          changed = true;
+          keptEntries.push({
+            ...entry,
+            fileSize,
+            track: {
+              ...entry.track,
+              LocalFileSize: fileSize,
+            },
+          });
+        } else {
+          keptEntries.push(entry);
+        }
+      }
+
+      if (changed) {
+        persist(keptEntries);
+      }
+
+      return { removed };
+    },
+
     removeTrack: async (id) => {
       const task = activeMusicDownloads.get(id);
       if (task) {
@@ -391,18 +462,36 @@ export const useLocalMusicStore = create<LocalMusicStore>((set, get) => {
       return { deletedFile: false };
     },
 
-    clearPlaylist: async () => {
-      const tasks = Array.from(activeMusicDownloads.entries());
-      activeMusicDownloads.clear();
-      await Promise.all(tasks.map(([, task]) => task.pauseAsync().catch(() => {})));
+    removeTracks: async (ids) => {
+      const idSet = new Set(ids.filter(Boolean));
+      if (idSet.size === 0) {
+        return { removedCount: 0, deletedFiles: 0 };
+      }
 
-      const prevEntries = get().entries;
-      persist([]);
+      const tasksToPause: FileSystem.DownloadResumable[] = [];
+      for (const id of idSet) {
+        const task = activeMusicDownloads.get(id);
+        if (task) {
+          activeMusicDownloads.delete(id);
+          tasksToPause.push(task);
+        }
+      }
+      if (tasksToPause.length > 0) {
+        await Promise.all(tasksToPause.map((task) => task.pauseAsync().catch(() => {})));
+      }
+
+      const current = get().entries;
+      const removedEntries = current.filter((e) => idSet.has(e.id));
+      if (removedEntries.length === 0) {
+        return { removedCount: 0, deletedFiles: 0 };
+      }
+
+      const remainingEntries = current.filter((e) => !idSet.has(e.id));
+      persist(remainingEntries);
 
       let deletedFiles = 0;
       const deletedUris = new Set<string>();
-
-      for (const entry of prevEntries) {
+      for (const entry of removedEntries) {
         if (
           entry.localUri &&
           (entry.origin === 'cached' || isManagedCacheFile(entry.localUri)) &&
@@ -414,23 +503,16 @@ export const useLocalMusicStore = create<LocalMusicStore>((set, get) => {
         }
       }
 
-      try {
-        const dirInfo = await FileSystem.getInfoAsync(LOCAL_MUSIC_CACHE_DIR);
-        if (dirInfo.exists && dirInfo.isDirectory) {
-          const leftovers = await FileSystem.readDirectoryAsync(LOCAL_MUSIC_CACHE_DIR);
-          for (const filename of leftovers) {
-            const fullUri = `${LOCAL_MUSIC_CACHE_DIR}${filename}`;
-            if (!deletedUris.has(fullUri)) {
-              await FileSystem.deleteAsync(fullUri, { idempotent: true }).catch(() => {});
-              deletedFiles += 1;
-            }
-          }
-        }
-      } catch {
-        // ignore directory sweep error
-      }
+      return { removedCount: removedEntries.length, deletedFiles };
+    },
 
-      return { deletedFiles };
+    clearPlaylist: async () => {
+      const tasks = Array.from(activeMusicDownloads.entries());
+      activeMusicDownloads.clear();
+      await Promise.all(tasks.map(([, task]) => task.pauseAsync().catch(() => {})));
+
+      persist([]);
+      return { deletedFiles: 0 };
     },
 
     getTotalCachedBytes: () => {

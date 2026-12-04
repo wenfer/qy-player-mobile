@@ -6,13 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { useAuthStore } from '../../stores/auth-store';
-import { usePan115Store } from '../../stores/pan115-store';
-import { useCustomSources } from '../../services/storage/use-custom-sources';
+import { useToast } from '../../components/common/Toast';
 import {
   useWatchHistoryStore,
   formatRelativeWatchTime,
@@ -35,8 +35,6 @@ export interface ProfileScreenProps {
   onPlayOffline?: (item: DownloadItem) => void;
   onPlayLocalVideo?: (video: LocalVideoFile) => void;
   onOpenSourceCenter?: () => void;
-  onOpenLibrariesMode?: (mode: 'server' | 'custom' | 'pan115') => void;
-  onOpenMusic?: () => void;
 }
 
 function recordToJellyfinItem(record: WatchHistoryRecord): JellyfinItem {
@@ -71,14 +69,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onPlayOffline,
   onPlayLocalVideo,
   onOpenSourceCenter,
-  onOpenLibrariesMode,
-  onOpenMusic,
 }) => {
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const { activeServer, reconnectStatus } = useAuthStore();
-  const { isLoggedIn: isPan115LoggedIn, user: pan115User } = usePan115Store();
-  const customSources = useCustomSources();
+  const { activeServer, reconnectStatus, logout } = useAuthStore();
+  const { showInfo } = useToast();
 
   const { records: watchHistoryRecords } = useWatchHistoryStore();
   const { playlists } = usePlaylistStore();
@@ -105,12 +100,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   );
   const recentRecords = useMemo(() => watchHistoryRecords.slice(0, 5), [watchHistoryRecords]);
 
+  const handleConfirmLogout = () => {
+    Alert.alert('退出登录', '确定要退出当前服务器吗？', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '退出',
+        style: 'destructive',
+        onPress: () => {
+          logout();
+          showInfo('已退出登录');
+        },
+      },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -146,41 +152,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 activeOpacity={0.75}
               >
                 <Text style={styles.switchChipText}>{activeServer ? '切换' : '连接'}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.quickSourceBadgesRow}>
-            <TouchableOpacity
-              style={styles.quickSourceBadge}
-              onPress={() => onOpenLibrariesMode?.('custom')}
-              activeOpacity={0.75}
-            >
-              <MaterialCommunityIcons name="folder-network-outline" size={14} color={colors.primary} />
-              <Text style={styles.quickSourceBadgeText}>
-                挂载源 · {customSources.length}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickSourceBadge}
-              onPress={() => onOpenLibrariesMode?.('pan115')}
-              activeOpacity={0.75}
-            >
-              <MaterialCommunityIcons name="cloud-outline" size={14} color={colors.primary} />
-              <Text style={styles.quickSourceBadgeText}>
-                115 网盘{isPan115LoggedIn ? ` · ${pan115User?.userName || '已登录'}` : ' · 未登录'}
-              </Text>
-            </TouchableOpacity>
-
-            {onOpenMusic && (
-              <TouchableOpacity
-                style={styles.quickSourceBadge}
-                onPress={onOpenMusic}
-                activeOpacity={0.75}
-              >
-                <MaterialCommunityIcons name="music-circle-outline" size={14} color={colors.primary} />
-                <Text style={styles.quickSourceBadgeText}>音乐库</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -254,6 +225,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
             <Text style={styles.cardTitle}>最近观看</Text>
+            {watchHistoryRecords.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setShowHistory(true)}
+                activeOpacity={0.75}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.sectionMore}>全部</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {recentRecords.length === 0 ? (
@@ -301,6 +281,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
               <Text style={styles.cardTitle}>离线就绪</Text>
+              <TouchableOpacity
+                onPress={() => setShowDownloadCenter(true)}
+                activeOpacity={0.75}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.sectionMore}>全部</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.recentList}>
@@ -331,6 +318,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               ))}
             </View>
           </View>
+        )}
+
+        {activeServer && (
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={handleConfirmLogout}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="logout" size={18} color={colors.error} />
+            <Text style={styles.logoutButtonText}>退出登录</Text>
+          </TouchableOpacity>
         )}
       </ScrollView>
 
@@ -431,29 +429,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  quickSourceBadgesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  quickSourceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.surfaceSub,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  quickSourceBadgeText: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
   hubGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -553,5 +528,22 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11.5,
     marginTop: 2,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    paddingVertical: 13,
+    marginTop: 4,
+    gap: 6,
+  },
+  logoutButtonText: {
+    color: colors.error,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

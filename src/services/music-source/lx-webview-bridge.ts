@@ -155,7 +155,7 @@ class LxWebViewBridge {
             hasHandler: false,
             error: 'Script initialization timed out',
           });
-        }, 12000);
+        }, 15000);
 
         this.pendingInitCalls.set(callId, {
           resolve: (res) => {
@@ -196,6 +196,18 @@ class LxWebViewBridge {
       return await runInit;
     } finally {
       this.inFlightInits.delete(scriptKey);
+    }
+  }
+
+  public clearScriptCache(sourceId?: string): void {
+    if (!sourceId) {
+      this.loadedScripts.clear();
+      return;
+    }
+    for (const key of this.loadedScripts.keys()) {
+      if (key.startsWith(`${sourceId}:`)) {
+        this.loadedScripts.delete(key);
+      }
     }
   }
 
@@ -300,6 +312,7 @@ class LxWebViewBridge {
             method?: string;
             headers?: Record<string, unknown>;
             body?: unknown;
+            json?: unknown;
             form?: Record<string, unknown>;
             timeout?: number;
           })
@@ -320,12 +333,21 @@ class LxWebViewBridge {
         }
       }
     }
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent')) {
+      headers['User-Agent'] = 'lx-music-mobile/2.0.0';
+    }
 
+    const method = (opts.method || 'GET').toUpperCase();
     let requestBody: string | undefined;
     if (opts.form && typeof opts.form === 'object') {
       requestBody = serializeFormUrlEncoded(opts.form);
       if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
         headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      }
+    } else if (opts.json !== undefined) {
+      requestBody = JSON.stringify(opts.json);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = 'application/json';
       }
     } else if (opts.body !== undefined) {
       if (typeof opts.body === 'string') {
@@ -337,12 +359,13 @@ class LxWebViewBridge {
         }
       }
     }
+    const finalBody = method === 'GET' || method === 'HEAD' ? undefined : requestBody;
 
     try {
       const res = await fetch(url, {
-        method: (opts.method || 'GET').toUpperCase(),
+        method,
         headers,
-        body: requestBody,
+        body: finalBody,
         signal: controller.signal,
       });
       const text = await res.text();

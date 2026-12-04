@@ -6,9 +6,11 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
+import { getReduceTransparencyEnabled } from '../../theme';
 
 export interface StatsForNerdsData {
   mediaTitle?: string;
@@ -58,6 +60,8 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
   onClose,
   data,
 }) => {
+  const useGlass = Platform.OS === 'ios' && !getReduceTransparencyEnabled();
+
   if (!visible) return null;
 
   return (
@@ -68,8 +72,8 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.hudCard}>
-          <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={[styles.hudCard, !useGlass && styles.hudCardOpaque]}>
+          {useGlass && <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />}
 
           {/* Header */}
           <View style={styles.headerRow}>
@@ -81,6 +85,8 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="关闭播放统计"
             >
               <MaterialCommunityIcons name="close" size={18} color="#E2E8F0" />
             </TouchableOpacity>
@@ -268,6 +274,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 20,
     elevation: 20,
+  },
+  hudCardOpaque: {
+    backgroundColor: '#12161F',
   },
   headerRow: {
     flexDirection: 'row',

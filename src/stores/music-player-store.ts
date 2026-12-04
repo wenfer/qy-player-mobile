@@ -128,6 +128,7 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
           resolvedSong = {
             ...song,
             ExternalAudioStreamUrl: resolved.url,
+            ExternalHeaders: resolved.headers || song.ExternalHeaders,
             ExternalLazyResolve: false,
           };
         } else {

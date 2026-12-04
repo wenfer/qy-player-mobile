@@ -7,7 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   StatusBar,
-  Dimensions,
+  useWindowDimensions,
   Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
@@ -21,8 +21,6 @@ import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115
 import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface Pan115PlayPayload {
   name: string;
@@ -46,7 +44,8 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   isFocused = true,
 }) => {
   const { colors, isDark } = useAppTheme();
-  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const { width: windowWidth } = useWindowDimensions();
+  const styles = React.useMemo(() => createStyles(colors, windowWidth), [colors, windowWidth]);
   const { showError } = useToast();
   const {
     isLoggedIn,
@@ -68,7 +67,7 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   const [resolvingPickcode, setResolvingPickcode] = useState<string | null>(null);
 
   const isFocusedRef = useRef(isFocused);
-  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const savedScrollOffsetRef = useRef(0);
   const isRestoringScrollRef = useRef(false);
   const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -417,16 +416,13 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {mainContent}
     </SafeAreaView>
   );
 };
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({
+const createStyles = (colors: ThemeColors, windowWidth: number) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -620,7 +616,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 10,
   },
   folderCard: {
-    width: (SCREEN_WIDTH - 52) / 3,
+    width: (windowWidth - 52) / 3,
     backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 10,
@@ -646,7 +642,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: 12,
   },
   mediaCard: {
-    width: (SCREEN_WIDTH - 44) / 2,
+    width: (windowWidth - 44) / 2,
     backgroundColor: colors.surface,
     borderRadius: 10,
     overflow: 'hidden',
@@ -687,7 +683,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   ratingText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },

@@ -2,7 +2,7 @@
   "expo": {
     "name": "QY-PLAYER",
     "slug": "qy-player-mobile",
-    "version": "26.49.08",
+    "version": "26.49.10",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -20,13 +20,13 @@
           "audio"
         ]
       },
-      "buildNumber": "264908"
+      "buildNumber": "264910"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264908,
+      "versionCode": 264910,
       "adaptiveIcon": {
-        "backgroundColor": "#0B0E14",
+        "backgroundColor": "#F5F6FA",
         "foregroundImage": "./assets/brand/android-icon-foreground.png",
         "backgroundImage": "./assets/brand/android-icon-background.png",
         "monochromeImage": "./assets/brand/android-icon-monochrome.png"
@@ -82,7 +82,9 @@
           }
         }
       ],
-      "@preeternal/react-native-cookie-manager"
+      "@preeternal/react-native-cookie-manager",
+      "expo-image",
+      "expo-status-bar"
     ],
     "web": {
       "favicon": "./assets/brand/favicon-48.png"

@@ -101,6 +101,7 @@ function createLxRequestBridge(onPendingChange?: (delta: number) => void) {
           method?: string;
           headers?: Record<string, unknown>;
           body?: unknown;
+          json?: unknown;
           form?: Record<string, unknown>;
           timeout?: number;
         }
@@ -124,12 +125,21 @@ function createLxRequestBridge(onPendingChange?: (delta: number) => void) {
         }
       }
     }
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent')) {
+      headers['User-Agent'] = 'lx-music-mobile/2.0.0';
+    }
 
+    const method = (opts.method || 'GET').toUpperCase();
     let requestBody: string | undefined;
     if (opts.form && typeof opts.form === 'object') {
       requestBody = serializeFormUrlEncoded(opts.form);
       if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
         headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      }
+    } else if (opts.json !== undefined) {
+      requestBody = JSON.stringify(opts.json);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = 'application/json';
       }
     } else if (opts.body !== undefined) {
       if (typeof opts.body === 'string') {
@@ -141,13 +151,14 @@ function createLxRequestBridge(onPendingChange?: (delta: number) => void) {
         }
       }
     }
+    const finalBody = method === 'GET' || method === 'HEAD' ? undefined : requestBody;
 
     onPendingChange?.(1);
 
     fetch(url, {
-      method: (opts.method || 'GET').toUpperCase(),
+      method,
       headers,
-      body: requestBody,
+      body: finalBody,
       signal: controller.signal,
     })
       .then(async (res) => {
@@ -354,31 +365,159 @@ export async function ensureLxScriptRuntime(
   return runtime;
 }
 
+export function normalizeLxImportUrl(rawInput: string): string {
+  let candidate = (rawInput || '').trim();
+  if (!candidate) {
+    throw new Error('请输入有效的音乐源链接（支持 http/https 或 lxmusic:// 链接）');
+  }
+
+  // Extract from lxmusic:// URL scheme (e.g., lxmusic://script/import?url=...)
+  const schemeMatch = candidate.match(/lxmusic:\/\/[^\s"'<>]+/i);
+  if (schemeMatch) {
+    const schemeUrl = schemeMatch[0];
+    const qIdx = schemeUrl.indexOf('?');
+    if (qIdx >= 0) {
+      const queryStr = schemeUrl.slice(qIdx + 1);
+      for (const pair of queryStr.split('&')) {
+        const eqIdx = pair.indexOf('=');
+        const key = (eqIdx >= 0 ? pair.slice(0, eqIdx) : pair).trim().toLowerCase();
+        const rawVal = eqIdx >= 0 ? pair.slice(eqIdx + 1) : '';
+        if ((key === 'url' || key === 'src' || key === 'scripturl') && rawVal) {
+          try {
+            candidate = decodeURIComponent(rawVal.trim());
+          } catch {
+            candidate = rawVal.trim();
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // Extract first http(s) URL from pasted share text and trim trailing punctuation
+  const httpMatch = candidate.match(/https?:\/\/[^\s"'<>]+/i);
+  if (httpMatch) {
+    candidate = httpMatch[0].replace(/[.,;!?，。；！？」）】\]'"]+$/g, '');
+  }
+
+  // Auto-convert GitHub & Gitee blob web pages to raw file URLs
+  const githubBlobMatch = candidate.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i
+  );
+  if (githubBlobMatch) {
+    candidate = `https://raw.githubusercontent.com/${githubBlobMatch[1]}/${githubBlobMatch[2]}/${githubBlobMatch[3]}/${githubBlobMatch[4]}`;
+  } else {
+    const giteeBlobMatch = candidate.match(
+      /^https?:\/\/gitee\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i
+    );
+    if (giteeBlobMatch) {
+      candidate = `https://gitee.com/${giteeBlobMatch[1]}/${giteeBlobMatch[2]}/raw/${giteeBlobMatch[3]}/${giteeBlobMatch[4]}`;
+    }
+  }
+
+  if (!/^https?:\/\//i.test(candidate)) {
+    throw new Error('请输入有效的音乐源链接（支持 http/https 或 lxmusic:// 链接）');
+  }
+
+  return candidate;
+}
+
+interface ParsedLxJsonEntry {
+  name?: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  apiEndpoint?: string;
+  apiUrl?: string;
+  serverUrl?: string;
+  baseUrl?: string;
+  url?: string;
+  scriptUrl?: string;
+  script?: string;
+  rawScript?: string;
+  sources?: Record<string, unknown> | string[];
+}
+
+function selectJsonManifestEntry(parsed: unknown): ParsedLxJsonEntry {
+  if (Array.isArray(parsed)) {
+    const first = parsed.find(
+      (item): item is ParsedLxJsonEntry =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        Boolean(
+          (item as ParsedLxJsonEntry).scriptUrl ||
+            (item as ParsedLxJsonEntry).url ||
+            (item as ParsedLxJsonEntry).apiEndpoint ||
+            (item as ParsedLxJsonEntry).apiUrl ||
+            (item as ParsedLxJsonEntry).rawScript ||
+            (item as ParsedLxJsonEntry).script
+        )
+    );
+    if (!first) {
+      throw new Error('JSON 配置数组中未包含有效的音乐源字段');
+    }
+    return first;
+  }
+  if (parsed && typeof parsed === 'object') {
+    return parsed as ParsedLxJsonEntry;
+  }
+  throw new Error('未识别到有效的洛雪音乐源脚本或 JSON 配置');
+}
+
 export function parseLxMusicSource(
   rawContent: string,
   scriptUrl?: string
 ): ParsedLxSourceMetadata {
-  const trimmed = rawContent.trim();
+  const trimmed = rawContent.replace(/^\uFEFF/, '').trim();
   if (!trimmed) {
     throw new Error('音乐源内容为空');
   }
 
-  // Try JSON format first
-  if (trimmed.startsWith('{')) {
-    const parsed = JSON.parse(trimmed) as {
-      name?: string;
-      version?: string;
-      author?: string;
-      description?: string;
-      apiEndpoint?: string;
-      url?: string;
-      sources?: Record<string, unknown> | string[];
-    };
+  // Try JSON format first (object or array manifest)
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const parsedRaw = JSON.parse(trimmed) as unknown;
+    const parsed = selectJsonManifestEntry(parsedRaw);
     const platforms = Array.isArray(parsed.sources)
       ? parsed.sources.map(String)
       : parsed.sources && typeof parsed.sources === 'object'
         ? Object.keys(parsed.sources)
         : DEFAULT_PLATFORMS;
+
+    const inlineScript =
+      typeof parsed.rawScript === 'string' && parsed.rawScript.trim()
+        ? parsed.rawScript.trim()
+        : typeof parsed.script === 'string' && !/^https?:\/\//i.test(parsed.script.trim())
+          ? parsed.script.trim()
+          : undefined;
+
+    if (inlineScript) {
+      const innerMeta = parseLxMusicSource(
+        inlineScript,
+        parsed.scriptUrl || scriptUrl
+      );
+      return {
+        ...innerMeta,
+        name: parsed.name?.trim() || innerMeta.name,
+        version: parsed.version || innerMeta.version,
+        author: parsed.author || innerMeta.author,
+        description: parsed.description || innerMeta.description,
+        supportedPlatforms:
+          innerMeta.supportedPlatforms.length > 0
+            ? innerMeta.supportedPlatforms
+            : platforms,
+      };
+    }
+
+    const endpointCandidates = [
+      parsed.apiEndpoint,
+      parsed.apiUrl,
+      parsed.serverUrl,
+      parsed.baseUrl,
+      parsed.url,
+    ];
+    const resolvedEndpoint = endpointCandidates.find(
+      (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim()) && !isNonApiDocUrl(u.trim())
+    )?.trim();
 
     return {
       name: parsed.name?.trim() || '自定义洛雪源',
@@ -386,9 +525,14 @@ export function parseLxMusicSource(
       author: parsed.author,
       description: parsed.description,
       supportedPlatforms: platforms.length > 0 ? platforms : DEFAULT_PLATFORMS,
-      apiEndpoint: parsed.apiEndpoint || parsed.url,
-      rawScript: trimmed,
-      scriptUrl,
+      apiEndpoint: resolvedEndpoint,
+      rawScript: JSON.stringify(parsed),
+      scriptUrl:
+        (typeof parsed.scriptUrl === 'string' && parsed.scriptUrl.trim()) ||
+        (typeof parsed.script === 'string' && /^https?:\/\//i.test(parsed.script.trim())
+          ? parsed.script.trim()
+          : undefined) ||
+        scriptUrl,
     };
   }
 
@@ -406,6 +550,7 @@ export function parseLxMusicSource(
     trimmed.includes('EVENT_NAMES') ||
     trimmed.includes('globalThis.lx') ||
     trimmed.includes('musicUrl') ||
+    /\blx\.(?:on|send|request)\b/.test(trimmed) ||
     Boolean(runtime && (runtime.handler !== null || runtime.platforms.length > 0));
 
   if (!hasLxMarkers) {
@@ -427,63 +572,188 @@ export function parseLxMusicSource(
 
 export async function fetchAndParseLxMusicSource(
   scriptUrl: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  depth = 0
 ): Promise<ParsedLxSourceMetadata> {
-  const cleanUrl = scriptUrl.trim();
-  if (!/^https?:\/\//i.test(cleanUrl)) {
-    throw new Error('请输入有效的 http/https 脚本链接');
-  }
+  const cleanUrl = normalizeLxImportUrl(scriptUrl);
   const res = await fetchWithTimeout(
     cleanUrl,
-    signal ? { signal } : undefined,
+    {
+      headers: {
+        Accept: '*/*',
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+      },
+      ...(signal ? { signal } : {}),
+    },
     12000,
     '连接洛雪音乐源超时，请检查链接或网络状态'
   );
   if (!res.ok) {
     throw new Error(`拉取失败 (HTTP ${res.status})`);
   }
-  const text = await withTimeout(res.text(), 12000, {
-    message: '读取洛雪音乐源内容超时，请检查网络连接',
-  });
+  const text = (
+    await withTimeout(res.text(), 12000, {
+      message: '读取洛雪音乐源内容超时，请检查网络连接',
+    })
+  ).replace(/^\uFEFF/, '');
+
   if (signal?.aborted) {
     const abortErr = new Error('已取消导入');
     abortErr.name = 'AbortError';
     throw abortErr;
   }
-  return parseLxMusicSource(text, cleanUrl);
+
+  const trimmed = text.trim();
+  if (/^<!doctype\s+html\b|^<html\b/i.test(trimmed)) {
+    throw new Error('该链接返回的是网页 HTML 而非音乐源脚本，请使用 Raw 直链或正确的脚本地址');
+  }
+
+  // Follow JSON manifest remote scriptUrl one level deep if it delegates to a JS file
+  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && depth < 1) {
+    try {
+      const entry = selectJsonManifestEntry(JSON.parse(trimmed));
+      const remoteScript =
+        (typeof entry.scriptUrl === 'string' && entry.scriptUrl.trim()) ||
+        (typeof entry.script === 'string' && /^https?:\/\//i.test(entry.script.trim())
+          ? entry.script.trim()
+          : undefined);
+      const hasInlineScript =
+        typeof entry.rawScript === 'string' && entry.rawScript.trim().length > 0;
+      if (remoteScript && !hasInlineScript) {
+        const inner = await fetchAndParseLxMusicSource(remoteScript, signal, depth + 1);
+        return {
+          ...inner,
+          name: entry.name?.trim() || inner.name,
+          version: entry.version || inner.version,
+          author: entry.author || inner.author,
+          description: entry.description || inner.description,
+          scriptUrl: cleanUrl,
+        };
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw err;
+      }
+      // Fall through to normal parseLxMusicSource handling
+    }
+  }
+
+  return parseLxMusicSource(trimmed, cleanUrl);
 }
 
-function extractHttpUrl(resolved: unknown): string | null {
+export interface LxVerifyResult {
+  ok: boolean;
+  platforms: string[];
+  sources: Record<string, LxSourceDeclaration>;
+  error?: string;
+}
+
+export async function verifyLxMusicSource(
+  source: LxMusicSourceConfig
+): Promise<LxVerifyResult> {
+  const isJsScript = Boolean(source.rawScript && !source.rawScript.trim().startsWith('{'));
+  if (isJsScript) {
+    if (lxWebViewBridge.isAvailable()) {
+      const initRes = await lxWebViewBridge.initScript(source);
+      const platforms =
+        initRes.platforms.length > 0 ? initRes.platforms : source.supportedPlatforms;
+      return {
+        ok: initRes.hasHandler,
+        platforms,
+        sources: initRes.sources,
+        error: initRes.hasHandler
+          ? undefined
+          : initRes.error || '脚本未注册播放解析器（lx.on request）',
+      };
+    }
+
+    if (!isHermesEngine()) {
+      const runtime = await ensureLxScriptRuntime(source);
+      const platforms =
+        runtime && runtime.platforms.length > 0
+          ? runtime.platforms
+          : source.supportedPlatforms;
+      const ok = Boolean(runtime?.handler);
+      return {
+        ok,
+        platforms,
+        sources: runtime?.sources || {},
+        error: ok
+          ? undefined
+          : runtime?.error || '脚本未注册播放解析器（lx.on request）',
+      };
+    }
+
+    return {
+      ok: true,
+      platforms: source.supportedPlatforms,
+      sources: {},
+    };
+  }
+
+  const hasValidEndpoint = Boolean(
+    source.apiEndpoint && !isNonApiDocUrl(source.apiEndpoint)
+  );
+  return {
+    ok: hasValidEndpoint,
+    platforms: source.supportedPlatforms,
+    sources: {},
+    error: hasValidEndpoint ? undefined : '音乐源缺少有效的脚本执行器或 API 接口地址',
+  };
+}
+
+function normalizeHeaderRecord(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v !== undefined && v !== null && String(v).trim().length > 0) {
+      out[k] = String(v);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function extractStreamResult(resolved: unknown): {
+  url: string | null;
+  headers?: Record<string, string>;
+} {
   if (typeof resolved === 'string' && /^https?:\/\//i.test(resolved)) {
-    return resolved;
+    return { url: resolved };
   }
   if (resolved && typeof resolved === 'object') {
     const obj = resolved as {
       url?: unknown;
       musicUrl?: unknown;
+      headers?: unknown;
       data?: unknown;
     };
+    const topHeaders = normalizeHeaderRecord(obj.headers);
     if (typeof obj.url === 'string' && /^https?:\/\//i.test(obj.url)) {
-      return obj.url;
+      return { url: obj.url, headers: topHeaders };
     }
     if (typeof obj.musicUrl === 'string' && /^https?:\/\//i.test(obj.musicUrl)) {
-      return obj.musicUrl;
+      return { url: obj.musicUrl, headers: topHeaders };
     }
     if (typeof obj.data === 'string' && /^https?:\/\//i.test(obj.data)) {
-      return obj.data;
+      return { url: obj.data, headers: topHeaders };
     }
     if (obj.data && typeof obj.data === 'object') {
-      const nestedUrl = (obj.data as { url?: unknown }).url;
-      if (typeof nestedUrl === 'string' && /^https?:\/\//i.test(nestedUrl)) {
-        return nestedUrl;
+      const nested = obj.data as { url?: unknown; headers?: unknown };
+      if (typeof nested.url === 'string' && /^https?:\/\//i.test(nested.url)) {
+        return {
+          url: nested.url,
+          headers: normalizeHeaderRecord(nested.headers) || topHeaders,
+        };
       }
     }
   }
-  return null;
+  return { url: null };
 }
 
 export interface LxResolveResult {
   url: string | null;
+  headers?: Record<string, string>;
   reason?: string;
 }
 
@@ -574,9 +844,9 @@ export async function resolveLxTrackStreamUrlDetailed(
           },
           25000
         );
-        const extracted = extractHttpUrl(resolved);
-        if (extracted) {
-          return { url: extracted };
+        const extracted = extractStreamResult(resolved);
+        if (extracted.url) {
+          return { url: extracted.url, headers: extracted.headers };
         }
         lastReason = `${platform}/${q} 返回空链接`;
       } catch (err) {
@@ -602,9 +872,9 @@ export async function resolveLxTrackStreamUrlDetailed(
           25000,
           { message: '解析洛雪音乐播放地址超时' }
         );
-        const extracted = extractHttpUrl(resolved);
-        if (extracted) {
-          return { url: extracted };
+        const extracted = extractStreamResult(resolved);
+        if (extracted.url) {
+          return { url: extracted.url, headers: extracted.headers };
         }
         lastReason = `${platform}/${q} 返回空链接`;
       } catch (err) {
@@ -633,8 +903,8 @@ export async function resolveLxTrackStreamUrlDetailed(
         );
         if (res.ok) {
           const json = (await res.json()) as unknown;
-          const extracted = extractHttpUrl(json);
-          if (extracted) return { url: extracted };
+          const extracted = extractStreamResult(json);
+          if (extracted.url) return { url: extracted.url, headers: extracted.headers };
         }
       } catch {
         // try next quality
@@ -733,40 +1003,55 @@ async function searchCustomEndpoint(
 }
 
 async function searchNeteaseTracks(sourceId: string, keyword: string): Promise<MusicTrackItem[]> {
-  try {
-    const res = await fetchWithTimeout(
-      `https://music.163.com/api/search/get/web?csrf_token=&s=${encodeURIComponent(keyword)}&type=1&offset=0&total=true&limit=25`,
-      { headers: { 'User-Agent': 'Mozilla/5.0' } },
-      8000,
-      '搜索网易云曲库超时'
-    );
-    if (!res.ok) return [];
-    const json = (await res.json()) as {
-      result?: {
-        songs?: {
-          id?: number | string;
-          name?: string;
-          duration?: number;
-          artists?: { name?: string }[];
-          album?: { name?: string };
-        }[];
+  const headers = {
+    'User-Agent': 'Mozilla/5.0',
+    Referer: 'https://music.163.com/',
+  };
+  const endpoints = [
+    `https://music.163.com/api/search/get/web?csrf_token=&s=${encodeURIComponent(keyword)}&type=1&offset=0&total=true&limit=25`,
+    `https://music.163.com/api/cloudsearch/pc?s=${encodeURIComponent(keyword)}&type=1&offset=0&total=true&limit=25`,
+  ];
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetchWithTimeout(endpoint, { headers }, 8000, '搜索网易云曲库超时');
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        result?: {
+          songs?: {
+            id?: number | string;
+            name?: string;
+            duration?: number;
+            dt?: number;
+            artists?: { name?: string }[];
+            ar?: { name?: string }[];
+            album?: { name?: string };
+            al?: { name?: string; picUrl?: string };
+          }[];
+        };
       };
-    };
-    const songs = Array.isArray(json?.result?.songs) ? json.result.songs : [];
-    return songs
-      .filter((s) => s.id !== undefined && s.name)
-      .map((s) =>
-        buildLxTrackItem(sourceId, 'wy', {
-          mid: String(s.id),
-          name: s.name || '未知曲目',
-          singer: s.artists?.map((a) => a.name).filter(Boolean).join(', '),
-          album: s.album?.name,
-          durationSec: typeof s.duration === 'number' ? s.duration / 1000 : undefined,
-        })
-      );
-  } catch {
-    return [];
+      const songs = Array.isArray(json?.result?.songs) ? json.result.songs : [];
+      if (songs.length === 0) continue;
+      return songs
+        .filter((s) => s.id !== undefined && s.name)
+        .map((s) => {
+          const durationMs = typeof s.duration === 'number' ? s.duration : s.dt;
+          const artists = s.artists || s.ar;
+          const album = s.album || s.al;
+          return buildLxTrackItem(sourceId, 'wy', {
+            mid: String(s.id),
+            name: s.name || '未知曲目',
+            singer: artists?.map((a) => a.name).filter(Boolean).join(', '),
+            album: album?.name,
+            durationSec: typeof durationMs === 'number' ? durationMs / 1000 : undefined,
+            artworkUrl: s.al?.picUrl ? s.al.picUrl.replace(/^http:\/\//i, 'https://') : undefined,
+          });
+        });
+    } catch {
+      // Try next endpoint
+    }
   }
+  return [];
 }
 
 async function searchKugouTracks(sourceId: string, keyword: string): Promise<MusicTrackItem[]> {
@@ -875,6 +1160,81 @@ async function searchKuwoTracks(sourceId: string, keyword: string): Promise<Musi
 }
 
 async function searchQqTracks(sourceId: string, keyword: string): Promise<MusicTrackItem[]> {
+  // Primary: QQ Music modern musicu.fcg search CGI
+  try {
+    const res = await fetchWithTimeout(
+      'https://u.y.qq.com/cgi-bin/musicu.fcg',
+      {
+        method: 'POST',
+        headers: {
+          'User-Agent': 'Mozilla/5.0',
+          Referer: 'https://y.qq.com/',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          comm: { ct: '19', cv: '1859', uin: '0' },
+          req: {
+            method: 'DoSearchForQQMusicDesktop',
+            module: 'music.search.SearchCgiService',
+            param: {
+              grp: 1,
+              num_per_page: 25,
+              page_num: 1,
+              query: keyword,
+              search_type: 0,
+            },
+          },
+        }),
+      },
+      8000,
+      '搜索 QQ 音乐曲库超时'
+    );
+    if (res.ok) {
+      const json = (await res.json()) as {
+        req?: {
+          data?: {
+            body?: {
+              song?: {
+                list?: {
+                  mid?: string;
+                  name?: string;
+                  title?: string;
+                  singer?: { name?: string }[];
+                  album?: { name?: string; mid?: string };
+                  interval?: number;
+                }[];
+              };
+            };
+          };
+        };
+      };
+      const list = Array.isArray(json?.req?.data?.body?.song?.list)
+        ? json.req.data.body.song.list
+        : [];
+      const mapped = list
+        .filter((entry) => Boolean(entry.mid && (entry.name || entry.title)))
+        .map((entry) =>
+          buildLxTrackItem(sourceId, 'tx', {
+            mid: String(entry.mid),
+            name: entry.name || entry.title || '未知曲目',
+            singer: entry.singer?.map((s) => s.name).filter(Boolean).join(', '),
+            album: entry.album?.name,
+            durationSec:
+              typeof entry.interval === 'number' && entry.interval > 0 ? entry.interval : undefined,
+            artworkUrl: entry.album?.mid
+              ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${entry.album.mid}.jpg`
+              : undefined,
+          })
+        );
+      if (mapped.length > 0) {
+        return mapped;
+      }
+    }
+  } catch {
+    // Fallback to legacy client_search_cp endpoint
+  }
+
+  // Fallback: legacy client_search_cp endpoint
   try {
     const res = await fetchWithTimeout(
       `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=25&w=${encodeURIComponent(keyword)}&format=json`,
@@ -919,7 +1279,8 @@ async function searchQqTracks(sourceId: string, keyword: string): Promise<MusicT
 
 export async function searchLxSourceTracks(
   source: LxMusicSourceConfig,
-  query: string
+  query: string,
+  preferredPlatform?: string
 ): Promise<MusicTrackItem[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
@@ -945,29 +1306,57 @@ export async function searchLxSourceTracks(
     }
   }
 
-  const searchOrder: ('wy' | 'kg' | 'kw' | 'tx')[] = [];
-  for (const plat of livePlatforms) {
-    if ((plat === 'wy' || plat === 'kg' || plat === 'kw' || plat === 'tx') && !searchOrder.includes(plat)) {
-      searchOrder.push(plat);
-    }
-  }
-  if (searchOrder.length === 0) {
-    searchOrder.push('wy', 'kg', 'kw', 'tx');
-  }
+  type SearchablePlatform = 'wy' | 'kg' | 'kw' | 'tx';
+  const isSearchable = (p: string): p is SearchablePlatform =>
+    p === 'wy' || p === 'kg' || p === 'kw' || p === 'tx';
 
-  for (const plat of searchOrder) {
-    const tracks =
-      plat === 'wy'
-        ? await searchNeteaseTracks(source.id, trimmed)
-        : plat === 'kg'
-          ? await searchKugouTracks(source.id, trimmed)
-          : plat === 'tx'
-            ? await searchQqTracks(source.id, trimmed)
-            : await searchKuwoTracks(source.id, trimmed);
-    if (tracks.length > 0) {
-      return tracks;
+  let searchOrder: SearchablePlatform[] = [];
+  if (preferredPlatform && isSearchable(preferredPlatform)) {
+    searchOrder = [preferredPlatform];
+  } else {
+    for (const plat of livePlatforms) {
+      if (isSearchable(plat) && !searchOrder.includes(plat)) {
+        searchOrder.push(plat);
+      }
+    }
+    if (searchOrder.length === 0) {
+      searchOrder = ['wy', 'kg', 'kw', 'tx'];
     }
   }
 
-  return [];
+  const runPlatformSearch = (plat: SearchablePlatform) =>
+    plat === 'wy'
+      ? searchNeteaseTracks(source.id, trimmed)
+      : plat === 'kg'
+        ? searchKugouTracks(source.id, trimmed)
+        : plat === 'tx'
+          ? searchQqTracks(source.id, trimmed)
+          : searchKuwoTracks(source.id, trimmed);
+
+  if (searchOrder.length === 1) {
+    return runPlatformSearch(searchOrder[0]);
+  }
+
+  const settled = await Promise.allSettled(searchOrder.map((plat) => runPlatformSearch(plat)));
+  const buckets = settled
+    .filter((r): r is PromiseFulfilledResult<MusicTrackItem[]> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .filter((arr) => arr.length > 0);
+
+  if (buckets.length === 0) {
+    return [];
+  }
+
+  // Round-robin interleave tracks across supported platforms
+  const interleaved: MusicTrackItem[] = [];
+  const maxLen = Math.max(...buckets.map((b) => b.length));
+  for (let idx = 0; idx < maxLen; idx++) {
+    for (const bucket of buckets) {
+      if (idx < bucket.length) {
+        interleaved.push(bucket[idx]);
+      }
+    }
+  }
+
+  return interleaved;
 }

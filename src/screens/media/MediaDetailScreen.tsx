@@ -10,7 +10,7 @@ import {
   StatusBar,
   useWindowDimensions,
   Alert,
-  Modal,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -32,14 +32,10 @@ import {
   useBookmarkStore,
   formatBookmarkTime,
 } from '../../services/storage/bookmark-store';
-import {
-  extractMediaSpecs,
-  extractSourceSpecs,
-  formatSourceLabel,
-} from '../../services/playback/media-spec-helper';
+import { extractMediaSpecs } from '../../services/playback/media-spec-helper';
 import { evaluateAndRankVersions } from '../../services/playback/smart-version-selector';
 import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
-import { useDownloadStore, formatBytes } from '../../services/storage/download-store';
+import { useDownloadStore } from '../../services/storage/download-store';
 import {
   getRecentPlaybackProgress,
   clearRecentPlaybackProgress,
@@ -56,6 +52,12 @@ import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 import { extractItemStills } from '../../services/api/media-stills-helper';
+import { computeHeroTopPadding, resolveDetailBackground } from './media-detail-background';
+import { MediaDetailInfoSections } from './components/MediaDetailInfoSections';
+import { EpisodesSection } from './components/EpisodesSection';
+import { BoxSetCollectionSection } from './components/BoxSetCollectionSection';
+import { DoubanReviewsSection } from './components/DoubanReviewsSection';
+import { StillsLightboxModal } from './components/StillsLightboxModal';
 
 interface MediaDetailScreenProps {
   itemId: string;
@@ -78,7 +80,8 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   onPlay,
   onSelectMedia,
 }) => {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, reduceTransparency } = useAppTheme();
+  const useGlass = Platform.OS === 'ios' && !reduceTransparency;
   const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
@@ -107,7 +110,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
   // Similar items and overview expand state
   const [similarItems, setSimilarItems] = useState<JellyfinItem[]>([]);
-  const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
   const [backdropLoadFailed, setBackdropLoadFailed] = useState(false);
   const [posterLoadFailed, setPosterLoadFailed] = useState(false);
   const [failedStillUrls, setFailedStillUrls] = useState<Set<string>>(() => new Set());
@@ -587,34 +589,23 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   if (isLoading || !item) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <StatusBar
-          barStyle={isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={colors.background}
-        />
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>加载中...</Text>
       </SafeAreaView>
     );
   }
 
-  // Backdrop, Primary & Stills URLs (for episodes, fall back to Series/Parent backdrop)
-  const hasOwnBackdrop =
-    Array.isArray(item?.BackdropImageTags) && item.BackdropImageTags.length > 0;
-  const backdropTargetId = item
-    ? hasOwnBackdrop
-      ? item.Id
-      : item.SeriesId || item.ParentBackdropItemId || item.Id
-    : itemId;
-  const backdropFirstTag = hasOwnBackdrop
-    ? item.BackdropImageTags?.[0]
-    : item.ParentBackdropImageTags?.[0];
-  const backdropUrl =
-    client && item && !backdropLoadFailed
-      ? backdropFirstTag
-        ? client.getBackdropImageUrl(backdropTargetId, 0, backdropFirstTag, 1080)
-        : client.getImageUrl(backdropTargetId, 'Backdrop', 1080)
-      : undefined;
-  const primaryUrl = client && item ? client.getImageUrl(item.Id, 'Primary', 720) : undefined;
+  // Backdrop, Primary & Stills URLs (for episodes, fall back to Series/Parent images)
+  const isLandscapeViewport = isWideSplit || windowWidth > windowHeight;
+  const { backdropUrl, primaryUrl, pageBackgroundUri } = resolveDetailBackground({
+    item,
+    itemId,
+    client,
+    isLandscapeViewport,
+    backdropLoadFailed,
+    posterLoadFailed,
+  });
   const stills = extractItemStills(item, client, failedStillUrls);
 
   // Format runtime
@@ -803,21 +794,14 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     ]);
   };
 
-  const hasBackdropImage = Boolean(backdropUrl && !backdropLoadFailed);
   const topControlReserve = Math.max(insets.top, 16) + 54;
-  const isLandscapeViewport = isWideSplit || windowWidth > windowHeight;
-  const hasPosterImage = Boolean(primaryUrl && !posterLoadFailed);
-  const pageBackgroundUri = isLandscapeViewport
-    ? hasBackdropImage
-      ? backdropUrl
-      : hasPosterImage
-        ? primaryUrl
-        : undefined
-    : hasPosterImage
-      ? primaryUrl
-      : hasBackdropImage
-        ? backdropUrl
-        : undefined;
+  const hasBackgroundImage = Boolean(pageBackgroundUri);
+  const heroTopPadding = computeHeroTopPadding({
+    topControlReserve,
+    windowHeight,
+    isLandscapeViewport,
+    hasBackgroundImage,
+  });
 
   const executeDeleteMedia = async (targetId: string, label: string) => {
     if (!client || !item || isDeletingMedia) return;
@@ -895,14 +879,38 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     );
   };
 
+  const handleMoreMenuPress = () => {
+    if (!client || !item || item.CanDelete === false) return;
+    Alert.alert('更多操作', undefined, [
+      {
+        text: isDeletingMedia ? '删除中...' : '删除服务端媒体及文件夹',
+        style: 'destructive',
+        onPress: () => void handleDeleteMediaPress(),
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
   const runtimeLabel = item.Type !== 'BoxSet' ? formatRuntime(item.RunTimeTicks) : null;
+  const genresLabel =
+    item.Genres && item.Genres.length > 0 ? item.Genres.slice(0, 4).join(' / ') : null;
   const studiosLabel =
     item.Studios && item.Studios.length > 0
-      ? item.Studios.slice(0, 3)
+      ? item.Studios.slice(0, 2)
           .map((s) => s.Name)
           .join(' · ')
       : null;
-  const heroSubMetaLine = [runtimeLabel, studiosLabel].filter(Boolean).join(' · ');
+  const heroSubMetaLine = [genresLabel, studiosLabel].filter(Boolean).join(' · ');
+
+  const heroMetaParts: string[] = [];
+  if (item.Type === 'BoxSet') heroMetaParts.push('系列合集');
+  if (item.ProductionYear) heroMetaParts.push(String(item.ProductionYear));
+  if (item.OfficialRating) heroMetaParts.push(item.OfficialRating);
+  if (runtimeLabel) heroMetaParts.push(runtimeLabel);
+  const hasCommunityRating =
+    typeof item.CommunityRating === 'number' && item.CommunityRating > 0;
+  const hasCriticRating = typeof item.CriticRating === 'number' && item.CriticRating > 0;
+  const hasDoubanRating = Boolean(doubanInfo && doubanInfo.rating > 0);
 
   const playAndActionsNode = (
     <>
@@ -959,7 +967,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                   ? 'progress-download'
                   : 'cloud-download-outline'
               }
-              size={18}
+              size={17}
               color={isDownloaded ? colors.success : isDownloading ? colors.primary : colors.textPrimary}
             />
             <Text
@@ -984,618 +992,64 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           onPress={() => setIsPlaylistModalVisible(true)}
           activeOpacity={0.8}
         >
-          <MaterialCommunityIcons name="playlist-plus" size={18} color={colors.purple} />
+          <MaterialCommunityIcons name="playlist-plus" size={17} color={colors.textPrimary} />
           <Text style={styles.secondaryActionTileText} numberOfLines={1}>加入片单</Text>
         </TouchableOpacity>
-
-        {Boolean(client) && item.CanDelete !== false && (
-          <TouchableOpacity
-            style={[styles.secondaryActionTile, styles.deleteActionTile]}
-            onPress={() => void handleDeleteMediaPress()}
-            disabled={isDeletingMedia}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="trash-can-outline" size={18} color="#EF4444" />
-            <Text style={[styles.secondaryActionTileText, styles.deleteActionTileText]} numberOfLines={1}>
-              {isDeletingMedia ? '删除中...' : '删除媒体'}
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
     </>
   );
 
   const mediaInfoSectionsNode = (
-    <>
-      {/* Technical Specs Badges */}
-      {(mediaSpecs.resolution || mediaSpecs.hdr || mediaSpecs.audioCodec || mediaSpecs.videoCodec) && (
-        <View style={styles.techSpecsRow}>
-          {mediaSpecs.resolution && (
-            <View style={[styles.techSpecPill, styles.techSpecResolution]}>
-              <Text style={[styles.techSpecText, styles.techSpecTextHighlight]}>
-                {mediaSpecs.resolution}
-              </Text>
-            </View>
-          )}
-          {mediaSpecs.hdr && (
-            <View
-              style={[
-                styles.techSpecPill,
-                mediaSpecs.hdr === 'Dolby Vision' && styles.techSpecDolbyVision,
-                (mediaSpecs.hdr === 'HDR10' || mediaSpecs.hdr === 'HDR10+') && styles.techSpecHdr,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.techSpecText,
-                  mediaSpecs.hdr === 'Dolby Vision' && styles.techSpecTextDv,
-                  (mediaSpecs.hdr === 'HDR10' || mediaSpecs.hdr === 'HDR10+') && styles.techSpecTextHdr,
-                ]}
-              >
-                {mediaSpecs.hdr}
-              </Text>
-            </View>
-          )}
-          {mediaSpecs.videoCodec && (
-            <View style={styles.techSpecPill}>
-              <Text style={styles.techSpecText}>{mediaSpecs.videoCodec}</Text>
-            </View>
-          )}
-          {mediaSpecs.audioCodec && (
-            <View style={styles.techSpecPill}>
-              <Text style={styles.techSpecText}>
-                {mediaSpecs.audioCodec}
-                {mediaSpecs.audioChannels ? ` ${mediaSpecs.audioChannels}` : ''}
-              </Text>
-            </View>
-          )}
-          {mediaSpecs.bitrate && (
-            <View style={styles.techSpecPill}>
-              <Text style={styles.techSpecText}>{mediaSpecs.bitrate}</Text>
-            </View>
-          )}
-        </View>
-      )}
-
-      {/* Multi-Version Media Selector (多版本选择) */}
-      {availableMediaSources.length > 1 && (
-        <View style={styles.versionCard}>
-          <View style={styles.versionHeader}>
-            <View style={styles.versionHeaderLeft}>
-              <MaterialCommunityIcons name="layers-triple-outline" size={16} color={colors.primary} />
-              <Text style={styles.versionHeaderTitle}>
-                片源版本 ({availableMediaSources.length})
-              </Text>
-            </View>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.versionChipsRow}
-          >
-            {availableMediaSources.map((src, idx) => {
-              const isSelected = effectiveMediaSourceId === src.Id;
-              const label = formatSourceLabel(src, idx);
-              const specs = extractSourceSpecs(src);
-              const sizeText = src.Size && src.Size > 0 ? formatBytes(src.Size) : null;
-
-              return (
-                <TouchableOpacity
-                  key={src.Id || idx}
-                  style={[
-                    styles.versionChip,
-                    isSelected && styles.versionChipSelected,
-                  ]}
-                  onPress={() => setSelectedMediaSourceId(src.Id)}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.versionChipTop}>
-                    {isSelected && (
-                      <MaterialCommunityIcons
-                        name="check-circle"
-                        size={13}
-                        color={colors.primary}
-                        style={{ marginRight: 4 }}
-                      />
-                    )}
-                    <Text
-                      style={[
-                        styles.versionChipTitle,
-                        isSelected && styles.versionChipTitleSelected,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {label}
-                    </Text>
-                  </View>
-                  <View style={styles.versionChipMeta}>
-                    {specs.resolution && (
-                      <Text style={styles.versionChipMetaTag}>{specs.resolution}</Text>
-                    )}
-                    {specs.videoCodec && (
-                      <Text style={styles.versionChipMetaTag}>{specs.videoCodec}</Text>
-                    )}
-                    {specs.hdr && specs.hdr !== 'SDR' && (
-                      <Text style={[styles.versionChipMetaTag, { color: colors.warning }]}>
-                        {specs.hdr}
-                      </Text>
-                    )}
-                    {sizeText && (
-                      <Text style={styles.versionChipMetaTag}>{sizeText}</Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Genres Chips */}
-      {item.Genres && item.Genres.length > 0 && (
-        <View style={styles.genresRow}>
-          {item.Genres.map((g) => (
-            <View key={g} style={styles.genreChip}>
-              <Text style={styles.genreChipText}>{g}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Overview */}
-      {item.Overview && (
-        <View style={styles.overviewSection}>
-          <View style={styles.overviewHeaderRow}>
-            <Text style={styles.sectionHeader}>剧情简介</Text>
-            {item.Overview.length > 90 && (
-              <TouchableOpacity
-                onPress={() => setIsOverviewExpanded((prev) => !prev)}
-                activeOpacity={0.7}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={styles.expandOverviewBtn}
-              >
-                <Text style={styles.expandOverviewBtnText}>
-                  {isOverviewExpanded ? '收起' : '展开全文'}
-                </Text>
-                <MaterialCommunityIcons
-                  name={isOverviewExpanded ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={colors.primary}
-                />
-              </TouchableOpacity>
-            )}
-          </View>
-          <Text
-            style={styles.overviewText}
-            numberOfLines={isOverviewExpanded ? undefined : 3}
-          >
-            {item.Overview}
-          </Text>
-        </View>
-      )}
-
-      {/* People / Cast Section */}
-      {item.People && item.People.length > 0 && (
-        <View style={styles.castSection}>
-          <Text style={styles.sectionHeader}>演职员</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.castScroll}
-          >
-            {item.People.map((person: JellyfinPerson, idx: number) => {
-              const personImg =
-                client && person.Id && person.PrimaryImageTag
-                  ? client.getImageUrl(person.Id, 'Primary', 150)
-                  : undefined;
-              return (
-                <TouchableOpacity
-                  key={person.Id ?? `${person.Name}_${idx}`}
-                  style={styles.personCard}
-                  onPress={() => setSelectedPerson(person)}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.personAvatarBox}>
-                    {personImg ? (
-                      <Image
-                        source={{ uri: personImg }}
-                        style={styles.personAvatar}
-                        contentFit="cover"
-                        cachePolicy="memory-disk"
-                      />
-                    ) : (
-                      <MaterialCommunityIcons name="account" size={26} color={colors.textMuted} />
-                    )}
-                  </View>
-                  <Text style={styles.personName} numberOfLines={1}>
-                    {person.Name}
-                  </Text>
-                  {person.Role && (
-                    <Text style={styles.personRole} numberOfLines={1}>
-                      {person.Role}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Stills / 剧照 Section (only shown when stills exist) */}
-      {stills.length > 0 && (
-        <View style={styles.stillsSection}>
-          <View style={styles.stillsHeaderRow}>
-            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>剧照</Text>
-            <Text style={styles.stillsCountText}>{stills.length} 张</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.stillsScroll}
-          >
-            {stills.map((still, index) => (
-              <TouchableOpacity
-                key={still.key}
-                style={styles.stillCard}
-                onPress={() => setPreviewStillIndex(index)}
-                activeOpacity={0.85}
-              >
-                <Image
-                  source={{ uri: still.thumbnailUrl }}
-                  style={styles.stillImage}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  onError={() => {
-                    setFailedStillUrls((prev) => {
-                      if (prev.has(still.thumbnailUrl)) return prev;
-                      const next = new Set(prev);
-                      next.add(still.thumbnailUrl);
-                      return next;
-                    });
-                  }}
-                />
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-    </>
+    <MediaDetailInfoSections
+      item={item}
+      client={client}
+      mediaSpecs={mediaSpecs}
+      availableMediaSources={availableMediaSources}
+      effectiveMediaSourceId={effectiveMediaSourceId}
+      onSelectMediaSource={setSelectedMediaSourceId}
+      stills={stills}
+      onSelectPerson={setSelectedPerson}
+      onOpenStillPreview={setPreviewStillIndex}
+      onStillImageError={(thumbnailUrl) => {
+        setFailedStillUrls((prev) => {
+          if (prev.has(thumbnailUrl)) return prev;
+          const next = new Set(prev);
+          next.add(thumbnailUrl);
+          return next;
+        });
+      }}
+    />
   );
 
   const episodesSectionNode = item.Type === 'Series' ? (
-    <View style={[styles.seriesSection, isWideSplit && styles.seriesSectionSplitCard]}>
-      {/* Header with Title and Sorting/View Controls */}
-      <View style={styles.seriesSectionHeaderRow}>
-        <View style={styles.seriesTitleCol}>
-          <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>选集</Text>
-          {episodes.length > 0 && (
-            <Text style={styles.episodesMetaCount}>
-              共 {episodes.length} 集
-            </Text>
-          )}
-        </View>
-      </View>
-
-      {episodes.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.seriesActionControls}
-          style={styles.seriesActionControlsScroll}
-        >
-          {/* Sort Order Button (倒序/正序) */}
-          <TouchableOpacity
-            style={styles.controlPillBtn}
-            onPress={() => setIsDescending((prev) => !prev)}
-            activeOpacity={0.75}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <MaterialCommunityIcons
-              name={isDescending ? 'sort-numeric-descending' : 'sort-numeric-ascending'}
-              size={15}
-              color={colors.primary}
-            />
-            <Text style={styles.controlPillBtnText}>
-              {isDescending ? '倒序' : '正序'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* View Mode Button (网格/列表) */}
-          <TouchableOpacity
-            style={styles.controlPillBtn}
-            onPress={() => setViewMode((prev) => (prev === 'grid' ? 'list' : 'grid'))}
-            activeOpacity={0.75}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <MaterialCommunityIcons
-              name={viewMode === 'grid' ? 'view-list-outline' : 'view-grid-outline'}
-              size={15}
-              color={colors.textSecondary}
-            />
-            <Text style={styles.controlPillBtnText}>
-              {viewMode === 'grid' ? '列表' : '网格'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Batch Mark Watched Button */}
-          <TouchableOpacity
-            style={styles.controlPillBtn}
-            onPress={handleToggleAllEpisodesWatched}
-            activeOpacity={0.75}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <MaterialCommunityIcons
-              name={isAllEpisodesWatched ? 'check-circle' : 'check-all'}
-              size={15}
-              color={isAllEpisodesWatched ? colors.success : colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.controlPillBtnText,
-                isAllEpisodesWatched && { color: colors.success },
-              ]}
-            >
-              {isAllEpisodesWatched ? '已全看' : '全标已看'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Batch Season Offline Download Button */}
-          {client && (
-            <TouchableOpacity
-              style={styles.controlPillBtn}
-              onPress={handleBatchSeasonDownload}
-              activeOpacity={0.75}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <MaterialCommunityIcons
-                name="cloud-download-outline"
-                size={15}
-                color={colors.primary}
-              />
-              <Text style={styles.controlPillBtnText}>缓存整季</Text>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-      )}
-
-      {/* Season selection pills */}
-      {seasons.length > 1 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.seasonsScroll}
-        >
-          {seasons.map((season) => {
-            const isSelected = season.Id === selectedSeasonId;
-            return (
-              <TouchableOpacity
-                key={season.Id}
-                style={[
-                  styles.seasonPill,
-                  isSelected && styles.seasonPillActive,
-                ]}
-                onPress={() => setSelectedSeasonId(season.Id)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.seasonPillText,
-                    isSelected && styles.seasonPillTextActive,
-                  ]}
-                >
-                  {season.Name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {/* Episode list */}
-      {isLoadingEpisodes ? (
-        <View style={styles.episodesLoading}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.episodesLoadingText}>正在加载分集...</Text>
-        </View>
-      ) : episodes.length === 0 ? (
-        <View style={styles.emptyEpisodesBox}>
-          <MaterialCommunityIcons
-            name="filmstrip-off"
-            size={28}
-            color={colors.textMuted}
-          />
-          <Text style={styles.emptyEpisodesText}>暂无分集</Text>
-        </View>
-      ) : viewMode === 'grid' ? (
-        <View style={[styles.episodesGridContainer, { gap: gridGap }]}>
-          {displayedEpisodes.map((ep, idx) => {
-            const isWatched = Boolean(ep.UserData?.Played);
-            const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
-            const runTimeTicks = ep.RunTimeTicks || 0;
-            const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
-            const progressPercent = hasProgress
-              ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
-              : 0;
-
-            const cleanSub = ep.Name
-              ? ep.Name.replace(/^第\s*\d+\s*集[:：\s]*/, '').trim()
-              : '';
-            const showSub = cleanSub && cleanSub !== `${ep.IndexNumber}`;
-
-            return (
-              <TouchableOpacity
-                key={ep.Id}
-                style={[
-                  styles.episodeGridCard,
-                  { width: gridCardWidth },
-                  isWatched && styles.episodeGridCardWatched,
-                ]}
-                onPress={() => handleEpisodePress(ep)}
-                activeOpacity={0.75}
-              >
-                <View style={styles.gridCardContent}>
-                  <Text
-                    style={[
-                      styles.gridCardNumber,
-                      isWatched && styles.gridCardNumberWatched,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {ep.IndexNumber ?? idx + 1}
-                  </Text>
-
-                  {showSub ? (
-                    <Text
-                      style={[
-                        styles.gridCardTitle,
-                        isWatched && styles.gridCardTitleWatched,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {cleanSub}
-                    </Text>
-                  ) : null}
-                </View>
-
-                {isWatched && (
-                  <View style={styles.gridWatchedBadge}>
-                    <MaterialCommunityIcons
-                      name="check"
-                      size={10}
-                      color={colors.success}
-                    />
-                  </View>
-                )}
-
-                {progressPercent > 0 && !isWatched && (
-                  <View style={styles.gridProgressBarTrack}>
-                    <View
-                      style={[
-                        styles.gridProgressBarFill,
-                        { width: `${progressPercent}%` },
-                      ]}
-                    />
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ) : (
-        <View style={styles.episodesListContainer}>
-          {displayedEpisodes.map((ep, idx) => {
-            const isWatched = Boolean(ep.UserData?.Played);
-            const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
-            const runTimeTicks = ep.RunTimeTicks || 0;
-            const hasProgress = playbackTicks > 0 && runTimeTicks > 0;
-            const progressPercent = hasProgress
-              ? Math.min(100, Math.max(0, (playbackTicks / runTimeTicks) * 100))
-              : 0;
-
-            return (
-              <TouchableOpacity
-                key={ep.Id}
-                style={[
-                  styles.episodeListItem,
-                  isWatched && styles.episodeListItemWatched,
-                ]}
-                onPress={() => handleEpisodePress(ep)}
-                activeOpacity={0.7}
-              >
-                <View
-                  style={[
-                    styles.listIndexBadge,
-                    isWatched && styles.listIndexBadgeWatched,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.listIndexBadgeText,
-                      isWatched && styles.listIndexBadgeTextWatched,
-                    ]}
-                  >
-                    {ep.IndexNumber ?? idx + 1}
-                  </Text>
-                </View>
-
-                <View style={styles.listInfoCol}>
-                  <Text style={styles.listTitle} numberOfLines={1}>
-                    {ep.Name || `第 ${ep.IndexNumber ?? idx + 1} 集`}
-                  </Text>
-                  <View style={styles.listMetaRow}>
-                    {ep.RunTimeTicks && (
-                      <Text style={styles.listMetaText}>
-                        {formatRuntime(ep.RunTimeTicks)}
-                      </Text>
-                    )}
-                    {hasProgress && !isWatched && (
-                      <Text style={styles.listProgressText}>
-                        · 已看至 {Math.round(progressPercent)}%
-                      </Text>
-                    )}
-                    {isWatched && (
-                      <Text style={styles.listWatchedText}>
-                        · 已看完
-                      </Text>
-                    )}
-                  </View>
-                </View>
-
-                {client && (() => {
-                  const epDl = getItemDownload(ep.Id);
-                  const isEpDone = epDl?.status === 'completed';
-                  const isEpDl = epDl?.status === 'downloading';
-                  return (
-                    <TouchableOpacity
-                      style={styles.listActionBtn}
-                      onPress={(e) => handleDownloadSingleEpisode(ep, e)}
-                      activeOpacity={0.7}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <MaterialCommunityIcons
-                        name={
-                          isEpDone
-                            ? 'cloud-check'
-                            : isEpDl
-                            ? 'progress-download'
-                            : 'cloud-download-outline'
-                        }
-                        size={17}
-                        color={isEpDone ? colors.success : isEpDl ? colors.primary : colors.textMuted}
-                      />
-                    </TouchableOpacity>
-                  );
-                })()}
-
-                <TouchableOpacity
-                  style={styles.listActionBtn}
-                  onPress={(e) => handleToggleEpisodePlayed(ep, e)}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <MaterialCommunityIcons
-                    name={isWatched ? 'check-circle' : 'check-circle-outline'}
-                    size={18}
-                    color={isWatched ? colors.success : colors.textMuted}
-                  />
-                </TouchableOpacity>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-    </View>
+    <EpisodesSection
+      episodes={episodes}
+      displayedEpisodes={displayedEpisodes}
+      seasons={seasons}
+      selectedSeasonId={selectedSeasonId}
+      onSelectSeason={setSelectedSeasonId}
+      isLoadingEpisodes={isLoadingEpisodes}
+      isDescending={isDescending}
+      onToggleSort={() => setIsDescending((prev) => !prev)}
+      viewMode={viewMode}
+      onToggleViewMode={() => setViewMode((prev) => (prev === 'grid' ? 'list' : 'grid'))}
+      isAllEpisodesWatched={isAllEpisodesWatched}
+      onToggleAllWatched={handleToggleAllEpisodesWatched}
+      hasClient={Boolean(client)}
+      onBatchSeasonDownload={handleBatchSeasonDownload}
+      isWideSplit={isWideSplit}
+      gridGap={gridGap}
+      gridCardWidth={gridCardWidth}
+      formatRuntime={formatRuntime}
+      onEpisodePress={handleEpisodePress}
+      onDownloadSingleEpisode={handleDownloadSingleEpisode}
+      onToggleEpisodePlayed={handleToggleEpisodePlayed}
+    />
   ) : null;
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor="transparent"
-        translucent
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Full-Page Poster / Backdrop Atmospheric Background */}
       <View style={styles.pageBackgroundLayer} pointerEvents="none">
@@ -1605,7 +1059,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
             style={styles.pageBackgroundImage}
             contentFit="cover"
             contentPosition="top"
-            blurRadius={14}
             cachePolicy="memory-disk"
             onError={() => {
               if (pageBackgroundUri === backdropUrl) {
@@ -1619,7 +1072,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           <View style={styles.pageBackgroundPlaceholder} />
         )}
         <View style={styles.pageBackgroundScrim} />
-        <View style={styles.pageBackgroundGradientBottom} />
       </View>
 
       {/* Floating Top Navigation Controls */}
@@ -1627,41 +1079,100 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         style={[styles.backButton, { top: Math.max(insets.top, 16) + 8 }]}
         onPress={onBack}
         activeOpacity={0.8}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        accessibilityRole="button"
+        accessibilityLabel="返回"
       >
-        <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
-          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.textPrimary} />
-        </BlurView>
+        {useGlass ? (
+          <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.textPrimary} />
+          </BlurView>
+        ) : (
+          <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.textPrimary} />
+          </View>
+        )}
       </TouchableOpacity>
 
       <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
         <TouchableOpacity
           onPress={handleToggleFavorite}
           activeOpacity={0.8}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={isFavorite ? '取消收藏' : '收藏'}
+          accessibilityState={{ selected: isFavorite }}
         >
-          <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
-            <MaterialCommunityIcons
-              name={isFavorite ? 'heart' : 'heart-outline'}
-              size={20}
-              color={isFavorite ? '#EF4444' : colors.textPrimary}
-            />
-          </BlurView>
+          {useGlass ? (
+            <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+              <MaterialCommunityIcons
+                name={isFavorite ? 'heart' : 'heart-outline'}
+                size={20}
+                color={isFavorite ? colors.error : colors.textPrimary}
+              />
+            </BlurView>
+          ) : (
+            <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+              <MaterialCommunityIcons
+                name={isFavorite ? 'heart' : 'heart-outline'}
+                size={20}
+                color={isFavorite ? colors.error : colors.textPrimary}
+              />
+            </View>
+          )}
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleTogglePlayed}
           activeOpacity={0.8}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={isPlayed ? '标记为未看' : '标记为已看'}
+          accessibilityState={{ checked: isPlayed }}
         >
-          <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
-            <MaterialCommunityIcons
-              name={isPlayed ? 'check-circle' : 'check-circle-outline'}
-              size={20}
-              color={isPlayed ? '#10B981' : colors.textPrimary}
-            />
-          </BlurView>
+          {useGlass ? (
+            <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+              <MaterialCommunityIcons
+                name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+                size={20}
+                color={isPlayed ? colors.success : colors.textPrimary}
+              />
+            </BlurView>
+          ) : (
+            <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+              <MaterialCommunityIcons
+                name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+                size={20}
+                color={isPlayed ? colors.success : colors.textPrimary}
+              />
+            </View>
+          )}
         </TouchableOpacity>
+
+        {Boolean(client) && item.CanDelete !== false && (
+          <TouchableOpacity
+            onPress={handleMoreMenuPress}
+            disabled={isDeletingMedia}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="更多操作"
+          >
+            {useGlass ? (
+              <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+                <MaterialCommunityIcons
+                  name="dots-horizontal"
+                  size={20}
+                  color={colors.textPrimary}
+                />
+              </BlurView>
+            ) : (
+              <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+                <MaterialCommunityIcons
+                  name="dots-horizontal"
+                  size={20}
+                  color={colors.textPrimary}
+                />
+              </View>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
 
       <ScrollView
@@ -1674,7 +1185,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
           style={[
             styles.heroSection,
             {
-              paddingTop: topControlReserve + 12,
+              paddingTop: heroTopPadding,
             },
           ]}
         >
@@ -1713,57 +1224,60 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               )
             )}
 
-            <View style={styles.metaBadgesRow}>
-              {item.Type === 'BoxSet' && (
-                <View style={styles.heroBadge}>
-                  <MaterialCommunityIcons name="folder-multiple" size={11} color={colors.textSecondary} style={{ marginRight: 4 }} />
-                  <Text style={styles.heroBadgeText}>系列合集</Text>
-                </View>
-              )}
-
-              {item.ProductionYear && (
-                <View style={styles.heroBadge}>
-                  <Text style={styles.heroBadgeText}>{item.ProductionYear}</Text>
-                </View>
-              )}
-
-              {item.OfficialRating && (
-                <View style={styles.heroBadge}>
-                  <Text style={styles.heroBadgeText}>{item.OfficialRating}</Text>
-                </View>
-              )}
-
-              {typeof item.CommunityRating === 'number' && item.CommunityRating > 0 && (
-                <View style={styles.heroBadge}>
-                  <MaterialCommunityIcons name="star" size={12} color="#FBBF24" />
-                  <Text style={[styles.heroBadgeText, { marginLeft: 3 }]}>
-                    {item.CommunityRating.toFixed(1)}
-                  </Text>
-                </View>
-              )}
-
-              {typeof item.CriticRating === 'number' && item.CriticRating > 0 && (
-                <View style={styles.heroBadge}>
-                  <MaterialCommunityIcons name="thumb-up-outline" size={12} color="#F87171" style={{ marginRight: 3 }} />
-                  <Text style={styles.heroBadgeText}>
-                    {Math.round(item.CriticRating)}%
-                  </Text>
-                </View>
-              )}
-
-              {doubanInfo && doubanInfo.rating > 0 && (
-                <TouchableOpacity
-                  style={styles.heroBadge}
-                  onPress={() => doubanService.openInDouban(doubanInfo.id)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.doubanLogoText, { color: '#4ADE80' }]}>豆</Text>
-                  <Text style={styles.heroBadgeText}>
-                    {doubanInfo.rating.toFixed(1)}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            {(heroMetaParts.length > 0 || hasCommunityRating || hasCriticRating || hasDoubanRating) && (
+              <View style={styles.heroMetaRow}>
+                {heroMetaParts.map((part, idx) => (
+                  <React.Fragment key={`${part}_${idx}`}>
+                    {idx > 0 && <Text style={styles.heroMetaDot}>·</Text>}
+                    <Text style={styles.heroMetaText}>{part}</Text>
+                  </React.Fragment>
+                ))}
+                {hasCommunityRating && (
+                  <>
+                    {heroMetaParts.length > 0 && <Text style={styles.heroMetaDot}>·</Text>}
+                    <View style={styles.heroMetaInlineItem}>
+                      <MaterialCommunityIcons name="star" size={13} color={colors.warning} />
+                      <Text style={styles.heroMetaText}>
+                        {item.CommunityRating!.toFixed(1)}
+                      </Text>
+                    </View>
+                  </>
+                )}
+                {hasCriticRating && (
+                  <>
+                    {(heroMetaParts.length > 0 || hasCommunityRating) && (
+                      <Text style={styles.heroMetaDot}>·</Text>
+                    )}
+                    <View style={styles.heroMetaInlineItem}>
+                      <MaterialCommunityIcons
+                        name="thumb-up-outline"
+                        size={12}
+                        color={colors.textSecondary}
+                      />
+                      <Text style={styles.heroMetaText}>
+                        {Math.round(item.CriticRating!)}%
+                      </Text>
+                    </View>
+                  </>
+                )}
+                {hasDoubanRating && doubanInfo && (
+                  <>
+                    {(heroMetaParts.length > 0 || hasCommunityRating || hasCriticRating) && (
+                      <Text style={styles.heroMetaDot}>·</Text>
+                    )}
+                    <TouchableOpacity
+                      style={styles.heroMetaInlineItem}
+                      onPress={() => doubanService.openInDouban(doubanInfo.id)}
+                      activeOpacity={0.7}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Text style={[styles.doubanLogoText, { color: colors.success }]}>豆</Text>
+                      <Text style={styles.heroMetaText}>{doubanInfo.rating.toFixed(1)}</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
+            )}
 
             {heroSubMetaLine ? (
               <Text style={styles.heroSubMetaText} numberOfLines={1}>
@@ -1849,113 +1363,16 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
           {/* BoxSet / Franchise Movies Section */}
           {item.Type === 'BoxSet' && (
-            <View style={styles.collectionSection}>
-              <View style={styles.seriesSectionHeaderRow}>
-                <View>
-                  <Text style={styles.sectionHeader}>合集影片</Text>
-                  <Text style={styles.collectionSubHeader}>
-                    {collectionItems.length} 部影片
-                  </Text>
-                </View>
-              </View>
-
-              {isLoadingCollection ? (
-                <View style={styles.collectionLoadingBox}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.collectionLoadingText}>加载中...</Text>
-                </View>
-              ) : collectionItems.length === 0 ? (
-                <View style={styles.collectionEmptyBox}>
-                  <Text style={styles.collectionEmptyText}>暂无影片</Text>
-                </View>
-              ) : (
-                <View style={styles.collectionList}>
-                  {collectionItems.map((movie, index) => {
-                    const posterUri =
-                      client && movie.Id
-                        ? client.getImageUrl(movie.Id, 'Primary', 300)
-                        : undefined;
-                    const isWatched = movie.UserData?.Played;
-
-                    return (
-                      <TouchableOpacity
-                        key={movie.Id}
-                        style={styles.collectionCard}
-                        onPress={() => handleSelectPersonWork(movie)}
-                        activeOpacity={0.75}
-                      >
-                        <View style={styles.collectionIndexBadge}>
-                          <Text style={styles.collectionIndexText}>{index + 1}</Text>
-                        </View>
-
-                        <View style={styles.collectionPosterBox}>
-                          {posterUri ? (
-                            <Image
-                              source={{ uri: posterUri }}
-                              style={styles.collectionPosterImage}
-                              contentFit="cover"
-                              cachePolicy="memory-disk"
-                            />
-                          ) : (
-                            <View style={styles.collectionPosterPlaceholder}>
-                              <MaterialCommunityIcons name="movie-outline" size={24} color="#6B7280" />
-                            </View>
-                          )}
-                        </View>
-
-                        <View style={styles.collectionInfo}>
-                          <Text style={styles.collectionMovieTitle} numberOfLines={1}>
-                            {movie.Name}
-                          </Text>
-                          <View style={styles.collectionMetaRow}>
-                            {movie.ProductionYear && (
-                              <Text style={styles.collectionMetaText}>{movie.ProductionYear} 年</Text>
-                            )}
-                            {movie.RunTimeTicks && (
-                              <Text style={styles.collectionMetaText}>
-                                · {formatRuntime(movie.RunTimeTicks)}
-                              </Text>
-                            )}
-                            {movie.CommunityRating && movie.CommunityRating > 0 && (
-                              <View style={styles.collectionRatingPill}>
-                                <MaterialCommunityIcons name="star" size={11} color="#FBBF24" />
-                                <Text style={styles.collectionRatingText}>
-                                  {movie.CommunityRating.toFixed(1)}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-                          {movie.Overview && (
-                            <Text style={styles.collectionOverviewText} numberOfLines={2}>
-                              {movie.Overview}
-                            </Text>
-                          )}
-                        </View>
-
-                        <TouchableOpacity
-                          style={[
-                            styles.collectionPlayBtn,
-                            isWatched && styles.collectionPlayBtnWatched,
-                          ]}
-                          onPress={() => {
-                            const nextMovie = collectionItems[index + 1];
-                            onPlay(movie, undefined, nextMovie, collectionItems);
-                          }}
-                          activeOpacity={0.8}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <MaterialCommunityIcons
-                            name={isWatched ? 'replay' : 'play'}
-                            size={18}
-                            color={isWatched ? colors.textMuted : colors.primary}
-                          />
-                        </TouchableOpacity>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
+            <BoxSetCollectionSection
+              client={client}
+              collectionItems={collectionItems}
+              isLoadingCollection={isLoadingCollection}
+              formatRuntime={formatRuntime}
+              onSelectMovie={handleSelectPersonWork}
+              onPlayMovie={(movie, nextMovie) =>
+                onPlay(movie, undefined, nextMovie, collectionItems)
+              }
+            />
           )}
 
           {/* Saved Bookmarks Section */}
@@ -1998,7 +1415,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                     activeOpacity={0.8}
                   >
                     <View style={styles.detailBookmarkTimeBadge}>
-                      <MaterialCommunityIcons name="play" size={12} color="#D97706" />
+                      <MaterialCommunityIcons name="play" size={12} color={colors.warning} />
                       <Text style={styles.detailBookmarkTimeText}>
                         {formatBookmarkTime(bm.timeSeconds)}
                       </Text>
@@ -2036,48 +1453,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
 
           {/* Douban Discussion & Reviews Section */}
           {doubanInfo && doubanConfig.showDoubanReviews && (
-            <View style={styles.doubanSection}>
-              <View style={styles.doubanHeaderRow}>
-                <View style={styles.doubanTitleGroup}>
-                  <View style={styles.doubanIconBox}>
-                    <Text style={styles.doubanIconText}>豆</Text>
-                  </View>
-                  <Text style={styles.sectionHeader}>豆瓣短评</Text>
-                </View>
-              </View>
-
-              {doubanInfo.quote ? (
-                <View style={styles.doubanQuoteBox}>
-                  <MaterialCommunityIcons name="format-quote-open" size={16} color="#00B51D" />
-                  <Text style={styles.doubanQuoteText}>{doubanInfo.quote}</Text>
-                </View>
-              ) : null}
-
-              {doubanInfo.comments.map((comment) => (
-                <View key={comment.id} style={styles.doubanCommentCard}>
-                  <View style={styles.doubanCommentTop}>
-                    <Text style={styles.doubanAuthorName}>{comment.author}</Text>
-                    <View style={styles.doubanStarRow}>
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <MaterialCommunityIcons
-                          key={star}
-                          name={star <= comment.rating ? 'star' : 'star-outline'}
-                          size={12}
-                          color={star <= comment.rating ? colors.gold : colors.textMuted}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                  <Text style={styles.doubanCommentContent}>{comment.content}</Text>
-                  {comment.usefulCount > 0 && (
-                    <View style={styles.doubanUsefulRow}>
-                      <MaterialCommunityIcons name="thumb-up-outline" size={12} color={colors.textMuted} />
-                      <Text style={styles.doubanUsefulText}>{comment.usefulCount} 人认为有用</Text>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </View>
+            <DoubanReviewsSection doubanInfo={doubanInfo} />
           )}
         </View>
       </ScrollView>
@@ -2097,68 +1473,21 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       )}
 
       {/* Stills Fullscreen Lightbox Modal */}
-      <Modal
-        visible={previewStillIndex !== null && stills.length > 0}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewStillIndex(null)}
-      >
-        <View style={styles.stillLightboxBackdrop}>
-          <SafeAreaView style={styles.stillLightboxSafe}>
-            <View style={styles.stillLightboxHeader}>
-              <Text style={styles.stillLightboxCounter}>
-                {previewStillIndex !== null ? `${previewStillIndex + 1} / ${stills.length}` : ''}
-              </Text>
-              <TouchableOpacity
-                style={styles.stillLightboxCloseBtn}
-                onPress={() => setPreviewStillIndex(null)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <MaterialCommunityIcons name="close" size={22} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-
-            {previewStillIndex !== null && stills[previewStillIndex] && (
-              <View style={styles.stillLightboxBody}>
-                <Image
-                  source={{ uri: stills[previewStillIndex].fullUrl }}
-                  style={styles.stillLightboxImage}
-                  contentFit="contain"
-                  cachePolicy="memory-disk"
-                />
-              </View>
-            )}
-
-            {stills.length > 1 && previewStillIndex !== null && (
-              <View style={styles.stillLightboxNavRow}>
-                <TouchableOpacity
-                  style={styles.stillLightboxNavBtn}
-                  onPress={() =>
-                    setPreviewStillIndex((previewStillIndex - 1 + stills.length) % stills.length)
-                  }
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="chevron-left" size={26} color="#FFFFFF" />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.stillLightboxNavBtn}
-                  onPress={() =>
-                    setPreviewStillIndex((previewStillIndex + 1) % stills.length)
-                  }
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="chevron-right" size={26} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </SafeAreaView>
-        </View>
-      </Modal>
+      <StillsLightboxModal
+        stills={stills}
+        previewStillIndex={previewStillIndex}
+        onChangeIndex={setPreviewStillIndex}
+      />
     </SafeAreaView>
   );
 };
 
-const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const glassSurface = isDark ? 'rgba(22, 27, 36, 0.72)' : 'rgba(255, 255, 255, 0.78)';
+  const glassSurfaceSub = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)';
+  const glassBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.07)';
+
+  return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -2176,15 +1505,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   pageBackgroundScrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: isDark ? 'rgba(11, 14, 20, 0.72)' : 'rgba(244, 246, 250, 0.80)',
-  },
-  pageBackgroundGradientBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '55%',
-    backgroundColor: isDark ? 'rgba(11, 14, 20, 0.24)' : 'rgba(244, 246, 250, 0.18)',
+    experimental_backgroundImage: isDark
+      ? 'linear-gradient(to bottom, rgba(11, 14, 20, 0.34) 0%, rgba(11, 14, 20, 0.14) 18%, rgba(11, 14, 20, 0.62) 40%, rgba(11, 14, 20, 0.92) 58%, rgba(11, 14, 20, 0.98) 76%, #0B0E14 100%)'
+      : 'linear-gradient(to bottom, rgba(15, 23, 42, 0.26) 0%, rgba(242, 244, 248, 0.08) 18%, rgba(242, 244, 248, 0.68) 38%, rgba(242, 244, 248, 0.94) 56%, rgba(242, 244, 248, 0.99) 74%, #F2F4F8 100%)',
   },
   scrollView: {
     flex: 1,
@@ -2213,30 +1536,33 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   backButton: {
     position: 'absolute',
     top: 48,
-    left: 16,
+    left: 20,
     zIndex: 20,
   },
   backButtonBlur: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(15, 23, 42, 0.12)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.12)',
     overflow: 'hidden',
+  },
+  backButtonOpaque: {
+    backgroundColor: colors.surface,
   },
   topRightActions: {
     position: 'absolute',
     top: 48,
-    right: 16,
+    right: 20,
     zIndex: 20,
     flexDirection: 'row',
     gap: 10,
   },
   heroContent: {
     width: '100%',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingBottom: 8,
     zIndex: 5,
   },
@@ -2260,28 +1586,33 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     fontSize: 13.5,
     fontWeight: '600',
   },
-  heroBadge: {
-    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginRight: 6,
-    marginBottom: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.12)',
+  heroMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    marginTop: 8,
+    gap: 6,
   },
-  heroBadgeText: {
-    color: colors.textPrimary,
-    fontSize: 11,
+  heroMetaDot: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  heroMetaInlineItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  heroMetaText: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   heroSubMetaText: {
     color: colors.textSecondary,
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 5,
     fontWeight: '500',
   },
   mainInfoSection: {
@@ -2303,11 +1634,11 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   seriesSwitchBar: {
     flexDirection: 'row',
-    backgroundColor: colors.surfaceSub,
+    backgroundColor: glassSurfaceSub,
     borderRadius: 12,
     padding: 4,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: glassBorder,
     marginTop: 16,
     marginBottom: 4,
     gap: 4,
@@ -2322,12 +1653,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     gap: 6,
   },
   seriesSwitchBtnActive: {
-    backgroundColor: colors.surface,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 1,
+    backgroundColor: glassSurface,
   },
   seriesSwitchBtnText: {
     color: colors.textSecondary,
@@ -2340,149 +1666,11 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   seriesSectionSplitCard: {
     marginTop: 0,
-    backgroundColor: colors.surface,
+    backgroundColor: glassSurface,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: colors.border,
-  },
-  metaBadgesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    flexWrap: 'wrap',
-  },
-  versionCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  versionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  versionHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  versionHeaderTitle: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  versionHeaderHint: {
-    color: colors.textMuted,
-    fontSize: 11,
-  },
-  versionChipsRow: {
-    gap: 8,
-  },
-  versionChip: {
-    backgroundColor: colors.surfaceSub,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    minWidth: 120,
-  },
-  versionChipSelected: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  versionChipTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  smartBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignSelf: 'flex-start',
-    marginBottom: 6,
-  },
-  smartBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  versionScoreText: {
-    color: colors.textMuted,
-    fontSize: 10,
-    marginLeft: 8,
-    fontVariant: ['tabular-nums'],
-  },
-  versionChipTitle: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  versionChipTitleSelected: {
-    color: colors.primary,
-  },
-  versionChipMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 4,
-    marginTop: 4,
-  },
-  versionChipMetaTag: {
-    color: colors.textSecondary,
-    fontSize: 10,
-  },
-  techSpecsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 14,
-  },
-  techSpecPill: {
-    backgroundColor: colors.surfaceSub,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  techSpecResolution: {
-    backgroundColor: colors.primaryLight,
-    borderColor: 'rgba(0, 113, 227, 0.25)',
-  },
-  techSpecDolbyVision: {
-    backgroundColor: colors.warningLight,
-    borderColor: 'rgba(255, 149, 0, 0.3)',
-  },
-  techSpecHdr: {
-    backgroundColor: colors.purpleLight,
-    borderColor: 'rgba(175, 82, 222, 0.28)',
-  },
-  techSpecText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-  techSpecTextHighlight: {
-    color: colors.primary,
-  },
-  techSpecTextDv: {
-    color: '#B45309',
-  },
-  techSpecTextHdr: {
-    color: '#7E22CE',
+    borderColor: glassBorder,
   },
   playButton: {
     flexDirection: 'row',
@@ -2492,11 +1680,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     paddingVertical: 13,
     borderRadius: 14,
     marginTop: 4,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
   },
   dualPlayButtonsRow: {
     flexDirection: 'row',
@@ -2512,9 +1695,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: glassSurface,
     borderWidth: 1,
-    borderColor: colors.borderOpaque,
+    borderColor: glassBorder,
     paddingVertical: 13,
     paddingHorizontal: 16,
     borderRadius: 14,
@@ -2527,39 +1710,27 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   detailActionRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
     marginTop: 10,
-    gap: 8,
+    gap: 6,
   },
   secondaryActionTile: {
     flex: 1,
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    height: 44,
+    backgroundColor: glassSurface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: glassBorder,
     borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    gap: 4,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 3,
-    elevation: 1,
+    paddingHorizontal: 10,
+    gap: 6,
   },
   secondaryActionTileText: {
     color: colors.textPrimary,
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '600',
-  },
-  deleteActionTile: {
-    borderColor: 'rgba(239, 68, 68, 0.28)',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-  },
-  deleteActionTileText: {
-    color: '#EF4444',
   },
   downloadBtnCompleted: {
     backgroundColor: colors.successLight,
@@ -2578,538 +1749,14 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   playButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     marginLeft: 6,
-  },
-  genresRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 14,
-  },
-  genreChip: {
-    backgroundColor: colors.surfaceSub,
-    borderColor: colors.border,
-    borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 8,
-    marginBottom: 6,
-  },
-  genreChipText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  overviewSection: {
-    marginTop: 20,
   },
   sectionHeader: {
     color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '700',
     marginBottom: 8,
-  },
-  overviewText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  castSection: {
-    marginTop: 22,
-  },
-  stillsSection: {
-    marginTop: 22,
-  },
-  stillsHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  stillsCountText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  stillsScroll: {
-    paddingRight: 10,
-    gap: 10,
-  },
-  stillCard: {
-    width: 224,
-    height: 126,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceSub,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  stillImage: {
-    width: '100%',
-    height: '100%',
-  },
-  stillLightboxBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.94)',
-  },
-  stillLightboxSafe: {
-    flex: 1,
-    justifyContent: 'space-between',
-  },
-  stillLightboxHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  stillLightboxCounter: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  stillLightboxCloseBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stillLightboxBody: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-  stillLightboxImage: {
-    width: '100%',
-    height: '100%',
-  },
-  stillLightboxNavRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  stillLightboxNavBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  castScroll: {
-    paddingRight: 10,
-  },
-  personCard: {
-    width: 74,
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  personAvatarBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.surfaceSub,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 6,
-  },
-  personAvatar: {
-    width: '100%',
-    height: '100%',
-  },
-  personName: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  personRole: {
-    color: colors.textSecondary,
-    fontSize: 10,
-    textAlign: 'center',
-    marginTop: 1,
-  },
-  seriesSection: {
-    marginTop: 26,
-  },
-  seriesSectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  seriesTitleCol: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  episodesMetaCount: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  seriesActionControlsScroll: {
-    marginBottom: 12,
-  },
-  seriesActionControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingRight: 4,
-  },
-  controlPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    backgroundColor: colors.surfaceSub,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 4,
-  },
-  controlPillBtnText: {
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
-  seasonsScroll: {
-    marginBottom: 14,
-  },
-  seasonPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: 'rgba(118, 118, 128, 0.08)',
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  seasonPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  seasonPillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  seasonPillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  episodesLoading: {
-    padding: 24,
-    alignItems: 'center',
-  },
-  episodesLoadingText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 8,
-  },
-  emptyEpisodesBox: {
-    alignItems: 'center',
-    paddingVertical: 28,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 6,
-  },
-  emptyEpisodesText: {
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  episodesGridContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  episodeGridCard: {
-    height: 52,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  episodeGridCardWatched: {
-    backgroundColor: colors.surfaceSub,
-    borderColor: colors.border,
-  },
-  gridCardContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  gridCardNumber: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  gridCardNumberWatched: {
-    color: colors.textMuted,
-  },
-  gridCardTitle: {
-    fontSize: 9.5,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  gridCardTitleWatched: {
-    color: colors.textMuted,
-  },
-  gridWatchedBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-  },
-  gridProgressBarTrack: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: 'rgba(0, 0, 0, 0.06)',
-  },
-  gridProgressBarFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-  },
-  episodesListContainer: {
-    gap: 8,
-  },
-  episodeListItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  episodeListItemWatched: {
-    backgroundColor: colors.surfaceSub,
-  },
-  listIndexBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.surfaceSub,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  listIndexBadgeWatched: {
-    backgroundColor: colors.border,
-  },
-  listIndexBadgeText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  listIndexBadgeTextWatched: {
-    color: colors.textMuted,
-  },
-  listInfoCol: {
-    flex: 1,
-  },
-  listTitle: {
-    color: colors.textPrimary,
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  listMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 3,
-    gap: 4,
-  },
-  listMetaText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-  },
-  listProgressText: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  listWatchedText: {
-    color: colors.textMuted,
-    fontSize: 11,
-  },
-  listActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceSub,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collectionSection: {
-    marginTop: 24,
-  },
-  collectionSubHeader: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  collectionLoadingBox: {
-    paddingVertical: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  collectionLoadingText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  collectionEmptyBox: {
-    paddingVertical: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collectionEmptyText: {
-    color: colors.textMuted,
-    fontSize: 13,
-  },
-  collectionList: {
-    marginTop: 12,
-    gap: 10,
-  },
-  collectionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  collectionIndexBadge: {
-    width: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  collectionIndexText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  collectionPosterBox: {
-    width: 50,
-    height: 74,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceSub,
-    marginRight: 12,
-  },
-  collectionPosterImage: {
-    width: '100%',
-    height: '100%',
-  },
-  collectionPosterPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collectionInfo: {
-    flex: 1,
-    marginRight: 10,
-  },
-  collectionMovieTitle: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  collectionMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  collectionMetaText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-  },
-  collectionRatingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.warningLight,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-    gap: 2,
-  },
-  collectionRatingText: {
-    color: '#B45309',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  collectionOverviewText: {
-    color: colors.textMuted,
-    fontSize: 11,
-    lineHeight: 15,
-  },
-  collectionPlayBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collectionPlayBtnWatched: {
-    backgroundColor: colors.surfaceSub,
-  },
-  criticRatingIcon: {
-    fontSize: 10,
-    marginRight: 3,
-  },
-  studiosRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 6,
-  },
-  overviewHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  expandOverviewBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  expandOverviewBtnText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
   },
   similarSection: {
     marginTop: 26,
@@ -3123,108 +1770,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   doubanLogoText: {
     color: '#00B51D',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     marginRight: 2,
-  },
-  doubanSection: {
-    marginTop: 26,
-    marginBottom: 8,
-  },
-  doubanHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  doubanTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  doubanIconBox: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    backgroundColor: '#00B51D',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doubanIconText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  doubanLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0, 181, 29, 0.1)',
-  },
-  doubanLinkText: {
-    color: '#00B51D',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  doubanQuoteBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(0, 181, 29, 0.08)',
-    borderLeftWidth: 3,
-    borderLeftColor: '#00B51D',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-    marginBottom: 12,
-  },
-  doubanQuoteText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontStyle: 'italic',
-    flex: 1,
-  },
-  doubanCommentCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  doubanCommentTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  doubanAuthorName: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  doubanStarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  doubanCommentContent: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 6,
-  },
-  doubanUsefulRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  doubanUsefulText: {
-    color: colors.textMuted,
-    fontSize: 11,
   },
   bookmarksSection: {
     marginTop: 20,
@@ -3246,10 +1794,10 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     paddingRight: 16,
   },
   detailBookmarkCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: glassSurface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 149, 0, 0.28)',
+    borderColor: glassBorder,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minWidth: 130,
@@ -3262,7 +1810,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     marginBottom: 4,
   },
   detailBookmarkTimeText: {
-    color: '#B45309',
+    color: colors.warning,
     fontSize: 13,
     fontWeight: '700',
     fontFamily: 'monospace',
@@ -3272,4 +1820,5 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     fontSize: 12,
     fontWeight: '500',
   },
-});
+  });
+};

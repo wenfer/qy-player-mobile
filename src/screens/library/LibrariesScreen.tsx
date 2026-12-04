@@ -9,14 +9,11 @@ import {
   ActivityIndicator,
   StatusBar,
   useWindowDimensions,
-  Modal,
-  TouchableWithoutFeedback,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { clientManager } from '../../services/api/client-manager';
 import { useAuthStore } from '../../stores/auth-store';
 import {
@@ -29,7 +26,6 @@ import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { MediaCard } from '../../components/media/MediaCard';
 import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
-import { AddCustomSourceModal } from '../../components/media-source/AddCustomSourceModal';
 import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
 import { ExternalPlayerModal } from '../../components/player/ExternalPlayerModal';
@@ -41,13 +37,9 @@ import { useDeletedMediaStore } from '../../stores/deleted-media-store';
 import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import {
   SORT_OPTIONS,
-  GENRE_TAGS,
   SortOptionKey,
-  STATUS_FILTER_OPTIONS,
   StatusFilterKey,
-  YEAR_FILTER_OPTIONS,
   YearRangeKey,
-  RATING_FILTER_OPTIONS,
   MinRatingKey,
   buildLibraryFilterParams,
   filterLibraryItemsClientSide,
@@ -55,16 +47,10 @@ import {
 } from '../../services/api/library-filter-helper';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
-
-function formatBytes(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '';
-  const gb = bytes / (1024 * 1024 * 1024);
-  if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
+import { LibraryFilterModal } from './components/LibraryFilterModal';
+import { CustomSourceActionModal } from './components/CustomSourceActionModal';
+import { LibraryBatchActionBar } from './components/LibraryBatchActionBar';
+import { CustomMountsBrowser } from './components/CustomMountsBrowser';
 export type LibraryViewMode = 'poster' | 'backdrop' | 'list';
 export type LibrarySourceTabMode = 'server' | 'custom' | 'pan115';
 export const LIBRARY_VIEW_MODE_KEY = 'library_view_mode';
@@ -333,7 +319,6 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
     }
   }, [isFocused, tabMode, restoreCustomScrollPosition]);
   const [isCustomLoading, setIsCustomLoading] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
 
   // Quick Action Sheet state for media card long-press
   const [quickActionItem, setQuickActionItem] = useState<JellyfinItem | null>(null);
@@ -834,10 +819,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={styles.container}>
         {/* Header with Segmented Source Mode Toggle & Search / Batch Mode */}
         <View style={styles.header}>
@@ -959,7 +941,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                 {tabMode === 'custom' && (
                   <TouchableOpacity
                     style={styles.headerBatchBtn}
-                    onPress={onOpenSourceCenter || (() => setShowAddModal(true))}
+                    onPress={onOpenSourceCenter}
                     activeOpacity={0.75}
                     accessibilityLabel="添加挂载源"
                   >
@@ -1205,7 +1187,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       color={colors.primary}
                       style={{ marginVertical: 16 }}
                     />
-                  ) : null
+                  ) : undefined
                 }
               />
             )}
@@ -1214,202 +1196,27 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
         {/* 2. CUSTOM MOUNTS MODE (WebDAV / OpenList) */}
         {tabMode === 'custom' && (
-          <View style={styles.customContainer}>
-            {/* Sources Selector Bar */}
-            <View style={styles.customSourceBar}>
-              <FlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={customSources}
-                keyExtractor={(s) => s.id}
-                contentContainerStyle={styles.customSourceScroll}
-                renderItem={({ item: source }) => {
-                  const isSelected = source.id === selectedSourceId;
-                  return (
-                    <TouchableOpacity
-                      style={[
-                        styles.sourcePill,
-                        isSelected && styles.sourcePillActive,
-                      ]}
-                      onPress={() => {
-                        setUserSelectedSourceId(source.id);
-                        setCurrentPath(source.basePath || '/');
-                        setPathHistory([]);
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <MaterialCommunityIcons
-                        name={
-                          source.type === 'webdav'
-                            ? 'folder-network'
-                            : 'cloud'
-                        }
-                        size={14}
-                        color={isSelected ? colors.primary : colors.textSecondary}
-                      />
-                      <Text
-                        style={[
-                          styles.sourcePillText,
-                          isSelected && styles.sourcePillTextActive,
-                        ]}
-                      >
-                        {source.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                }}
-              />
-            </View>
-
-            {/* Empty State: No Custom Sources Added */}
-            {customSources.length === 0 ? (
-              <View style={styles.emptySourcesContainer}>
-                <View style={styles.emptyIconCircle}>
-                  <MaterialCommunityIcons
-                    name="folder-network-outline"
-                    size={42}
-                    color={colors.textMuted}
-                  />
-                </View>
-                <Text style={styles.emptySourcesTitle}>暂无挂载源</Text>
-                <Text style={styles.emptySourcesSubtitle}>
-                  添加 WebDAV 或 OpenList
-                </Text>
-                <TouchableOpacity
-                  style={styles.emptyAddButton}
-                  onPress={onOpenSourceCenter || (() => setShowAddModal(true))}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
-                  <Text style={styles.emptyAddButtonText}>添加挂载</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                {/* Path Navigation Bar */}
-                <View style={styles.pathNavBar}>
-                  {pathHistory.length > 0 ? (
-                    <TouchableOpacity
-                      style={styles.backFolderBtn}
-                      onPress={handleNavigateBack}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons
-                        name="arrow-left"
-                        size={18}
-                        color={colors.textPrimary}
-                      />
-                      <Text style={styles.backFolderText}>返回上级</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  <Text style={styles.pathText} numberOfLines={1}>
-                    {currentPath}
-                  </Text>
-                </View>
-
-                {/* Directory Content List */}
-                {isCustomLoading ? (
-                  <View style={styles.loadingBox}>
-                    <ActivityIndicator size="small" color={colors.primary} />
-                    <Text style={styles.loadingText}>加载中...</Text>
-                  </View>
-                ) : customItems.length === 0 ? (
-                  <View style={styles.emptyBox}>
-                    <MaterialCommunityIcons
-                      name="folder-open-outline"
-                      size={40}
-                      color={colors.textMuted}
-                    />
-                    <Text style={styles.emptyTitle}>空目录</Text>
-                  </View>
-                ) : (
-                  <FlatList
-                    ref={customListRef}
-                    data={customItems}
-                    keyExtractor={(item) => item.id}
-                    contentContainerStyle={styles.customListContent}
-                    onScroll={handleCustomListScroll}
-                    scrollEventThrottle={16}
-                    onLayout={restoreCustomScrollPosition}
-                    renderItem={({ item }) => {
-                      if (item.isFolder) {
-                        return (
-                          <TouchableOpacity
-                            style={styles.customItemCard}
-                            onPress={() => handleOpenFolder(item)}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.folderIconBox}>
-                              <MaterialCommunityIcons
-                                name="folder"
-                                size={24}
-                                color={colors.warning}
-                              />
-                            </View>
-                            <View style={styles.customItemInfo}>
-                              <Text
-                                style={styles.customItemTitle}
-                                numberOfLines={1}
-                              >
-                                {item.title}
-                              </Text>
-                            </View>
-                            <MaterialCommunityIcons
-                              name="chevron-right"
-                              size={20}
-                              color={colors.textMuted}
-                            />
-                          </TouchableOpacity>
-                        );
-                      }
-
-                      // Media File (Video / Audio)
-                      const isAudio = item.type === 'audio';
-                      return (
-                        <TouchableOpacity
-                          style={styles.customItemCard}
-                          onPress={() => handlePlayCustomItem(item)}
-                          onLongPress={() => handleCustomItemLongPress(item)}
-                          activeOpacity={0.7}
-                        >
-                          {item.posterUrl ? (
-                            <Image
-                              source={{ uri: item.posterUrl }}
-                              style={styles.customPoster}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <View style={styles.mediaIconBox}>
-                              <MaterialCommunityIcons
-                                name={
-                                  isAudio ? 'music-note' : 'play-circle-outline'
-                                }
-                                size={24}
-                                color={colors.primary}
-                              />
-                            </View>
-                          )}
-                          <View style={styles.customItemInfo}>
-                            <Text
-                              style={styles.customItemTitle}
-                              numberOfLines={1}
-                            >
-                              {item.title}
-                            </Text>
-                            {(formatBytes(item.sizeBytes) || item.overview) ? (
-                              <Text style={styles.customItemMeta}>
-                                {[formatBytes(item.sizeBytes), item.overview].filter(Boolean).join(' · ')}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </View>
+          <CustomMountsBrowser
+            customSources={customSources}
+            selectedSourceId={selectedSourceId}
+            currentPath={currentPath}
+            hasPathHistory={pathHistory.length > 0}
+            isCustomLoading={isCustomLoading}
+            customItems={customItems}
+            customListRef={customListRef}
+            onSelectSource={(source) => {
+              setUserSelectedSourceId(source.id);
+              setCurrentPath(source.basePath || '/');
+              setPathHistory([]);
+            }}
+            onOpenSourceCenter={onOpenSourceCenter}
+            onNavigateBack={handleNavigateBack}
+            onOpenFolder={handleOpenFolder}
+            onPlayCustomItem={handlePlayCustomItem}
+            onCustomItemLongPress={handleCustomItemLongPress}
+            onListScroll={handleCustomListScroll}
+            onListLayout={restoreCustomScrollPosition}
+          />
         )}
 
         {/* 3. 115 CLOUD MODE */}
@@ -1425,117 +1232,16 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
 
         {/* Floating Batch Action Bar */}
         {isBatchMode && (
-          <View style={[styles.batchActionBar, { bottom: Math.max(insets.bottom, 16) + 4 }]}>
-            <TouchableOpacity
-              style={[
-                styles.batchActionBtn,
-                selectedItemIds.size === 0 && styles.batchActionBtnDisabled,
-              ]}
-              onPress={handleBatchMarkPlayed}
-              disabled={selectedItemIds.size === 0}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name="check-circle-outline"
-                size={22}
-                color={selectedItemIds.size > 0 ? '#10B981' : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.batchActionBtnText,
-                  selectedItemIds.size === 0 && styles.batchActionBtnTextDisabled,
-                ]}
-              >
-                标已看
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.batchActionBtn,
-                selectedItemIds.size === 0 && styles.batchActionBtnDisabled,
-              ]}
-              onPress={handleBatchMarkUnplayed}
-              disabled={selectedItemIds.size === 0}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name="play-circle-outline"
-                size={22}
-                color={selectedItemIds.size > 0 ? colors.primary : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.batchActionBtnText,
-                  selectedItemIds.size === 0 && styles.batchActionBtnTextDisabled,
-                ]}
-              >
-                标未看
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.batchActionBtn,
-                selectedItemIds.size === 0 && styles.batchActionBtnDisabled,
-              ]}
-              onPress={() => setShowBatchAddToPlaylist(true)}
-              disabled={selectedItemIds.size === 0}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name="playlist-plus"
-                size={22}
-                color={selectedItemIds.size > 0 ? '#8B5CF6' : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.batchActionBtnText,
-                  selectedItemIds.size === 0 && styles.batchActionBtnTextDisabled,
-                ]}
-              >
-                加片单
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.batchActionBtn,
-                selectedItemIds.size === 0 && styles.batchActionBtnDisabled,
-              ]}
-              onPress={handleBatchDownload}
-              disabled={selectedItemIds.size === 0}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name="download-outline"
-                size={22}
-                color={selectedItemIds.size > 0 ? '#3B82F6' : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.batchActionBtnText,
-                  selectedItemIds.size === 0 && styles.batchActionBtnTextDisabled,
-                ]}
-              >
-                离线下载
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <LibraryBatchActionBar
+            selectedCount={selectedItemIds.size}
+            insets={insets}
+            onMarkPlayed={handleBatchMarkPlayed}
+            onMarkUnplayed={handleBatchMarkUnplayed}
+            onAddToPlaylist={() => setShowBatchAddToPlaylist(true)}
+            onDownload={handleBatchDownload}
+          />
         )}
       </View>
-
-      {/* Add Custom Source Modal */}
-      <AddCustomSourceModal
-        visible={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onSuccess={(newSource) => {
-          setUserSelectedSourceId(newSource.id);
-          setCurrentPath(newSource.basePath || '/');
-          setPathHistory([]);
-          showInfo(`已成功挂载「${newSource.name}」`);
-        }}
-      />
 
       {/* Global Search Modal */}
       <GlobalSearchModal
@@ -1610,279 +1316,40 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
       />
 
       {/* Unified Sort & Filter Sheet Modal */}
-      <Modal
+      <LibraryFilterModal
         visible={showFilterModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowFilterModal(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setShowFilterModal(false)}>
-          <View style={styles.filterModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View
-                style={[
-                  styles.filterModalSheet,
-                  { paddingBottom: Math.max(insets.bottom, 20) + 8 },
-                ]}
-              >
-                <View style={styles.filterModalHandle} />
-                <View style={styles.filterModalHeader}>
-                  <Text style={styles.filterModalTitle}>排序与筛选</Text>
-                  {activeFilterCount > 0 && (
-                    <TouchableOpacity
-                      onPress={handleResetFilters}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.filterModalResetLink}>重置 ({activeFilterCount})</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  style={styles.filterModalScroll}
-                >
-                  {/* 1. Sort */}
-                  <Text style={styles.filterSectionLabel}>排序方式</Text>
-                  <View style={styles.filterChipsWrap}>
-                    {SORT_OPTIONS.map((opt) => {
-                      const isSelected = selectedSort === opt.key;
-                      return (
-                        <TouchableOpacity
-                          key={opt.key}
-                          style={[styles.sortPill, isSelected && styles.sortPillActive]}
-                          onPress={() => {
-                            if (isSelected) {
-                              setSortOrder((prev) =>
-                                prev === 'Ascending' ? 'Descending' : 'Ascending'
-                              );
-                            } else {
-                              setSelectedSort(opt.key);
-                              setSortOrder(opt.defaultOrder);
-                            }
-                          }}
-                        >
-                          <Text
-                            style={[
-                              styles.sortPillText,
-                              isSelected && styles.sortPillTextActive,
-                            ]}
-                          >
-                            {opt.label}
-                          </Text>
-                          {isSelected && (
-                            <MaterialCommunityIcons
-                              name={sortOrder === 'Ascending' ? 'arrow-up' : 'arrow-down'}
-                              size={12}
-                              color={colors.primary}
-                            />
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* 2. Status */}
-                  <Text style={styles.filterSectionLabel}>观看状态</Text>
-                  <View style={styles.filterChipsWrap}>
-                    {STATUS_FILTER_OPTIONS.map((statusOpt) => {
-                      const isSelected = selectedStatus === statusOpt.key;
-                      return (
-                        <TouchableOpacity
-                          key={statusOpt.key}
-                          style={[styles.statusPill, isSelected && styles.statusPillActive]}
-                          onPress={() => setSelectedStatus(statusOpt.key)}
-                        >
-                          <Text
-                            style={[
-                              styles.statusPillText,
-                              isSelected && styles.statusPillTextActive,
-                            ]}
-                          >
-                            {statusOpt.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* 3. Year */}
-                  <Text style={styles.filterSectionLabel}>上映年代</Text>
-                  <View style={styles.filterChipsWrap}>
-                    {YEAR_FILTER_OPTIONS.map((yOpt) => {
-                      const isSelected = selectedYearRange === yOpt.key;
-                      return (
-                        <TouchableOpacity
-                          key={yOpt.key}
-                          style={[styles.advChip, isSelected && styles.advChipActive]}
-                          onPress={() => setSelectedYearRange(yOpt.key)}
-                        >
-                          <Text
-                            style={[
-                              styles.advChipText,
-                              isSelected && styles.advChipTextActive,
-                            ]}
-                          >
-                            {yOpt.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* 4. Min Rating */}
-                  <Text style={styles.filterSectionLabel}>评分要求</Text>
-                  <View style={styles.filterChipsWrap}>
-                    {RATING_FILTER_OPTIONS.map((rOpt) => {
-                      const isSelected = selectedMinRating === rOpt.key;
-                      return (
-                        <TouchableOpacity
-                          key={rOpt.key}
-                          style={[
-                            styles.advChip,
-                            isSelected && styles.advChipRatingActive,
-                          ]}
-                          onPress={() => setSelectedMinRating(rOpt.key)}
-                        >
-                          {rOpt.minRating !== undefined && (
-                            <MaterialCommunityIcons
-                              name="star"
-                              size={11}
-                              color={isSelected ? '#FFFFFF' : '#F59E0B'}
-                              style={{ marginRight: 3 }}
-                            />
-                          )}
-                          <Text
-                            style={[
-                              styles.advChipText,
-                              isSelected && styles.advChipTextActive,
-                            ]}
-                          >
-                            {rOpt.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* 5. Genre */}
-                  <Text style={styles.filterSectionLabel}>影片类型</Text>
-                  <View style={styles.filterChipsWrap}>
-                    {GENRE_TAGS.map((genre) => {
-                      const isSelected = selectedGenre === genre;
-                      return (
-                        <TouchableOpacity
-                          key={genre}
-                          style={[styles.genrePill, isSelected && styles.genrePillActive]}
-                          onPress={() => setSelectedGenre(genre)}
-                        >
-                          <Text
-                            style={[
-                              styles.genrePillText,
-                              isSelected && styles.genrePillTextActive,
-                            ]}
-                          >
-                            {genre}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-
-                <TouchableOpacity
-                  style={styles.filterModalDoneBtn}
-                  onPress={() => setShowFilterModal(false)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.filterModalDoneText}>完成</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+        insets={insets}
+        activeFilterCount={activeFilterCount}
+        selectedSort={selectedSort}
+        sortOrder={sortOrder}
+        selectedStatus={selectedStatus}
+        selectedYearRange={selectedYearRange}
+        selectedMinRating={selectedMinRating}
+        selectedGenre={selectedGenre}
+        onResetFilters={handleResetFilters}
+        onSelectSort={(key, defaultOrder) => {
+          setSelectedSort(key);
+          setSortOrder(defaultOrder);
+        }}
+        onToggleSortOrder={() =>
+          setSortOrder((prev) => (prev === 'Ascending' ? 'Descending' : 'Ascending'))
+        }
+        onSelectStatus={setSelectedStatus}
+        onSelectYearRange={setSelectedYearRange}
+        onSelectMinRating={setSelectedMinRating}
+        onSelectGenre={setSelectedGenre}
+        onClose={() => setShowFilterModal(false)}
+      />
 
       {/* Custom Mount Item Long-Press Quick Action Sheet */}
-      <Modal
-        visible={Boolean(customQuickActionItem)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCustomQuickActionItem(null)}
-      >
-        <TouchableWithoutFeedback onPress={() => setCustomQuickActionItem(null)}>
-          <View style={styles.filterModalOverlay}>
-            <TouchableWithoutFeedback>
-              <View
-                style={[
-                  styles.filterModalSheet,
-                  { paddingBottom: Math.max(insets.bottom, 20) + 8 },
-                ]}
-              >
-                <View style={styles.filterModalHandle} />
-                <Text style={styles.customSheetTitle} numberOfLines={2}>
-                  {customQuickActionItem?.title}
-                </Text>
-
-                <View style={styles.customSheetActions}>
-                  <TouchableOpacity
-                    style={styles.customSheetBtn}
-                    onPress={() => {
-                      const target = customQuickActionItem;
-                      setCustomQuickActionItem(null);
-                      if (target) handlePlayCustomItem(target);
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    <View style={[styles.customSheetIconBox, { backgroundColor: colors.primary }]}>
-                      <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
-                    </View>
-                    <Text style={styles.customSheetBtnText}>立即播放</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.customSheetBtn}
-                    onPress={() => {
-                      const target = customQuickActionItem;
-                      setCustomQuickActionItem(null);
-                      if (target) handleCustomExternalPlay(target);
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    <View style={[styles.customSheetIconBox, { backgroundColor: colors.warningLight }]}>
-                      <MaterialCommunityIcons name="open-in-app" size={18} color={colors.warning} />
-                    </View>
-                    <Text style={styles.customSheetBtnText}>外部播放器</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.customSheetBtn}
-                    onPress={() => {
-                      const target = customQuickActionItem;
-                      setCustomQuickActionItem(null);
-                      if (target) handleCustomOfflineDownload(target);
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    <View style={[styles.customSheetIconBox, { backgroundColor: colors.primaryLight }]}>
-                      <MaterialCommunityIcons name="cloud-download-outline" size={18} color={colors.primary} />
-                    </View>
-                    <Text style={styles.customSheetBtnText}>加入离线下载队列</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.customSheetCancelBtn}
-                  onPress={() => setCustomQuickActionItem(null)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.customSheetCancelText}>取消</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+      <CustomSourceActionModal
+        item={customQuickActionItem}
+        insets={insets}
+        onClose={() => setCustomQuickActionItem(null)}
+        onPlay={handlePlayCustomItem}
+        onExternalPlay={handleCustomExternalPlay}
+        onOfflineDownload={handleCustomOfflineDownload}
+      />
     </SafeAreaView>
   );
 };
@@ -2023,42 +1490,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  batchActionBar: {
-    position: 'absolute',
-    bottom: 20,
-    left: 20,
-    right: 20,
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  batchActionBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  batchActionBtnDisabled: {
-    opacity: 0.4,
-  },
-  batchActionBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#F8FAFC',
-  },
-  batchActionBtnTextDisabled: {
-    color: '#64748B',
-  },
   segmentToggle: {
     flexDirection: 'row',
     backgroundColor: 'rgba(118, 118, 128, 0.12)',
@@ -2149,91 +1580,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: '600',
     flexShrink: 1,
   },
-  filterModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  filterModalSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    maxHeight: '78%',
-  },
-  filterModalHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(142, 142, 147, 0.35)',
-    alignSelf: 'center',
-    marginBottom: 12,
-  },
-  filterModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  filterModalTitle: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  filterModalResetLink: {
-    color: colors.error,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  filterModalScroll: {
-    marginBottom: 12,
-  },
-  filterSectionLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  filterChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  filterModalDoneBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterModalDoneText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  sortPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(118, 118, 128, 0.1)',
-    gap: 4,
-  },
-  sortPillActive: {
-    backgroundColor: colors.primaryLight,
-  },
-  sortPillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  sortPillTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
   shufflePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2259,7 +1605,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   advFilterCountText: {
     color: '#FFFFFF',
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
   },
   resetFiltersBtn: {
@@ -2271,66 +1617,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   resetFiltersText: {
     color: colors.error,
     fontSize: 11,
-    fontWeight: '600',
-  },
-  advChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(118, 118, 128, 0.1)',
-  },
-  advChipActive: {
-    backgroundColor: colors.primary,
-  },
-  advChipRatingActive: {
-    backgroundColor: '#D97706',
-  },
-  advChipText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  advChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(118, 118, 128, 0.1)',
-  },
-  statusPillActive: {
-    backgroundColor: colors.primaryLight,
-  },
-  statusPillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  statusPillTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  genrePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(118, 118, 128, 0.1)',
-  },
-  genrePillActive: {
-    backgroundColor: colors.primary,
-  },
-  genrePillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  genrePillTextActive: {
-    color: '#FFFFFF',
     fontWeight: '600',
   },
   loadingBox: {
@@ -2386,258 +1672,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   customContainer: {
     flex: 1,
-  },
-  customSourceBar: {
-    paddingBottom: 12,
-  },
-  customSourceScroll: {
-    paddingHorizontal: 20,
-  },
-  sourcePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: 'rgba(118, 118, 128, 0.08)',
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    gap: 6,
-  },
-  sourcePillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  sourcePillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  sourcePillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  addSourcePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.2)',
-    gap: 4,
-  },
-  addSourcePillText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  pathNavBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(118, 118, 128, 0.06)',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.08)',
-    gap: 10,
-  },
-  backFolderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.1)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 1,
-    elevation: 1,
-    gap: 4,
-  },
-  backFolderText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  pathText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    flex: 1,
-    fontVariant: ['tabular-nums'],
-  },
-  customListContent: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 110,
-  },
-  customItemCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
-  },
-  folderIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: colors.warningLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  mediaIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  customPoster: {
-    width: 42,
-    height: 56,
-    borderRadius: 8,
-    marginRight: 12,
-  },
-  customItemInfo: {
-    flex: 1,
-  },
-  customItemTitle: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  customItemMeta: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 4,
-  },
-  playTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    gap: 3,
-  },
-  playTagText: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  emptySourcesContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  emptyIconCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.surfaceSub,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptySourcesTitle: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-  emptySourcesSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 20,
-  },
-  emptyAddButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
-    gap: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  emptyAddButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  customSheetTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  customSheetSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginBottom: 14,
-  },
-  customSheetActions: {
-    gap: 8,
-    marginBottom: 14,
-  },
-  customSheetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceSub,
-    padding: 12,
-    borderRadius: 12,
-    gap: 12,
-  },
-  customSheetIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  customSheetBtnText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-    flex: 1,
-  },
-  customSheetCancelBtn: {
-    backgroundColor: colors.surfaceSub,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  customSheetCancelText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
   },
 });
 

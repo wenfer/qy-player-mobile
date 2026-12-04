@@ -442,7 +442,7 @@ const createStyles = (colors: ThemeColors) =>
     borderRadius: 4,
   },
   subAttachedTagText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: '#10B981',
   },

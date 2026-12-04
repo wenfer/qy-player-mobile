@@ -717,7 +717,7 @@ const createStyles = (colors: ThemeColors) =>
     marginLeft: 6,
   },
   defaultBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.primary,
     fontWeight: '600',
   },
@@ -914,7 +914,7 @@ const createStyles = (colors: ThemeColors) =>
     marginRight: 6,
   },
   typeBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.textSecondary,
     fontWeight: '600',
   },

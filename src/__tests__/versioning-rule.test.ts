@@ -35,7 +35,7 @@ describe('Versioning Rules Specification (年周自增编号)', () => {
     expect(appJson.expo.ios.buildNumber).toBe(expectedCode);
   });
 
-  it('should contain valid Expo SDK 57 info', () => {
-    expect(APP_SDK_INFO).toContain('Expo SDK 57');
+  it('should contain valid Expo SDK 58 info', () => {
+    expect(APP_SDK_INFO).toContain('Expo SDK 58');
   });
 });

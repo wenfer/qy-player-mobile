@@ -83,18 +83,27 @@ export function buildLxSandboxHtml(): string {
     for (var i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
     return out;
   }
+  function attachBufferToString(bytes) {
+    Object.defineProperty(bytes, 'toString', {
+      value: function (encoding) { return bufferToString(bytes, encoding || 'utf8'); },
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    });
+    return bytes;
+  }
   function bufferFrom(input, enc) {
-    if (input instanceof Uint8Array) return new Uint8Array(input);
-    if (input instanceof ArrayBuffer) return new Uint8Array(input);
-    if (Array.isArray(input)) return new Uint8Array(input.map(function (n) { return Number(n) & 0xff; }));
+    if (input instanceof Uint8Array) return attachBufferToString(new Uint8Array(input));
+    if (input instanceof ArrayBuffer) return attachBufferToString(new Uint8Array(input));
+    if (Array.isArray(input)) return attachBufferToString(new Uint8Array(input.map(function (n) { return Number(n) & 0xff; })));
     var e = String(enc || 'utf8').toLowerCase();
     var s = String(input == null ? '' : input);
-    if (e === 'base64') return b64Decode(s);
-    if (e === 'hex') return hexDecode(s);
-    return utf8Encode(s);
+    if (e === 'base64') return attachBufferToString(b64Decode(s));
+    if (e === 'hex') return attachBufferToString(hexDecode(s));
+    return attachBufferToString(utf8Encode(s));
   }
   function bufferToString(input, fmt) {
-    var bytes = bufferFrom(input);
+    var bytes = input instanceof Uint8Array ? input : bufferFrom(input);
     var f = String(fmt || 'utf8').toLowerCase();
     if (f === 'base64') return b64Encode(bytes);
     if (f === 'hex') return hexEncode(bytes);
@@ -137,9 +146,9 @@ export function buildLxSandboxHtml(): string {
   }
   function randomBytes(size) {
     var out = new Uint8Array(Math.max(0, size || 0));
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) { crypto.getRandomValues(out); return out; }
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) { crypto.getRandomValues(out); return attachBufferToString(out); }
     for (var i = 0; i < out.length; i++) out[i] = Math.floor(Math.random() * 256);
-    return out;
+    return attachBufferToString(out);
   }
   var SBOX = new Uint8Array([99,124,119,123,242,107,111,197,48,1,103,43,254,215,171,118,202,130,201,125,250,89,71,240,173,212,162,175,156,164,114,192,183,253,147,38,54,63,247,204,52,165,229,241,113,216,49,21,4,199,35,195,24,150,5,154,7,18,128,226,235,39,178,117,9,131,44,26,27,110,90,160,82,59,214,179,41,227,47,132,83,209,0,237,32,252,177,91,106,203,190,57,74,76,88,207,208,239,170,251,67,77,51,133,69,249,2,127,80,60,159,168,81,163,64,143,146,157,56,245,188,182,218,33,16,255,243,210,205,12,19,236,95,151,68,23,196,167,126,61,100,93,25,115,96,129,79,220,34,42,144,136,70,238,184,20,222,94,11,219,224,50,58,10,73,6,36,92,194,211,172,98,145,149,228,121,231,200,55,109,141,213,78,169,108,86,244,234,101,122,174,8,186,120,37,46,28,166,180,198,232,221,116,31,75,189,139,138,112,62,181,102,72,3,246,14,97,53,87,185,134,193,29,158,225,248,152,17,105,217,142,148,155,30,135,233,206,85,40,223,140,161,137,13,191,230,66,104,65,153,45,15,176,84,187,22]);
   var RCON = [0,1,2,4,8,16,32,64,128,27,54];
@@ -191,7 +200,7 @@ export function buildLxSandboxHtml(): string {
       out.set(enc, o);
       if (!ecb) prev.set(enc);
     }
-    return out;
+    return attachBufferToString(out);
   }
 
   function postToNative(obj) {
@@ -252,6 +261,10 @@ export function buildLxSandboxHtml(): string {
           if (data && data.sources && typeof data.sources === 'object') {
             declaredSources = data.sources;
             declaredPlatforms = Object.keys(data.sources);
+            if (scripts[scriptKey]) {
+              scripts[scriptKey].sources = declaredSources;
+              scripts[scriptKey].platforms = declaredPlatforms;
+            }
           }
           inited = true;
           resolveInited();
@@ -268,6 +281,12 @@ export function buildLxSandboxHtml(): string {
       },
     };
 
+    var bufferShim = {
+      from: bufferFrom,
+      alloc: function (n) { return attachBufferToString(new Uint8Array(Math.max(0, n || 0))); },
+      isBuffer: function (v) { return v instanceof Uint8Array; },
+    };
+
     var runtimeError = null;
     var sandboxIframe = null;
     try {
@@ -280,10 +299,12 @@ export function buildLxSandboxHtml(): string {
         document.body.appendChild(sandboxIframe);
         var iframeWin = sandboxIframe.contentWindow;
         iframeWin.lx = lxApi;
+        if (!iframeWin.Buffer) iframeWin.Buffer = bufferShim;
         var iframeRunner = new iframeWin.Function('lx', 'globalThis', 'window', 'self', msg.rawScript || '');
         iframeRunner(lxApi, iframeWin, iframeWin, iframeWin);
       } else {
         window.lx = lxApi;
+        if (!window.Buffer) window.Buffer = bufferShim;
         var runner = new Function('lx', 'globalThis', 'window', 'self', msg.rawScript || '');
         runner(lxApi, window, window, window);
       }
@@ -292,7 +313,10 @@ export function buildLxSandboxHtml(): string {
       postToNative({ type: 'sandbox_error', error: 'loadScript(' + scriptKey + '): ' + runtimeError });
     }
 
+    var finished = false;
     function finishLoad() {
+      if (finished) return;
+      finished = true;
       scripts[scriptKey] = {
         handler: registeredHandler,
         platforms: declaredPlatforms,
@@ -310,13 +334,29 @@ export function buildLxSandboxHtml(): string {
       });
     }
 
-    if (inited || (registeredHandler && pendingInitReqs === 0)) {
+    if (inited || runtimeError) {
       finishLoad();
     } else {
-      Promise.race([
-        initedPromise,
-        new Promise(function (r) { setTimeout(r, 5000); }),
-      ]).then(finishLoad);
+      var gracePromise = new Promise(function (resolve) {
+        var startedAt = Date.now();
+        function checkGrace() {
+          if (finished || inited) {
+            resolve();
+            return;
+          }
+          if (registeredHandler && pendingInitReqs === 0 && Date.now() - startedAt >= 1500) {
+            resolve();
+            return;
+          }
+          if (Date.now() - startedAt >= 8000) {
+            resolve();
+            return;
+          }
+          setTimeout(checkGrace, 250);
+        }
+        setTimeout(checkGrace, 250);
+      });
+      Promise.race([initedPromise, gracePromise]).then(finishLoad);
     }
   }
 
@@ -392,7 +432,7 @@ export const LxScriptSandboxWebView: React.FC = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const shouldMount = hasLxSource || forceMount;
 
-  const webViewRef = useRef<WebView | null>(null);
+  const webViewRef = useRef<WebView<object> | null>(null);
   const msgSeqRef = useRef(0);
   const htmlSource = useMemo(
     () => ({ html: buildLxSandboxHtml(), baseUrl: 'https://localhost/' }),
@@ -446,7 +486,7 @@ export const LxScriptSandboxWebView: React.FC = () => {
 
   return (
     <View style={styles.hiddenContainer} pointerEvents="none">
-      <WebView
+      <WebView<object>
         key={reloadKey}
         ref={webViewRef}
         source={htmlSource}

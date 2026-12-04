@@ -4,6 +4,10 @@ import {
   JellyfinClient,
   JellyfinItem,
 } from '../services/api/jellyfin-client';
+import {
+  computeHeroTopPadding,
+  resolveDetailBackground,
+} from '../screens/media/media-detail-background';
 import { useDeletedMediaStore } from '../stores/deleted-media-store';
 
 describe('Media Detail Background & Server Folder Deletion', () => {
@@ -114,6 +118,124 @@ describe('Media Detail Background & Server Folder Deletion', () => {
     });
   });
 
+  describe('resolveDetailBackground & computeHeroTopPadding', () => {
+    const client = new JellyfinClient('http://192.168.1.10:8096', 'tok', 'u1');
+
+    it('prefers portrait poster on narrow viewport and backdrop on landscape viewport', () => {
+      const movie: JellyfinItem = {
+        Id: 'movie_1',
+        Name: 'Inception',
+        Type: 'Movie',
+        BackdropImageTags: ['btag1'],
+      };
+
+      const portrait = resolveDetailBackground({
+        item: movie,
+        itemId: 'movie_1',
+        client,
+        isLandscapeViewport: false,
+        backdropLoadFailed: false,
+        posterLoadFailed: false,
+      });
+      expect(portrait.primaryUrl).toContain('/Items/movie_1/Images/Primary?maxHeight=960');
+      expect(portrait.backdropUrl).toContain('/Items/movie_1/Images/Backdrop/0?maxHeight=1280');
+      expect(portrait.pageBackgroundUri).toBe(portrait.primaryUrl);
+
+      const landscape = resolveDetailBackground({
+        item: movie,
+        itemId: 'movie_1',
+        client,
+        isLandscapeViewport: true,
+        backdropLoadFailed: false,
+        posterLoadFailed: false,
+      });
+      expect(landscape.pageBackgroundUri).toBe(landscape.backdropUrl);
+    });
+
+    it('falls back to Series poster and backdrop for Episode items', () => {
+      const episode: JellyfinItem = {
+        Id: 'ep_1',
+        Name: 'Pilot',
+        Type: 'Episode',
+        SeriesId: 'series_9',
+        ParentBackdropImageTags: ['ptag1'],
+      };
+
+      const res = resolveDetailBackground({
+        item: episode,
+        itemId: 'ep_1',
+        client,
+        isLandscapeViewport: false,
+        backdropLoadFailed: false,
+        posterLoadFailed: false,
+      });
+
+      expect(res.primaryUrl).toContain('/Items/series_9/Images/Primary?maxHeight=960');
+      expect(res.backdropUrl).toContain('/Items/series_9/Images/Backdrop/0?maxHeight=1280');
+      expect(res.pageBackgroundUri).toBe(res.primaryUrl);
+    });
+
+    it('falls back between poster and backdrop when one fails to load', () => {
+      const movie: JellyfinItem = {
+        Id: 'movie_2',
+        Name: 'Dune',
+        Type: 'Movie',
+        BackdropImageTags: ['btag2'],
+      };
+
+      const posterFailed = resolveDetailBackground({
+        item: movie,
+        itemId: 'movie_2',
+        client,
+        isLandscapeViewport: false,
+        backdropLoadFailed: false,
+        posterLoadFailed: true,
+      });
+      expect(posterFailed.primaryUrl).toBeUndefined();
+      expect(posterFailed.pageBackgroundUri).toBe(posterFailed.backdropUrl);
+
+      const backdropFailed = resolveDetailBackground({
+        item: movie,
+        itemId: 'movie_2',
+        client,
+        isLandscapeViewport: true,
+        backdropLoadFailed: true,
+        posterLoadFailed: false,
+      });
+      expect(backdropFailed.backdropUrl).toBeUndefined();
+      expect(backdropFailed.pageBackgroundUri).toBe(backdropFailed.primaryUrl);
+    });
+
+    it('computes hero top padding with and without background images', () => {
+      expect(
+        computeHeroTopPadding({
+          topControlReserve: 98,
+          windowHeight: 844,
+          isLandscapeViewport: false,
+          hasBackgroundImage: false,
+        })
+      ).toBe(114);
+
+      expect(
+        computeHeroTopPadding({
+          topControlReserve: 98,
+          windowHeight: 844,
+          isLandscapeViewport: false,
+          hasBackgroundImage: true,
+        })
+      ).toBe(236);
+
+      expect(
+        computeHeroTopPadding({
+          topControlReserve: 70,
+          windowHeight: 400,
+          isLandscapeViewport: true,
+          hasBackgroundImage: true,
+        })
+      ).toBe(98);
+    });
+  });
+
   describe('DeletedMediaStore & MediaDetailScreen layout', () => {
     it('tracks deleted IDs in useDeletedMediaStore', () => {
       useDeletedMediaStore.getState().markDeleted('item_42');
@@ -123,7 +245,7 @@ describe('Media Detail Background & Server Folder Deletion', () => {
       expect(useDeletedMediaStore.getState().deletedIds).toEqual({});
     });
 
-    it('renders full-page poster background and server delete action in MediaDetailScreen', () => {
+    it('renders crisp full-page poster background with linear gradient and more-menu delete action', () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
       const content = fs.readFileSync('src/screens/media/MediaDetailScreen.tsx', 'utf8');
@@ -131,10 +253,13 @@ describe('Media Detail Background & Server Folder Deletion', () => {
       expect(content).toContain('pageBackgroundLayer');
       expect(content).toContain('pageBackgroundImage');
       expect(content).toContain('pageBackgroundScrim');
-      expect(content).toContain('blurRadius={14}');
-      expect(content).not.toContain('minHeight: heroMinHeight');
+      expect(content).toContain('linear-gradient');
+      expect(content).toContain('handleMoreMenuPress');
       expect(content).toContain('handleDeleteMediaPress');
       expect(content).toContain('deleteMediaFolder');
+      expect(content).not.toContain('blurRadius={14}');
+      expect(content).not.toContain('minHeight: heroMinHeight');
+      expect(content).not.toContain('deleteActionTile');
     });
   });
 });

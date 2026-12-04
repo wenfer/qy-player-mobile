@@ -18,8 +18,11 @@ import * as FileSystem from 'expo-file-system';
 import { SubsonicClient } from '../../services/music-source/subsonic-client';
 import {
   fetchAndParseLxMusicSource,
+  normalizeLxImportUrl,
   parseLxMusicSource,
+  verifyLxMusicSource,
 } from '../../services/music-source/lx-music-source';
+import { LxMusicSourceConfig } from '../../services/music-source/types';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
 import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
@@ -41,7 +44,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   const addSubsonicSource = useMusicSourceStore((s) => s.addSubsonicSource);
   const addLxSource = useMusicSourceStore((s) => s.addLxSource);
 
-  const [tab, setTab] = useState<ImportTab>('subsonic');
+  const [tab, setTab] = useState<ImportTab>('lx');
   const [formError, setFormError] = useState<string | null>(null);
 
   // Subsonic form state
@@ -171,10 +174,12 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
     if (isLxSubmitting) return;
     setFormError(null);
 
+    let normalizedUrl = '';
     if (lxMode === 'url') {
-      const trimmedUrl = lxUrl.trim();
-      if (!/^https?:\/\//i.test(trimmedUrl)) {
-        const msg = '请输入有效的 http/https 脚本链接';
+      try {
+        normalizedUrl = normalizeLxImportUrl(lxUrl);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '请输入有效的音乐源链接';
         setFormError(msg);
         showError(msg);
         return;
@@ -193,14 +198,20 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
     setIsLxSubmitting(true);
 
     try {
+      if (lxMode === 'url') {
+        showInfo('正在拉取并校验音乐源脚本...');
+      }
       const parsed =
         lxMode === 'url'
-          ? await fetchAndParseLxMusicSource(lxUrl, controller.signal)
+          ? await fetchAndParseLxMusicSource(normalizedUrl, controller.signal)
           : parseLxMusicSource(lxRawContent);
 
       if (reqSeq !== importSeqRef.current || controller.signal.aborted) return;
 
-      addLxSource({
+      const candidate: LxMusicSourceConfig = {
+        id: `verify_${Date.now()}`,
+        type: 'lx',
+        createdAt: Date.now(),
         name: lxCustomName.trim() || parsed.name,
         version: parsed.version,
         author: parsed.author,
@@ -208,9 +219,34 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
         supportedPlatforms: parsed.supportedPlatforms,
         apiEndpoint: parsed.apiEndpoint,
         rawScript: parsed.rawScript,
-        scriptUrl: parsed.scriptUrl,
+        scriptUrl: parsed.scriptUrl || (lxMode === 'url' ? normalizedUrl : undefined),
+      };
+
+      const verify = await verifyLxMusicSource(candidate);
+      if (reqSeq !== importSeqRef.current || controller.signal.aborted) return;
+
+      if (!verify.ok) {
+        const errMsg = verify.error || '音乐源初始化校验失败，请检查脚本或链接';
+        setFormError(errMsg);
+        showError(errMsg);
+        return;
+      }
+
+      const finalName = candidate.name;
+      const finalPlatforms =
+        verify.platforms.length > 0 ? verify.platforms : parsed.supportedPlatforms;
+
+      addLxSource({
+        name: finalName,
+        version: parsed.version,
+        author: parsed.author,
+        description: parsed.description,
+        supportedPlatforms: finalPlatforms,
+        apiEndpoint: parsed.apiEndpoint,
+        rawScript: parsed.rawScript,
+        scriptUrl: candidate.scriptUrl,
       });
-      showSuccess(`已导入洛雪源「${lxCustomName.trim() || parsed.name}」`);
+      showSuccess(`已导入洛雪源「${finalName}」（${finalPlatforms.join(' / ')}）`);
       setLxUrl('');
       setLxRawContent('');
       setLxCustomName('');
@@ -245,16 +281,39 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
       const content = await file.text();
       if (reqSeq !== importSeqRef.current) return;
       const parsed = parseLxMusicSource(content);
-      addLxSource({
-        name: lxCustomName.trim() || parsed.name || asset.name.replace(/\.(js|json)$/i, ''),
+      const finalName = lxCustomName.trim() || parsed.name || asset.name.replace(/\.(js|json)$/i, '');
+      const candidate: LxMusicSourceConfig = {
+        id: `verify_${Date.now()}`,
+        type: 'lx',
+        createdAt: Date.now(),
+        name: finalName,
         version: parsed.version,
         author: parsed.author,
         description: parsed.description,
         supportedPlatforms: parsed.supportedPlatforms,
         apiEndpoint: parsed.apiEndpoint,
         rawScript: parsed.rawScript,
+      };
+      const verify = await verifyLxMusicSource(candidate);
+      if (reqSeq !== importSeqRef.current) return;
+      if (!verify.ok) {
+        const errMsg = verify.error || '本地脚本校验失败，无法解析播放地址';
+        setFormError(errMsg);
+        showError(errMsg);
+        return;
+      }
+      const finalPlatforms =
+        verify.platforms.length > 0 ? verify.platforms : parsed.supportedPlatforms;
+      addLxSource({
+        name: finalName,
+        version: parsed.version,
+        author: parsed.author,
+        description: parsed.description,
+        supportedPlatforms: finalPlatforms,
+        apiEndpoint: parsed.apiEndpoint,
+        rawScript: parsed.rawScript,
       });
-      showSuccess(`已从文件导入「${lxCustomName.trim() || parsed.name}」`);
+      showSuccess(`已从文件导入「${finalName}」（${finalPlatforms.join(' / ')}）`);
       setLxCustomName('');
       onClose();
     } catch (err: unknown) {
@@ -294,6 +353,24 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
           <View style={styles.tabRow}>
             <TouchableOpacity
+              style={[styles.tabBtn, tab === 'lx' && styles.tabBtnActive]}
+              onPress={() => {
+                setTab('lx');
+                setFormError(null);
+              }}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons
+                name="link-variant"
+                size={16}
+                color={tab === 'lx' ? colors.primary : colors.textSecondary}
+              />
+              <Text style={[styles.tabText, tab === 'lx' && styles.tabTextActive]}>
+                洛雪音乐源
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={[styles.tabBtn, tab === 'subsonic' && styles.tabBtnActive]}
               onPress={() => {
                 setTab('subsonic');
@@ -308,24 +385,6 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
               />
               <Text style={[styles.tabText, tab === 'subsonic' && styles.tabTextActive]}>
                 Subsonic / Navidrome
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabBtn, tab === 'lx' && styles.tabBtnActive]}
-              onPress={() => {
-                setTab('lx');
-                setFormError(null);
-              }}
-              activeOpacity={0.8}
-            >
-              <MaterialCommunityIcons
-                name="script-text-outline"
-                size={16}
-                color={tab === 'lx' ? colors.primary : colors.textSecondary}
-              />
-              <Text style={[styles.tabText, tab === 'lx' && styles.tabTextActive]}>
-                洛雪音乐源
               </Text>
             </TouchableOpacity>
           </View>
@@ -404,7 +463,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
                     <Text
                       style={[styles.modeChipText, lxMode === 'url' && styles.modeChipTextActive]}
                     >
-                      在线链接导入
+                      按链接导入（推荐）
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -430,16 +489,19 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
                 {lxMode === 'url' ? (
                   <>
-                    <Text style={styles.fieldLabel}>洛雪源脚本链接 (.js / .json)</Text>
+                    <Text style={styles.fieldLabel}>洛雪音源链接（支持直链、GitHub / Gitee 或 lxmusic://）</Text>
                     <TextInput
                       style={styles.input}
-                      placeholder="https://example.com/lx-source.js"
+                      placeholder="https://example.com/lx-source.js 或 lxmusic://..."
                       placeholderTextColor={colors.textMuted}
                       value={lxUrl}
                       onChangeText={setLxUrl}
                       autoCapitalize="none"
                       keyboardType="url"
                     />
+                    <Text style={styles.helperNote}>
+                      导入时将自动验证脚本初始化与支持平台，确保可搜索及解析播放链接
+                    </Text>
                   </>
                 ) : (
                   <>
@@ -677,5 +739,11 @@ const createStyles = (colors: ThemeColors) =>
       color: '#EF4444',
       fontSize: 12,
       flex: 1,
+    },
+    helperNote: {
+      color: colors.textSecondary,
+      fontSize: 11.5,
+      lineHeight: 16,
+      marginTop: 2,
     },
   });

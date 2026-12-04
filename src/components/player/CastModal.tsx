@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { useAppTheme } from '../../theme';
 
 interface CastModalProps {
   visible: boolean;
@@ -25,6 +25,7 @@ export const CastModal: React.FC<CastModalProps> = ({
   streamUrl,
   onClose,
 }) => {
+  const { colors } = useAppTheme();
   const { showError } = useToast();
 
   const handleShareStreamUrl = async () => {
@@ -58,8 +59,8 @@ export const CastModal: React.FC<CastModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <MaterialCommunityIcons name="cast-connected" size={22} color={colors.primary} />
-              <Text style={styles.title}>投屏</Text>
+              <MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary} />
+              <Text style={styles.title}>分享直链与投屏</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <MaterialCommunityIcons name="close" size={20} color="#9CA3AF" />
@@ -70,39 +71,39 @@ export const CastModal: React.FC<CastModalProps> = ({
             {mediaTitle || '当前影片'}
           </Text>
 
-          {/* AirPlay Section */}
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionIconBox}>
-              <MaterialCommunityIcons name="apple" size={20} color="#F3F4F6" />
+          {/* AirPlay Section (iOS only) */}
+          {Platform.OS === 'ios' && (
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionIconBox}>
+                <MaterialCommunityIcons name="apple" size={20} color="#F3F4F6" />
+              </View>
+              <View style={styles.sectionInfo}>
+                <Text style={styles.sectionTitle}>AirPlay 隔空播放</Text>
+                <Text style={styles.sectionDesc}>
+                  下滑控制中心点击隔空播放图标即可投屏
+                </Text>
+              </View>
             </View>
-            <View style={styles.sectionInfo}>
-              <Text style={styles.sectionTitle}>AirPlay 隔空播放</Text>
-              <Text style={styles.sectionDesc}>
-                {Platform.OS === 'ios'
-                  ? '下滑控制中心点击隔空播放图标即可投屏'
-                  : '支持局域网隔空推流接收端'}
-              </Text>
-            </View>
-          </View>
+          )}
 
-          {/* DLNA & Stream URL Section */}
+          {/* Stream URL Share Section */}
           <View style={styles.sectionCard}>
             <View style={styles.sectionIconBox}>
               <MaterialCommunityIcons name="television-play" size={20} color="#60A5FA" />
             </View>
             <View style={styles.sectionInfo}>
-              <Text style={styles.sectionTitle}>局域网串流 (DLNA)</Text>
+              <Text style={styles.sectionTitle}>分享播放直链</Text>
               <Text style={styles.sectionDesc}>
-                发送流地址至电视盒子、Kodi 或 VLC 播放
+                发送直链至电视盒子、Kodi、VLC 或其他外部播放器播放
               </Text>
 
               {streamUrl ? (
                 <TouchableOpacity
-                  style={styles.copyBtn}
+                  style={[styles.copyBtn, { backgroundColor: colors.primary }]}
                   onPress={handleShareStreamUrl}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="share-variant" size={14} color="#0B0D14" />
+                  <MaterialCommunityIcons name="share-variant" size={14} color="#FFFFFF" />
                   <Text style={styles.copyBtnText}>分享 / 复制流地址</Text>
                 </TouchableOpacity>
               ) : null}
@@ -204,7 +205,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primary,
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 8,
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   copyBtnText: {
-    color: '#0B0D14',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
   },

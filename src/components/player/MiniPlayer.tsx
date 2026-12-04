@@ -16,9 +16,10 @@ import { ThemeColors, useAppTheme } from '../../theme';
 
 
 export const MiniPlayer: React.FC = () => {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, reduceTransparency } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const useGlass = Platform.OS === 'ios' && !reduceTransparency;
+  const styles = useMemo(() => createStyles(colors, isDark, useGlass), [colors, isDark, useGlass]);
   const {
     currentTrack,
     isPlaying,
@@ -42,7 +43,7 @@ export const MiniPlayer: React.FC = () => {
   const artistName =
     currentTrack.Artists?.join(', ') || currentTrack.AlbumArtist || '未知歌手';
 
-  const bottomOffset = Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 14) + 74;
+  const bottomOffset = Math.max(insets.bottom, 12) + 72;
 
   return (
     <View style={[styles.outerContainer, { bottom: bottomOffset }]}>
@@ -50,12 +51,16 @@ export const MiniPlayer: React.FC = () => {
         style={styles.container}
         onPress={openPlayerModal}
         activeOpacity={0.9}
+        accessibilityRole="button"
+        accessibilityLabel={`打开播放器：${currentTrack.Name}`}
       >
-        <BlurView
-          intensity={isDark ? 72 : 90}
-          tint={isDark ? 'dark' : 'systemThinMaterialLight'}
-          style={StyleSheet.absoluteFill}
-        />
+        {useGlass && (
+          <BlurView
+            intensity={isDark ? 72 : 90}
+            tint={isDark ? 'dark' : 'systemThinMaterialLight'}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
 
         {/* Top Mini Progress Bar */}
         <View style={styles.progressBarBackground}>
@@ -99,6 +104,7 @@ export const MiniPlayer: React.FC = () => {
               }}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
+              accessibilityRole="button"
               accessibilityLabel={isPlaying ? '暂停音乐' : '播放音乐'}
             >
               <MaterialCommunityIcons
@@ -116,6 +122,7 @@ export const MiniPlayer: React.FC = () => {
               }}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
+              accessibilityRole="button"
               accessibilityLabel="下一首"
             >
               <MaterialCommunityIcons
@@ -131,20 +138,24 @@ export const MiniPlayer: React.FC = () => {
   );
 };
 
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: ThemeColors, isDark: boolean, useGlass: boolean) =>
   StyleSheet.create({
   outerContainer: {
     position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 96 : 88,
+    bottom: 84,
     left: 16,
     right: 16,
     zIndex: 90,
   },
   container: {
-    backgroundColor: isDark ? 'rgba(28, 28, 30, 0.82)' : 'rgba(255, 255, 255, 0.78)',
+    backgroundColor: useGlass
+      ? isDark
+        ? 'rgba(28, 28, 30, 0.72)'
+        : 'rgba(255, 255, 255, 0.72)'
+      : colors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)',
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },

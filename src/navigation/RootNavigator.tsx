@@ -13,7 +13,6 @@ import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
 import { VideoPlayerScreen } from '../screens/player/VideoPlayerScreen';
 import { FloatingPiPPlayer } from '../components/player/FloatingPiPPlayer';
 import { usePiPStore, PiPSession } from '../stores/pip-store';
-import { MusicScreen } from '../screens/music/MusicScreen';
 import { MusicPlayerScreen } from '../screens/music/MusicPlayerScreen';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
@@ -46,7 +45,6 @@ export type RootStackParamList = {
     initialItem?: JellyfinItem;
   };
   VideoPlayer: VideoPlayerRoutePayload;
-  Music: undefined;
   Login: undefined;
 };
 
@@ -101,12 +99,6 @@ export const RootNavigator: React.FC = () => {
       customHeaders: pipSession.customHeaders,
       initialStartTimeSeconds: pipSession.positionSeconds,
     });
-  };
-
-  const handleOpenMusic = () => {
-    if (navigationRef.isReady()) {
-      (navigationRef as any).navigate('Music');
-    }
   };
 
   const handlePlayMedia = async (
@@ -241,10 +233,7 @@ export const RootNavigator: React.FC = () => {
   if (!isInitialized) {
     return (
       <View style={styles.splashContainer}>
-        <StatusBar
-          barStyle={isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={colors.background}
-        />
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
         <View style={styles.splashBadge}>
           <Image
             source={isDark ? BRAND_ASSETS.mark.dark : BRAND_ASSETS.mark.light}
@@ -278,7 +267,6 @@ export const RootNavigator: React.FC = () => {
                 onPlayUnifiedMedia={handlePlayUnifiedMedia}
                 onPlayOffline={handlePlayOffline}
                 onPlayLocalVideo={handlePlayLocalVideo}
-                onOpenMusic={handleOpenMusic}
               />
             )}
           </Stack.Screen>
@@ -373,16 +361,6 @@ export const RootNavigator: React.FC = () => {
                 />
               );
             }}
-          </Stack.Screen>
-
-          <Stack.Screen
-            name="Music"
-            options={{
-              animation: 'slide_from_right',
-              gestureEnabled: true,
-            }}
-          >
-            {({ navigation }) => <MusicScreen onBack={() => navigation.goBack()} />}
           </Stack.Screen>
 
           <Stack.Screen name="Login" component={LoginScreen} />

@@ -34,7 +34,8 @@ describe('withMedia3UiPriority Expo config plugin', () => {
     const finalGradle = out2.modResults.contents;
     expect(finalGradle).toContain('prepareMedia3UiResources');
     expect(finalGradle).toContain('androidx.media3:media3-ui');
-    expect(finalGradle).toContain('res.srcDir(media3UiResDir)');
+    expect(finalGradle).toContain('res.srcDir(media3UiResDir.get().asFile)');
+    expect(finalGradle).not.toContain('res.srcDir(media3UiResDir)');
     expect(finalGradle.match(/@qyplayer\/withMedia3UiPriority/g)).toHaveLength(1);
   });
 });

@@ -4,7 +4,10 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import { Platform } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 import {
+  detectNonMusicAudioFeature,
+  evaluateLocalAudioFilter,
   isSupportedAudioFile,
+  LocalAudioScanStats,
   parseAudioFileName,
   pickLocalAudioFiles,
   scanAllDeviceAudio,
@@ -16,6 +19,12 @@ import {
   LocalMusicStorageService,
   useLocalMusicStore,
 } from '../services/music-source/local-music-store';
+import {
+  DEFAULT_LOCAL_MUSIC_SCAN_SETTINGS,
+  formatMinFileSizeLabel,
+  LocalMusicScanSettingsStorageService,
+  useLocalMusicScanSettingsStore,
+} from '../services/storage/local-music-scan-settings';
 import { useMusicStore } from '../stores/music-player-store';
 import { MusicTrackItem } from '../services/music-source/types';
 
@@ -78,6 +87,13 @@ describe('Local Music Playlist, Auto-Cache & Local Scanner', () => {
     jest.clearAllMocks();
     LocalMusicStorageService.saveEntries([]);
     useLocalMusicStore.setState({ entries: [] });
+    LocalMusicScanSettingsStorageService.saveSettings(DEFAULT_LOCAL_MUSIC_SCAN_SETTINGS);
+    useLocalMusicScanSettingsStore.getState().resetDefaults();
+    (FileSystem.getInfoAsync as jest.Mock).mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 104857600,
+    });
   });
 
   describe('Audio filename parser & format filter', () => {
@@ -216,9 +232,10 @@ describe('Local Music Playlist, Auto-Cache & Local Scanner', () => {
       expect(useLocalMusicStore.getState().entries).toHaveLength(0);
     });
 
-    it('deletes all managed local files when clearing playlist', async () => {
+    it('clears playlist entries without deleting managed local files, and deletes selected files on batch removeTracks', async () => {
       const uri1 = `${LOCAL_MUSIC_CACHE_DIR}a.mp3`;
       const uri2 = `${LOCAL_MUSIC_CACHE_DIR}b.flac`;
+      const externalUri = 'file:///storage/emulated/0/Music/external.mp3';
 
       useLocalMusicStore.setState({
         entries: [
@@ -242,14 +259,65 @@ describe('Local Music Playlist, Auto-Cache & Local Scanner', () => {
             addedAt: 2,
             lastPlayedAt: 2,
           },
+          {
+            id: 'scanned_1',
+            track: { Id: 'scanned_1', Name: 'External', Type: 'Audio', ExternalSourceType: 'local' },
+            localUri: externalUri,
+            origin: 'scanned',
+            downloadStatus: 'completed',
+            progress: 1,
+            addedAt: 3,
+            lastPlayedAt: 3,
+          },
         ],
       });
 
-      const { deletedFiles } = await useLocalMusicStore.getState().clearPlaylist();
-      expect(deletedFiles).toBe(2);
-      expect(FileSystem.deleteAsync).toHaveBeenCalledWith(uri1, { idempotent: true });
-      expect(FileSystem.deleteAsync).toHaveBeenCalledWith(uri2, { idempotent: true });
+      const { deletedFiles: clearedDeleted } = await useLocalMusicStore.getState().clearPlaylist();
+      expect(clearedDeleted).toBe(0);
+      expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
       expect(useLocalMusicStore.getState().entries).toHaveLength(0);
+
+      // Re-seed entries and test multi-select batch deletion
+      useLocalMusicStore.setState({
+        entries: [
+          {
+            id: 'a',
+            track: { Id: 'a', Name: 'A', Type: 'Audio' },
+            localUri: uri1,
+            origin: 'cached',
+            downloadStatus: 'completed',
+            progress: 1,
+            addedAt: 1,
+            lastPlayedAt: 1,
+          },
+          {
+            id: 'b',
+            track: { Id: 'b', Name: 'B', Type: 'Audio' },
+            localUri: uri2,
+            origin: 'cached',
+            downloadStatus: 'completed',
+            progress: 1,
+            addedAt: 2,
+            lastPlayedAt: 2,
+          },
+          {
+            id: 'scanned_1',
+            track: { Id: 'scanned_1', Name: 'External', Type: 'Audio', ExternalSourceType: 'local' },
+            localUri: externalUri,
+            origin: 'scanned',
+            downloadStatus: 'completed',
+            progress: 1,
+            addedAt: 3,
+            lastPlayedAt: 3,
+          },
+        ],
+      });
+
+      const batchRes = await useLocalMusicStore.getState().removeTracks(['a', 'scanned_1']);
+      expect(batchRes).toEqual({ removedCount: 2, deletedFiles: 1 });
+      expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+      expect(FileSystem.deleteAsync).toHaveBeenCalledWith(uri1, { idempotent: true });
+      expect(useLocalMusicStore.getState().entries.map((e) => e.id)).toEqual(['b']);
     });
   });
 
@@ -376,6 +444,323 @@ describe('Local Music Playlist, Auto-Cache & Local Scanner', () => {
 
       const scannerContent = fs.readFileSync('src/services/music-source/local-music-scanner.ts', 'utf8');
       expect(scannerContent).toContain("from 'expo-media-library/legacy'");
+    });
+  });
+
+  describe('Audio feature filtering & file size filtering', () => {
+    it('detects call recordings, voice memos, chat voice clips, and system tones accurately', () => {
+      // OEM call recording directories
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/MIUI/sound_recorder/call_rec/张三(13800138000)_20261204143012.mp3',
+          '张三(13800138000)_20261204143012.mp3'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Sounds/CallRecord/10086_20261204.m4a',
+          '10086_20261204.m4a'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Music/Recordings/Call Recordings/Call_20261204.amr.mp3',
+          'Call_20261204.amr.mp3'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Record/Call/李四_20261204.m4a',
+          '李四_20261204.m4a'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Recordings/Call/Mom.m4a',
+          'Mom.m4a'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/通话录音/业务沟通.mp3',
+          '业务沟通.mp3'
+        )
+      ).toBe('call_recording_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/录音机/备忘.m4a',
+          '备忘.m4a'
+        )
+      ).toBe('voice_recorder_path');
+
+      // Chat voice & system audio directories
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/tencent/MicroMsg/abc123/voice2/msg_123456.mp3',
+          'msg_123456.mp3'
+        )
+      ).toBe('chat_voice_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202649/AUD-20261204-WA0001.opus',
+          'AUD-20261204-WA0001.opus'
+        )
+      ).toBe('chat_voice_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Notifications/ping.mp3',
+          'ping.mp3'
+        )
+      ).toBe('system_audio_path');
+      expect(
+        detectNonMusicAudioFeature(
+          'file:///storage/emulated/0/Ringtones/ring.mp3',
+          'ring.mp3'
+        )
+      ).toBe('system_audio_path');
+
+      // Call recording & voice memo filenames inside neutral Download folder
+      const callNames = [
+        '张三(13800138000)_20261204143012.mp3',
+        '10086(10086)_20261204143012.mp3',
+        '王经理_20261204_143012.m4a',
+        'Call recording 13800138000_261204_143012.m4a',
+        '通话录音_20261204.m4a',
+        '13800138000.m4a',
+      ];
+      for (const name of callNames) {
+        expect(
+          detectNonMusicAudioFeature(`file:///storage/emulated/0/Download/${name}`, name)
+        ).toBe('call_recording_filename');
+      }
+
+      const voiceMemoNames = [
+        '20261204_143012.m4a',
+        '录音001.m4a',
+        'AUD-20261204-WA0001.opus',
+      ];
+      for (const name of voiceMemoNames) {
+        expect(
+          detectNonMusicAudioFeature(`file:///storage/emulated/0/Download/${name}`, name)
+        ).toBe('voice_recorder_filename');
+      }
+    });
+
+    it('avoids false positives on genuine music folders and song titles', () => {
+      const validMusic: [string, string][] = [
+        ['file:///storage/emulated/0/Music/01. 郑钧 - 私奔.flac', '01. 郑钧 - 私奔.flac'],
+        [
+          'file:///storage/emulated/0/Music/Live Recordings/Coldplay - Fix You.flac',
+          'Coldplay - Fix You.flac',
+        ],
+        ['file:///storage/emulated/0/Download/五月天 - 录音带.mp3', '五月天 - 录音带.mp3'],
+        ['file:///storage/emulated/0/Music/Call Me Maybe.mp3', 'Call Me Maybe.mp3'],
+        ['file:///storage/emulated/0/Music/Taylor Swift - 1989.flac', 'Taylor Swift - 1989.flac'],
+        ['file:///storage/emulated/0/Music/2002 - Anne-Marie.mp3', '2002 - Anne-Marie.mp3'],
+      ];
+
+      for (const [uri, filename] of validMusic) {
+        expect(detectNonMusicAudioFeature(uri, filename)).toBeNull();
+        expect(
+          evaluateLocalAudioFilter(
+            { uri, filename, fileSize: 4_500_000 },
+            { excludeCallRecordings: true, minFileSizeBytes: 500 * 1024 }
+          )
+        ).toEqual({ included: true });
+      }
+    });
+
+    it('filters scanAllDeviceAudio by call recording features, minimum file size, and fails open on unknown size', async () => {
+      (MediaLibrary.requestPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+        granted: true,
+        status: 'granted',
+      });
+      (MediaLibrary.getAssetsAsync as jest.Mock).mockResolvedValueOnce({
+        assets: [
+          {
+            id: 's1',
+            uri: 'file:///storage/emulated/0/Music/晴天.mp3',
+            filename: '晴天.mp3',
+            duration: 269,
+          },
+          {
+            id: 's2',
+            uri: 'file:///storage/emulated/0/MIUI/sound_recorder/call_rec/13800138000_20261204143012.mp3',
+            filename: '13800138000_20261204143012.mp3',
+            duration: 95,
+          },
+          {
+            id: 's3',
+            uri: 'file:///storage/emulated/0/Download/short_sfx.mp3',
+            filename: 'short_sfx.mp3',
+            duration: 6,
+          },
+          {
+            id: 's4',
+            uri: 'file:///storage/emulated/0/Download/unknown_size_song.flac',
+            filename: 'unknown_size_song.flac',
+            duration: 210,
+          },
+        ],
+        endCursor: 'c1',
+        hasNextPage: false,
+        totalCount: 4,
+      });
+
+      (FileSystem.getInfoAsync as jest.Mock).mockImplementation(async (uri: string) => {
+        if (uri.includes('晴天.mp3')) {
+          return { exists: true, isDirectory: false, size: 4_200_000 };
+        }
+        if (uri.includes('short_sfx.mp3')) {
+          return { exists: true, isDirectory: false, size: 120 * 1024 };
+        }
+        if (uri.includes('unknown_size_song.flac')) {
+          return { exists: true, isDirectory: true, size: 0 };
+        }
+        return { exists: true, isDirectory: false, size: 800 * 1024 };
+      });
+
+      let observedStats: LocalAudioScanStats | undefined;
+      const filteredScan = await scanAllDeviceAudio({
+        excludeCallRecordings: true,
+        minFileSizeBytes: 500 * 1024,
+        onStats: (stats) => {
+          observedStats = stats;
+        },
+      });
+
+      expect(filteredScan.map((f) => f.filename)).toEqual(['晴天.mp3', 'unknown_size_song.flac']);
+      expect(filteredScan[0].fileSize).toBe(4_200_000);
+      expect(filteredScan[1].fileSize).toBeUndefined();
+      expect(observedStats).toEqual({
+        totalInspected: 4,
+        included: 2,
+        filteredByFeature: 1,
+        filteredBySize: 1,
+        filteredByFormat: 0,
+      });
+
+      // Includes call recordings when excludeCallRecordings is false
+      (MediaLibrary.requestPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+        granted: true,
+        status: 'granted',
+      });
+      (MediaLibrary.getAssetsAsync as jest.Mock).mockResolvedValueOnce({
+        assets: [
+          {
+            id: 's2',
+            uri: 'file:///storage/emulated/0/MIUI/sound_recorder/call_rec/13800138000_20261204143012.mp3',
+            filename: '13800138000_20261204143012.mp3',
+            duration: 95,
+          },
+        ],
+        endCursor: 'c1',
+        hasNextPage: false,
+        totalCount: 1,
+      });
+
+      const unFiltered = await scanAllDeviceAudio({
+        excludeCallRecordings: false,
+        minFileSizeBytes: 500 * 1024,
+      });
+      expect(unFiltered).toHaveLength(1);
+      expect(unFiltered[0].filename).toBe('13800138000_20261204143012.mp3');
+    });
+
+    it('persists local music scan filter defaults, clamping, and labels in store', () => {
+      const store = useLocalMusicScanSettingsStore.getState();
+      expect(store.excludeCallRecordings).toBe(true);
+      expect(store.minFileSizeKB).toBe(500);
+      expect(formatMinFileSizeLabel(0)).toBe('不限制');
+      expect(formatMinFileSizeLabel(500)).toBe('≥ 500 KB');
+      expect(formatMinFileSizeLabel(1024)).toBe('≥ 1 MB');
+      expect(formatMinFileSizeLabel(1536)).toBe('≥ 1.5 MB');
+
+      store.setExcludeCallRecordings(false);
+      store.setMinFileSizeKB(-50);
+      expect(useLocalMusicScanSettingsStore.getState().minFileSizeKB).toBe(0);
+
+      store.setMinFileSizeKB(2048.4);
+      const persisted = LocalMusicScanSettingsStorageService.getSettings();
+      expect(persisted).toEqual({
+        excludeCallRecordings: false,
+        minFileSizeKB: 2048,
+      });
+    });
+
+    it('prunes previously scanned call recordings and undersized tracks while keeping cached songs', async () => {
+      const cachedUri = `${LOCAL_MUSIC_CACHE_DIR}cached_call_named.mp3`;
+      const callUri = 'file:///storage/emulated/0/Sounds/CallRecord/通话录音_20261204.m4a';
+      const tinyUri = 'file:///storage/emulated/0/Download/tiny.mp3';
+      const songUri = 'file:///storage/emulated/0/Music/夜曲.mp3';
+
+      useLocalMusicStore.setState({
+        entries: [
+          {
+            id: 'cached_keep',
+            track: { Id: 'cached_keep', Name: '在线缓存歌曲', Type: 'Audio' },
+            localUri: cachedUri,
+            origin: 'cached',
+            downloadStatus: 'completed',
+            progress: 1,
+            fileSize: 100 * 1024,
+            addedAt: 1,
+            lastPlayedAt: 1,
+          },
+          {
+            id: 'scanned_call',
+            track: { Id: 'scanned_call', Name: '通话录音_20261204', Type: 'Audio', ExternalSourceType: 'local' },
+            localUri: callUri,
+            origin: 'scanned',
+            downloadStatus: 'completed',
+            progress: 1,
+            fileSize: 2_000_000,
+            addedAt: 2,
+            lastPlayedAt: 2,
+          },
+          {
+            id: 'scanned_tiny',
+            track: { Id: 'scanned_tiny', Name: 'tiny', Type: 'Audio', ExternalSourceType: 'local' },
+            localUri: tinyUri,
+            origin: 'scanned',
+            downloadStatus: 'completed',
+            progress: 1,
+            addedAt: 3,
+            lastPlayedAt: 3,
+          },
+          {
+            id: 'scanned_song',
+            track: { Id: 'scanned_song', Name: '夜曲', Type: 'Audio', ExternalSourceType: 'local' },
+            localUri: songUri,
+            origin: 'scanned',
+            downloadStatus: 'completed',
+            progress: 1,
+            fileSize: 4_500_000,
+            addedAt: 4,
+            lastPlayedAt: 4,
+          },
+        ],
+      });
+
+      (FileSystem.getInfoAsync as jest.Mock).mockImplementation(async (uri: string) => {
+        if (uri === tinyUri) {
+          return { exists: true, isDirectory: false, size: 150 * 1024 };
+        }
+        return { exists: true, isDirectory: false, size: 4_500_000 };
+      });
+
+      const res = await useLocalMusicStore.getState().pruneFilteredScannedTracks({
+        excludeCallRecordings: true,
+        minFileSizeBytes: 500 * 1024,
+      });
+
+      expect(res.removed).toBe(2);
+      expect(useLocalMusicStore.getState().entries.map((e) => e.id)).toEqual([
+        'cached_keep',
+        'scanned_song',
+      ]);
+      // External files are never deleted on disk when pruning playlist entries
+      expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
     });
   });
 });

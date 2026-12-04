@@ -1,13 +1,16 @@
 import { SubsonicClient } from '../services/music-source/subsonic-client';
+import { bufferFrom } from '../services/music-source/lx-crypto-utils';
 import {
   clearLxRuntimeCache,
   fetchAndParseLxMusicSource,
   isNonApiDocUrl,
+  normalizeLxImportUrl,
   parseKuwoSearchResponse,
   parseLxMusicSource,
   resolveLxTrackStreamUrl,
   resolveLxTrackStreamUrlDetailed,
   searchLxSourceTracks,
+  verifyLxMusicSource,
 } from '../services/music-source/lx-music-source';
 import { lxWebViewBridge } from '../services/music-source/lx-webview-bridge';
 import { useMusicSourceStore } from '../services/music-source/music-source-store';
@@ -474,6 +477,167 @@ describe('Music Sources (Subsonic & LX Music)', () => {
       expect(webviewContent).not.toContain('Object.create(window)');
       expect(webviewContent).not.toContain('width: 0');
       expect(webviewContent).not.toContain('opacity: 0,');
+      expect(webviewContent).not.toContain('if (inited || (registeredHandler && pendingInitReqs === 0))');
+    });
+
+    it('normalizes lxmusic:// links, GitHub/Gitee blob links, and pasted share text', () => {
+      expect(
+        normalizeLxImportUrl('lxmusic://script/import?url=https%3A%2F%2Fexample.com%2Flx.js')
+      ).toBe('https://example.com/lx.js');
+      expect(normalizeLxImportUrl('https://github.com/user/repo/blob/main/source.js')).toBe(
+        'https://raw.githubusercontent.com/user/repo/main/source.js'
+      );
+      expect(normalizeLxImportUrl('https://gitee.com/user/repo/blob/master/source.js')).toBe(
+        'https://gitee.com/user/repo/raw/master/source.js'
+      );
+      expect(normalizeLxImportUrl('洛雪音源链接：https://cdn.example.com/lx.js。')).toBe(
+        'https://cdn.example.com/lx.js'
+      );
+    });
+
+    it('rejects HTML pages and follows JSON manifest scriptUrl in fetchAndParseLxMusicSource', async () => {
+      globalThis.fetch = jest.fn().mockImplementation((url: string) => {
+        if (url.includes('html-page')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: async () => '<!DOCTYPE html><html><body>404</body></html>',
+          });
+        }
+        if (url.includes('manifest.json')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: async () =>
+              '\uFEFF' +
+              JSON.stringify({
+                name: '合集音乐源',
+                version: '2.1.0',
+                scriptUrl: 'https://cdn.example.com/actual-source.js',
+              }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: async () =>
+            '/** @name 内部源 */\nlx.on("request", async () => "https://cdn.example.com/a.mp3");',
+        });
+      });
+
+      await expect(fetchAndParseLxMusicSource('https://example.com/html-page')).rejects.toThrow(
+        '网页 HTML'
+      );
+
+      const parsed = await fetchAndParseLxMusicSource('https://example.com/manifest.json');
+      expect(parsed.name).toBe('合集音乐源');
+      expect(parsed.version).toBe('2.1.0');
+      expect(parsed.scriptUrl).toBe('https://example.com/manifest.json');
+      expect(parsed.rawScript).toContain('lx.on');
+
+      const apiJsonParsed = parseLxMusicSource('\uFEFF{"name":"API源","apiUrl":"https://api.music.test"}');
+      expect(apiJsonParsed.apiEndpoint).toBe('https://api.music.test');
+    });
+
+    it('supports Node-compatible Buffer .toString(encoding) on bufferFrom outputs', () => {
+      const buf = bufferFrom('hello', 'utf8');
+      expect(buf.toString('base64')).toBe('aGVsbG8=');
+      expect(buf.toString('hex')).toBe('68656c6c6f');
+      expect(buf.toString()).toBe('hello');
+    });
+
+    it('verifies LX script via WebView bridge and resolves stream URL with custom headers', async () => {
+      lxWebViewBridge.registerHost({
+        ensureMountedAndReady: async () => true,
+        sendPayload: (payload) => {
+          if (payload.type === 'load_script') {
+            lxWebViewBridge.handleWebViewMessage(
+              JSON.stringify({
+                type: 'script_loaded',
+                callId: payload.callId,
+                platforms: ['tx', 'wy'],
+                sources: { tx: { qualitys: ['128k', 'flac'] }, wy: { qualitys: ['128k'] } },
+                hasHandler: true,
+              })
+            );
+          } else if (payload.type === 'invoke_request') {
+            lxWebViewBridge.handleWebViewMessage(
+              JSON.stringify({
+                type: 'invoke_result',
+                callId: payload.callId,
+                result: {
+                  url: 'https://cdn.example.com/with-headers.flac',
+                  headers: { Referer: 'https://y.qq.com/' },
+                },
+              })
+            );
+          }
+        },
+      });
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: '校验测试源',
+        supportedPlatforms: ['kw'],
+        rawScript: `/** @name 校验测试源 */\nlx.on('request', async () => '');`,
+        scriptUrl: 'https://example.com/lx.js',
+      });
+
+      const verifyOk = await verifyLxMusicSource(source);
+      expect(verifyOk.ok).toBe(true);
+      expect(verifyOk.platforms).toEqual(['tx', 'wy']);
+
+      const resolved = await resolveLxTrackStreamUrlDetailed(source, {
+        Id: 'lx:src:tx:001',
+        Name: '晴天',
+        Type: 'Audio',
+        ExternalSourceType: 'lx',
+        ExternalPlatform: 'tx',
+        ExternalSongMid: '001',
+        ExternalLazyResolve: true,
+      });
+      expect(resolved.url).toBe('https://cdn.example.com/with-headers.flac');
+      expect(resolved.headers).toEqual({ Referer: 'https://y.qq.com/' });
+    });
+
+    it('searches preferredPlatform and supports QQ musicu.fcg CGI response', async () => {
+      globalThis.fetch = jest.fn().mockImplementation((url: string) => {
+        if (url.includes('u.y.qq.com/cgi-bin/musicu.fcg')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              req: {
+                data: {
+                  body: {
+                    song: {
+                      list: [
+                        {
+                          mid: '0039MnYb0qxYhV',
+                          name: '晴天',
+                          singer: [{ name: '周杰伦' }],
+                          album: { name: '叶惠美', mid: '000MkMni19ClKG' },
+                          interval: 269,
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            }),
+          });
+        }
+        return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
+      });
+
+      const source = useMusicSourceStore.getState().addLxSource({
+        name: '多平台测试源',
+        supportedPlatforms: ['wy', 'tx'],
+        rawScript: `/** @name 多平台测试源 */\nglobalThis.lx.on('request', async () => 'https://cdn.example.com/ok.mp3');\nglobalThis.lx.send('inited', { sources: { wy: { type: 'music' }, tx: { type: 'music' } } });`,
+      });
+
+      const tracks = await searchLxSourceTracks(source, '晴天', 'tx');
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].ExternalPlatform).toBe('tx');
+      expect(tracks[0].ExternalSongMid).toBe('0039MnYb0qxYhV');
     });
 
     it('surfaces descriptive reason from resolveLxTrackStreamUrlDetailed on script init failure', async () => {
@@ -529,9 +693,23 @@ describe('Music Sources (Subsonic & LX Music)', () => {
       const lx = useMusicSourceStore.getState().addLxSource({
         name: 'LX Source',
         supportedPlatforms: ['kw'],
+        scriptUrl: 'https://example.com/old.js',
       });
       expect(useMusicSourceStore.getState().sources).toHaveLength(2);
       expect(useMusicSourceStore.getState().activeSourceId).toBe(lx.id);
+
+      useMusicSourceStore.getState().updateLxSource(lx.id, {
+        scriptUrl: 'https://example.com/new.js',
+        supportedPlatforms: ['wy', 'tx'],
+        version: '2.0.0',
+      });
+      const updatedLx = useMusicSourceStore.getState().sources.find((s) => s.id === lx.id);
+      expect(updatedLx?.type).toBe('lx');
+      if (updatedLx?.type === 'lx') {
+        expect(updatedLx.scriptUrl).toBe('https://example.com/new.js');
+        expect(updatedLx.supportedPlatforms).toEqual(['wy', 'tx']);
+        expect(updatedLx.version).toBe('2.0.0');
+      }
 
       useMusicSourceStore.getState().removeSource(lx.id);
       expect(useMusicSourceStore.getState().activeSourceId).toBe('emby');

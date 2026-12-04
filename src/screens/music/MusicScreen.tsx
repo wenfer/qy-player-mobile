@@ -9,7 +9,7 @@ import {
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
+  useWindowDimensions,
   StatusBar,
   Alert,
 } from 'react-native';
@@ -22,24 +22,47 @@ import { useMusicStore } from '../../stores/music-player-store';
 import { guardProFeature } from '../../stores/license-store';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
 import {
+  isManagedCacheFile,
   LOCAL_MUSIC_CACHE_DIR,
   useLocalMusicStore,
 } from '../../services/music-source/local-music-store';
 import {
+  LocalAudioScanStats,
   scanAllDeviceAudio,
 } from '../../services/music-source/local-music-scanner';
+import {
+  formatMinFileSizeLabel,
+  LocalMusicScanSettings,
+  useLocalMusicScanSettingsStore,
+} from '../../services/storage/local-music-scan-settings';
 import { formatBytes } from '../../services/storage/download-store';
 import { audioPlayerService } from '../../services/playback/audio-player-service';
 import { SubsonicClient } from '../../services/music-source/subsonic-client';
-import { searchLxSourceTracks } from '../../services/music-source/lx-music-source';
-import { MusicTrackItem } from '../../services/music-source/types';
+import {
+  fetchAndParseLxMusicSource,
+  searchLxSourceTracks,
+  verifyLxMusicSource,
+} from '../../services/music-source/lx-music-source';
+import { LxMusicSourceConfig, MusicTrackItem } from '../../services/music-source/types';
 import { ImportMusicSourceModal } from '../../components/music/ImportMusicSourceModal';
+import { LocalMusicScanFilterModal } from '../../components/music/LocalMusicScanFilterModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 type MusicTab = 'songs' | 'albums' | 'artists';
+
+const LX_PLATFORM_LABELS: Record<string, string> = {
+  wy: '网易',
+  tx: 'QQ',
+  kg: '酷狗',
+  kw: '酷我',
+  mg: '咪咕',
+};
+
+function getLxPlatformLabel(platform?: string): string {
+  if (!platform) return '';
+  return LX_PLATFORM_LABELS[platform] || platform.toUpperCase();
+}
 
 export interface MusicScreenProps {
   onBack?: () => void;
@@ -47,7 +70,9 @@ export interface MusicScreenProps {
 
 export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const { colors, isDark } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { width: windowWidth } = useWindowDimensions();
+  const albumCardWidth = Math.max(120, (windowWidth - 44) / 2);
+  const styles = useMemo(() => createStyles(colors, albumCardWidth), [colors, albumCardWidth]);
   const { currentTrack, isPlaying, playSong, playAll } = useMusicStore();
   const { showError, showInfo, showSuccess } = useToast();
   const activeServer = useAuthStore((s) => s.activeServer);
@@ -59,14 +84,18 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   const importedSources = useMusicSourceStore((s) => s.sources);
   const activeSourceId = useMusicSourceStore((s) => s.activeSourceId);
   const setActiveSourceId = useMusicSourceStore((s) => s.setActiveSourceId);
+  const updateLxSource = useMusicSourceStore((s) => s.updateLxSource);
   const removeSource = useMusicSourceStore((s) => s.removeSource);
 
   const localEntries = useLocalMusicStore((s) => s.entries);
   const removeLocalTrack = useLocalMusicStore((s) => s.removeTrack);
+  const removeLocalTracks = useLocalMusicStore((s) => s.removeTracks);
   const clearLocalPlaylist = useLocalMusicStore((s) => s.clearPlaylist);
   const retryLocalDownload = useLocalMusicStore((s) => s.retryDownload);
   const addScannedTracks = useLocalMusicStore((s) => s.addScannedTracks);
+  const pruneFilteredScannedTracks = useLocalMusicStore((s) => s.pruneFilteredScannedTracks);
   const getTotalCachedBytes = useLocalMusicStore((s) => s.getTotalCachedBytes);
+  const minFileSizeKB = useLocalMusicScanSettingsStore((s) => s.minFileSizeKB);
   const isLocalSource = activeSourceId === 'local';
 
   const activeImportedSource = useMemo(
@@ -78,7 +107,12 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
   );
 
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showScanFilterModal, setShowScanFilterModal] = useState(false);
   const [isScanningLocal, setIsScanningLocal] = useState(false);
+  const [isRefreshingLxSource, setIsRefreshingLxSource] = useState(false);
+  const [isLocalMultiSelect, setIsLocalMultiSelect] = useState(false);
+  const [selectedLocalIds, setSelectedLocalIds] = useState<string[]>([]);
+  const [lxPlatformFilter, setLxPlatformFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<MusicTab>('songs');
   const [songs, setSongs] = useState<MusicTrackItem[]>([]);
   const [albums, setAlbums] = useState<MusicTrackItem[]>([]);
@@ -94,6 +128,19 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       : client
         ? `emby:${activeServerKey || activeServerId || '__active__'}`
         : null;
+
+  const [prevSourceKeyForFilter, setPrevSourceKeyForFilter] = useState<string | null>(
+    effectiveSourceKey
+  );
+  if (prevSourceKeyForFilter !== effectiveSourceKey) {
+    setPrevSourceKeyForFilter(effectiveSourceKey);
+    setLxPlatformFilter('all');
+    setIsLocalMultiSelect(false);
+    setSelectedLocalIds([]);
+    if (activeImportedSource?.type === 'lx' || isLocalSource) {
+      setActiveTab('songs');
+    }
+  }
 
   const isLoading = Boolean(!isLocalSource && effectiveSourceKey && loadedSourceKey !== effectiveSourceKey);
 
@@ -155,7 +202,11 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       setArtists([]);
       if (searchQuery.trim()) {
         try {
-          const found = await searchLxSourceTracks(activeImportedSource, searchQuery);
+          const found = await searchLxSourceTracks(
+            activeImportedSource,
+            searchQuery,
+            lxPlatformFilter === 'all' ? undefined : lxPlatformFilter
+          );
           setSongs(found);
         } catch {
           setSongs([]);
@@ -194,7 +245,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       setLoadedSourceKey(effectiveSourceKey);
       setRefreshing(false);
     }
-  }, [activeImportedSource, client, effectiveSourceKey, isLocalSource, searchQuery, showError]);
+  }, [activeImportedSource, client, effectiveSourceKey, isLocalSource, lxPlatformFilter, searchQuery, showError]);
 
   useEffect(() => {
     let isMounted = true;
@@ -230,7 +281,11 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
       if (!searchQuery.trim()) return;
       setRefreshing(true);
       try {
-        const res = await searchLxSourceTracks(activeImportedSource, searchQuery);
+        const res = await searchLxSourceTracks(
+          activeImportedSource,
+          searchQuery,
+          lxPlatformFilter === 'all' ? undefined : lxPlatformFilter
+        );
         setSongs(res);
         if (res.length === 0) {
           showInfo('未搜索到匹配曲目，请更换关键词重试');
@@ -243,39 +298,157 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
     }
   };
 
-  // Filter songs by search query
-  const filteredSongs = activeSongsList.filter((s) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const nameMatch = s.Name?.toLowerCase().includes(q);
-    const artistMatch = s.Artists?.some((a) => a.toLowerCase().includes(q));
-    const albumMatch = s.Album?.toLowerCase().includes(q);
-    return nameMatch || artistMatch || albumMatch;
-  });
-
-  const handleScanLocalMusic = useCallback(async () => {
-    if (isScanningLocal) return;
-    setIsScanningLocal(true);
-    try {
-      showInfo('正在全盘扫描本地音乐...');
-      const files = await scanAllDeviceAudio({ cacheDir: LOCAL_MUSIC_CACHE_DIR });
-      const { added, skipped } = addScannedTracks(files);
-      setActiveSourceId('local');
-      setActiveTab('songs');
-
-      if (added > 0) {
-        showSuccess(`扫描完成：新增 ${added} 首本地音乐`);
-      } else if (skipped > 0) {
-        showInfo(`共扫描到 ${skipped} 首歌曲，均已在本地列表中`);
-      } else {
-        showInfo('未在设备上发现本地音频文件');
+  const handleSelectLxPlatform = useCallback(
+    async (plat: string) => {
+      setLxPlatformFilter(plat);
+      if (activeImportedSource?.type !== 'lx' || !searchQuery.trim()) {
+        return;
       }
-    } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : '扫描本地音乐失败');
-    } finally {
-      setIsScanningLocal(false);
+      setRefreshing(true);
+      try {
+        const res = await searchLxSourceTracks(
+          activeImportedSource,
+          searchQuery,
+          plat === 'all' ? undefined : plat
+        );
+        setSongs(res);
+      } catch {
+        showError('洛雪源搜索失败');
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [activeImportedSource, searchQuery, showError]
+  );
+
+  const handleRefreshLxSourceLink = useCallback(async () => {
+    if (
+      activeImportedSource?.type !== 'lx' ||
+      !activeImportedSource.scriptUrl ||
+      isRefreshingLxSource
+    ) {
+      return;
     }
-  }, [addScannedTracks, isScanningLocal, setActiveSourceId, showError, showInfo, showSuccess]);
+    setIsRefreshingLxSource(true);
+    try {
+      showInfo('正在从链接更新音乐源...');
+      const parsed = await fetchAndParseLxMusicSource(activeImportedSource.scriptUrl);
+      const candidate: LxMusicSourceConfig = {
+        ...activeImportedSource,
+        name: activeImportedSource.name || parsed.name,
+        version: parsed.version,
+        author: parsed.author,
+        description: parsed.description,
+        supportedPlatforms: parsed.supportedPlatforms,
+        apiEndpoint: parsed.apiEndpoint,
+        rawScript: parsed.rawScript,
+        scriptUrl: parsed.scriptUrl || activeImportedSource.scriptUrl,
+      };
+      const verify = await verifyLxMusicSource(candidate);
+      if (!verify.ok) {
+        showError(verify.error || '更新校验失败');
+        return;
+      }
+      const platforms =
+        verify.platforms.length > 0 ? verify.platforms : parsed.supportedPlatforms;
+      updateLxSource(activeImportedSource.id, {
+        version: parsed.version,
+        author: parsed.author,
+        description: parsed.description,
+        supportedPlatforms: platforms,
+        apiEndpoint: parsed.apiEndpoint,
+        rawScript: parsed.rawScript,
+        scriptUrl: candidate.scriptUrl,
+      });
+      showSuccess(`已更新「${candidate.name}」（${platforms.join(' / ')}）`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : '更新音乐源失败');
+    } finally {
+      setIsRefreshingLxSource(false);
+    }
+  }, [activeImportedSource, isRefreshingLxSource, showError, showInfo, showSuccess, updateLxSource]);
+
+  // Keep remote search results intact for LX & Subsonic sources; apply substring filter for Emby/local libraries
+  const filteredSongs =
+    activeImportedSource?.type === 'lx' || activeImportedSource?.type === 'subsonic'
+      ? activeSongsList
+      : activeSongsList.filter((s) => {
+          if (!searchQuery.trim()) return true;
+          const q = searchQuery.toLowerCase();
+          const nameMatch = s.Name?.toLowerCase().includes(q);
+          const artistMatch = s.Artists?.some((a) => a.toLowerCase().includes(q));
+          const albumMatch = s.Album?.toLowerCase().includes(q);
+          return nameMatch || artistMatch || albumMatch;
+        });
+
+  const runLocalMusicScan = useCallback(
+    async (overrideSettings?: LocalMusicScanSettings) => {
+      if (isScanningLocal) return;
+      setIsScanningLocal(true);
+      try {
+        const cfg = overrideSettings ?? useLocalMusicScanSettingsStore.getState();
+        const minFileSizeBytes = Math.max(0, cfg.minFileSizeKB) * 1024;
+        let scanStats: LocalAudioScanStats | undefined;
+
+        showInfo('正在扫描本地音乐...');
+        const files = await scanAllDeviceAudio({
+          cacheDir: LOCAL_MUSIC_CACHE_DIR,
+          excludeCallRecordings: cfg.excludeCallRecordings,
+          minFileSizeBytes,
+          onStats: (stats) => {
+            scanStats = stats;
+          },
+        });
+        const { removed } = await pruneFilteredScannedTracks({
+          excludeCallRecordings: cfg.excludeCallRecordings,
+          minFileSizeBytes,
+        });
+        const { added, skipped } = addScannedTracks(files);
+        setActiveSourceId('local');
+        setActiveTab('songs');
+
+        const filteredCount =
+          (scanStats?.filteredByFeature ?? 0) + (scanStats?.filteredBySize ?? 0);
+        const filterSummaryParts: string[] = [];
+        if (filteredCount > 0) {
+          filterSummaryParts.push(`已过滤 ${filteredCount} 个非音乐/过小文件`);
+        }
+        if (removed > 0) {
+          filterSummaryParts.push(`清理 ${removed} 条旧记录`);
+        }
+        const suffix =
+          filterSummaryParts.length > 0 ? `（${filterSummaryParts.join('，')}）` : '';
+
+        if (added > 0) {
+          showSuccess(`扫描完成：新增 ${added} 首本地音乐${suffix}`);
+        } else if (skipped > 0) {
+          showInfo(`共扫描到 ${skipped} 首歌曲，均已在本地列表中${suffix}`);
+        } else if (filteredCount > 0 || removed > 0) {
+          showInfo(`未发现符合条件的音乐${suffix}`);
+        } else {
+          showInfo('未在设备上发现本地音频文件');
+        }
+      } catch (err: unknown) {
+        showError(err instanceof Error ? err.message : '扫描本地音乐失败');
+      } finally {
+        setIsScanningLocal(false);
+      }
+    },
+    [
+      addScannedTracks,
+      isScanningLocal,
+      pruneFilteredScannedTracks,
+      setActiveSourceId,
+      showError,
+      showInfo,
+      showSuccess,
+    ]
+  );
+
+  const handleScanLocalMusic = useCallback(
+    () => runLocalMusicScan(),
+    [runLocalMusicScan]
+  );
 
   const handleRemoveLocalEntry = useCallback(
     (item: MusicTrackItem) => {
@@ -310,15 +483,28 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
     [currentTrack?.Id, localEntryMap, removeLocalTrack, showSuccess]
   );
 
+  const selectedLocalIdSet = useMemo(() => new Set(selectedLocalIds), [selectedLocalIds]);
+
+  const toggleSelectLocalId = useCallback((id: string) => {
+    setSelectedLocalIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }, []);
+
+  const handleExitLocalMultiSelect = useCallback(() => {
+    setIsLocalMultiSelect(false);
+    setSelectedLocalIds([]);
+  }, []);
+
   const handleClearLocalPlaylist = useCallback(() => {
     if (localEntries.length === 0) return;
     Alert.alert(
       '清空本地播放列表',
-      '确定清空本地播放列表并自动删除已下载的本地音频文件吗？',
+      '确定清空本地播放列表吗？（仅清空列表记录，不会删除本地音频文件）',
       [
         { text: '取消', style: 'cancel' },
         {
-          text: '清空并删除',
+          text: '清空列表',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -326,18 +512,58 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                 await audioPlayerService.stop().catch(() => {});
                 useMusicStore.setState({ isPlaying: false, isBuffering: false });
               }
-              const { deletedFiles } = await clearLocalPlaylist();
-              showSuccess(
-                deletedFiles > 0
-                  ? `已清空列表并删除 ${deletedFiles} 个本地音频文件`
-                  : '已清空本地播放列表'
-              );
+              await clearLocalPlaylist();
+              setIsLocalMultiSelect(false);
+              setSelectedLocalIds([]);
+              showSuccess('已清空本地播放列表（本地文件已保留）');
             })();
           },
         },
       ]
     );
   }, [clearLocalPlaylist, currentTrack, localEntries.length, localEntryMap, showSuccess]);
+
+  const handleBatchRemoveLocalEntries = useCallback(() => {
+    const targetIds = selectedLocalIds.filter((id) => localEntryMap.has(id));
+    if (targetIds.length === 0) return;
+
+    const cachedCount = targetIds.filter((id) => {
+      const entry = localEntryMap.get(id);
+      return Boolean(
+        entry?.localUri && (entry.origin === 'cached' || isManagedCacheFile(entry.localUri))
+      );
+    }).length;
+
+    Alert.alert(
+      '批量删除本地歌曲',
+      cachedCount > 0
+        ? `确定删除选中的 ${targetIds.length} 首歌曲吗？其中 ${cachedCount} 首已下载的本地音频文件将被一并删除。`
+        : `确定从本地播放列表中移除选中的 ${targetIds.length} 首歌曲吗？（外部本地文件不会被删除）`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              if (currentTrack && targetIds.includes(currentTrack.Id)) {
+                await audioPlayerService.stop().catch(() => {});
+                useMusicStore.setState({ isPlaying: false, isBuffering: false });
+              }
+              const { removedCount, deletedFiles } = await removeLocalTracks(targetIds);
+              setIsLocalMultiSelect(false);
+              setSelectedLocalIds([]);
+              showSuccess(
+                deletedFiles > 0
+                  ? `已删除 ${removedCount} 首歌曲及 ${deletedFiles} 个本地音频文件`
+                  : `已从本地列表移除 ${removedCount} 首歌曲`
+              );
+            })();
+          },
+        },
+      ]
+    );
+  }, [currentTrack, localEntryMap, removeLocalTracks, selectedLocalIds, showSuccess]);
 
   const filteredAlbums = albums.filter((a) => {
     if (!searchQuery.trim()) return true;
@@ -364,7 +590,6 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
 
   const handlePlayAlbum = async (album: MusicTrackItem) => {
     try {
-      showInfo(`正在加载专辑: ${album.Name}`);
       if (activeImportedSource?.type === 'subsonic') {
         const subClient = new SubsonicClient(activeImportedSource);
         const albumSongs = await subClient.getAlbumSongs(album.Id);
@@ -393,7 +618,6 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
 
   const handlePlayArtist = async (artist: MusicTrackItem) => {
     try {
-      showInfo(`正在加载歌手曲目: ${artist.Name}`);
       if (activeImportedSource?.type === 'subsonic') {
         const subClient = new SubsonicClient(activeImportedSource);
         const artistSongs = await subClient.getArtistSongs(artist.Id);
@@ -422,10 +646,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Header & Title */}
       <View style={styles.header}>
@@ -582,27 +803,96 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
         )}
       </View>
 
-      {/* Category Tabs or Local Playlist Stats Bar */}
+      {/* Category Tabs, LX Platform Toolbar, or Local Playlist Stats Bar */}
       {isLocalSource ? (
         <View style={styles.localStatsBar}>
-          <Text style={styles.localStatsText}>
+          <Text style={styles.localStatsText} numberOfLines={1}>
             本地列表 {localEntries.length} 首 · 已缓存 {formatBytes(getTotalCachedBytes())}
           </Text>
-          <TouchableOpacity
-            style={styles.localScanInlineBtn}
-            onPress={() => void handleScanLocalMusic()}
-            disabled={isScanningLocal}
-            activeOpacity={0.8}
+          <View style={styles.localStatsActions}>
+            <TouchableOpacity
+              style={styles.localFilterInlineBtn}
+              onPress={() => setShowScanFilterModal(true)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="本地音乐扫描过滤设置"
+            >
+              <MaterialCommunityIcons name="tune-variant" size={14} color={colors.textSecondary} />
+              <Text style={styles.localFilterInlineBtnText}>
+                {minFileSizeKB > 0
+                  ? formatMinFileSizeLabel(minFileSizeKB).replace(/^≥\s*/, '≥')
+                  : '过滤'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.localScanInlineBtn}
+              onPress={() => void handleScanLocalMusic()}
+              disabled={isScanningLocal}
+              activeOpacity={0.8}
+            >
+              {isScanningLocal ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <MaterialCommunityIcons name="folder-search-outline" size={14} color={colors.primary} />
+              )}
+              <Text style={styles.localScanInlineBtnText}>
+                {isScanningLocal ? '扫描中...' : '扫描本地音乐'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : activeImportedSource?.type === 'lx' ? (
+        <View style={styles.lxToolbar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.lxPlatformStrip}
+            style={styles.lxPlatformScroll}
           >
-            {isScanningLocal ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <MaterialCommunityIcons name="folder-search-outline" size={14} color={colors.primary} />
-            )}
-            <Text style={styles.localScanInlineBtnText}>
-              {isScanningLocal ? '扫描中...' : '扫描本地音乐'}
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.categoryTab, lxPlatformFilter === 'all' && styles.categoryTabActive]}
+              onPress={() => void handleSelectLxPlatform('all')}
+              activeOpacity={0.75}
+            >
+              <Text
+                style={[styles.categoryText, lxPlatformFilter === 'all' && styles.categoryTextActive]}
+              >
+                全部平台
+              </Text>
+            </TouchableOpacity>
+            {activeImportedSource.supportedPlatforms.map((plat) => {
+              const isSelected = lxPlatformFilter === plat;
+              return (
+                <TouchableOpacity
+                  key={plat}
+                  style={[styles.categoryTab, isSelected && styles.categoryTabActive]}
+                  onPress={() => void handleSelectLxPlatform(plat)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.categoryText, isSelected && styles.categoryTextActive]}>
+                    {getLxPlatformLabel(plat)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          {activeImportedSource.scriptUrl ? (
+            <TouchableOpacity
+              style={styles.lxRefreshBtn}
+              onPress={() => void handleRefreshLxSourceLink()}
+              disabled={isRefreshingLxSource}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="从链接更新洛雪音乐源"
+            >
+              {isRefreshingLxSource ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <MaterialCommunityIcons name="refresh" size={14} color={colors.primary} />
+              )}
+              <Text style={styles.lxRefreshBtnText}>更新链接</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : (
         <View style={styles.categoryTabs}>
@@ -666,49 +956,124 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           }
           ListHeaderComponent={
             filteredSongs.length > 0 ? (
-              <View style={styles.songActionsHeader}>
-                <View style={styles.songActionsLeft}>
-                  <TouchableOpacity
-                    style={styles.playAllBtn}
-                    onPress={() => {
-                      void playAll(filteredSongs, 0, false).catch((err) =>
-                        showError(err instanceof Error ? err.message : '播放失败')
-                      );
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
-                    <Text style={styles.playAllBtnText}>
-                      播放全部 ({filteredSongs.length})
+              isLocalSource && isLocalMultiSelect ? (
+                <View style={styles.songActionsHeader}>
+                  <View style={styles.songActionsLeft}>
+                    <TouchableOpacity
+                      style={styles.shuffleBtn}
+                      onPress={() => {
+                        const visibleIds = filteredSongs.map((s) => s.Id);
+                        const allSelected =
+                          visibleIds.length > 0 &&
+                          visibleIds.every((id) => selectedLocalIdSet.has(id));
+                        setSelectedLocalIds(allSelected ? [] : visibleIds);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons
+                        name={
+                          filteredSongs.every((s) => selectedLocalIdSet.has(s.Id))
+                            ? 'checkbox-marked-circle'
+                            : 'checkbox-blank-circle-outline'
+                        }
+                        size={16}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.shuffleBtnText}>
+                        {filteredSongs.every((s) => selectedLocalIdSet.has(s.Id)) ? '取消全选' : '全选'}
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={styles.localMultiSelectCount}>
+                      已选 {selectedLocalIds.filter((id) => localEntryMap.has(id)).length} 首
                     </Text>
-                  </TouchableOpacity>
+                  </View>
 
-                  <TouchableOpacity
-                    style={styles.shuffleBtn}
-                    onPress={() => {
-                      void playAll(filteredSongs, 0, true).catch((err) =>
-                        showError(err instanceof Error ? err.message : '播放失败')
-                      );
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialCommunityIcons name="shuffle" size={16} color={colors.textSecondary} />
-                    <Text style={styles.shuffleBtnText}>随机</Text>
-                  </TouchableOpacity>
+                  <View style={styles.localStatsActions}>
+                    <TouchableOpacity
+                      style={[
+                        styles.clearLocalBtn,
+                        selectedLocalIds.length === 0 && { opacity: 0.45 },
+                      ]}
+                      onPress={handleBatchRemoveLocalEntries}
+                      disabled={selectedLocalIds.length === 0}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="trash-can-outline" size={16} color="#EF4444" />
+                      <Text style={styles.clearLocalBtnText}>
+                        删除 ({selectedLocalIds.length})
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.shuffleBtn}
+                      onPress={handleExitLocalMultiSelect}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.shuffleBtnText}>完成</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              ) : (
+                <View style={styles.songActionsHeader}>
+                  <View style={styles.songActionsLeft}>
+                    <TouchableOpacity
+                      style={styles.playAllBtn}
+                      onPress={() => {
+                        void playAll(filteredSongs, 0, false).catch((err) =>
+                          showError(err instanceof Error ? err.message : '播放失败')
+                        );
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
+                      <Text style={styles.playAllBtnText}>
+                        播放全部 ({filteredSongs.length})
+                      </Text>
+                    </TouchableOpacity>
 
-                {isLocalSource && (
-                  <TouchableOpacity
-                    style={styles.clearLocalBtn}
-                    onPress={handleClearLocalPlaylist}
-                    activeOpacity={0.8}
-                  >
-                    <MaterialCommunityIcons name="delete-sweep-outline" size={16} color="#EF4444" />
-                    <Text style={styles.clearLocalBtnText}>清空</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ) : null
+                    <TouchableOpacity
+                      style={styles.shuffleBtn}
+                      onPress={() => {
+                        void playAll(filteredSongs, 0, true).catch((err) =>
+                          showError(err instanceof Error ? err.message : '播放失败')
+                        );
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="shuffle" size={16} color={colors.textSecondary} />
+                      <Text style={styles.shuffleBtnText}>随机</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {isLocalSource && (
+                    <View style={styles.localStatsActions}>
+                      <TouchableOpacity
+                        style={styles.shuffleBtn}
+                        onPress={() => {
+                          setIsLocalMultiSelect(true);
+                          setSelectedLocalIds([]);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <MaterialCommunityIcons
+                          name="checkbox-multiple-marked-outline"
+                          size={15}
+                          color={colors.textSecondary}
+                        />
+                        <Text style={styles.shuffleBtnText}>多选</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.clearLocalBtn}
+                        onPress={handleClearLocalPlaylist}
+                        activeOpacity={0.8}
+                      >
+                        <MaterialCommunityIcons name="playlist-remove" size={16} color="#EF4444" />
+                        <Text style={styles.clearLocalBtnText}>清空</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
@@ -733,6 +1098,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
           }
           renderItem={({ item, index }) => {
             const isCurrent = currentTrack?.Id === item.Id;
+            const isSelected = isLocalSource && isLocalMultiSelect && selectedLocalIdSet.has(item.Id);
             const artistName =
               item.Artists?.join(', ') || item.AlbumArtist || '未知歌手';
             const artworkUrl =
@@ -743,17 +1109,33 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
 
             return (
               <TouchableOpacity
-                style={[styles.songRow, isCurrent && styles.songRowActive]}
+                style={[styles.songRow, (isCurrent || isSelected) && styles.songRowActive]}
                 onPress={() => {
+                  if (isLocalSource && isLocalMultiSelect) {
+                    toggleSelectLocalId(item.Id);
+                    return;
+                  }
                   void playSong(item, filteredSongs).catch((err) =>
                     showError(err instanceof Error ? err.message : '播放失败')
                   );
                 }}
+                onLongPress={() => {
+                  if (isLocalSource && !isLocalMultiSelect) {
+                    setIsLocalMultiSelect(true);
+                    setSelectedLocalIds([item.Id]);
+                  }
+                }}
                 activeOpacity={0.7}
               >
-                {/* Index or Playing Indicator */}
+                {/* Index, Multi-select Checkbox, or Playing Indicator */}
                 <View style={styles.indexCol}>
-                  {isCurrent && isPlaying ? (
+                  {isLocalSource && isLocalMultiSelect ? (
+                    <MaterialCommunityIcons
+                      name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
+                      size={20}
+                      color={isSelected ? colors.primary : colors.textMuted}
+                    />
+                  ) : isCurrent && isPlaying ? (
                     <MaterialCommunityIcons name="volume-high" size={20} color={colors.primary} />
                   ) : (
                     <Text style={styles.indexText}>{index + 1}</Text>
@@ -786,6 +1168,9 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                   </Text>
                   <Text style={styles.songSubMeta} numberOfLines={1}>
                     {artistName} · {item.Album || '未知专辑'}
+                    {item.ExternalSourceType === 'lx' && item.ExternalPlatform
+                      ? ` · ${getLxPlatformLabel(item.ExternalPlatform)}`
+                      : ''}
                   </Text>
                   {isLocalSource && (() => {
                     const entry = localEntryMap.get(item.Id);
@@ -828,7 +1213,7 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                 <Text style={styles.durationText}>
                   {formatDuration(item.RunTimeTicks)}
                 </Text>
-                {isLocalSource && (
+                {isLocalSource && !isLocalMultiSelect && (
                   <TouchableOpacity
                     style={styles.localDeleteBtn}
                     onPress={() => handleRemoveLocalEntry(item)}
@@ -960,13 +1345,17 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
         visible={showImportModal}
         onClose={() => setShowImportModal(false)}
       />
+
+      <LocalMusicScanFilterModal
+        visible={showScanFilterModal}
+        onClose={() => setShowScanFilterModal(false)}
+        onSaveAndScan={(nextSettings) => void runLocalMusicScan(nextSettings)}
+      />
     </SafeAreaView>
   );
 };
 
-const ALBUM_CARD_WIDTH = (SCREEN_WIDTH - 44) / 2;
-
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (colors: ThemeColors, albumCardWidth: number) =>
   StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -1133,6 +1522,36 @@ const createStyles = (colors: ThemeColors) =>
     color: colors.primary,
     fontWeight: '600',
   },
+  lxToolbar: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 8,
+    gap: 8,
+  },
+  lxPlatformScroll: {
+    flex: 1,
+  },
+  lxPlatformStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  lxRefreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+  },
+  lxRefreshBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 110, // Extra space for floating MiniPlayer and tab bar
@@ -1159,10 +1578,38 @@ const createStyles = (colors: ThemeColors) =>
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     marginBottom: 8,
+    gap: 8,
   },
   localStatsText: {
+    flex: 1,
     color: colors.textSecondary,
     fontSize: 12,
+  },
+  localStatsActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  localMultiSelectCount: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  localFilterInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  localFilterInlineBtnText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
   },
   localScanInlineBtn: {
     flexDirection: 'row',
@@ -1319,11 +1766,11 @@ const createStyles = (colors: ThemeColors) =>
     marginBottom: 16,
   },
   albumCard: {
-    width: ALBUM_CARD_WIDTH,
+    width: albumCardWidth,
   },
   albumCoverBox: {
-    width: ALBUM_CARD_WIDTH,
-    height: ALBUM_CARD_WIDTH,
+    width: albumCardWidth,
+    height: albumCardWidth,
     borderRadius: 10,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSub,

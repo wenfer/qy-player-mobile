@@ -112,15 +112,31 @@ function hexDecode(hex: string): Uint8Array {
   return out;
 }
 
-export function bufferFrom(input: unknown, encoding = 'utf8'): Uint8Array {
-  if (input instanceof Uint8Array) return new Uint8Array(input);
-  if (input instanceof ArrayBuffer) return new Uint8Array(input);
-  if (Array.isArray(input)) return new Uint8Array(input.map((n) => Number(n) & 0xff));
+export type LxBufferBytes = Uint8Array & {
+  toString(encoding?: string): string;
+};
+
+function attachBufferToString(bytes: Uint8Array): LxBufferBytes {
+  Object.defineProperty(bytes, 'toString', {
+    value: (encoding?: string) => bufferToString(bytes, encoding || 'utf8'),
+    configurable: true,
+    enumerable: false,
+    writable: true,
+  });
+  return bytes as LxBufferBytes;
+}
+
+export function bufferFrom(input: unknown, encoding = 'utf8'): LxBufferBytes {
+  if (input instanceof Uint8Array) return attachBufferToString(new Uint8Array(input));
+  if (input instanceof ArrayBuffer) return attachBufferToString(new Uint8Array(input));
+  if (Array.isArray(input)) {
+    return attachBufferToString(new Uint8Array(input.map((n) => Number(n) & 0xff)));
+  }
   const str = String(input ?? '');
   const enc = encoding.toLowerCase();
-  if (enc === 'base64') return base64Decode(str);
-  if (enc === 'hex') return hexDecode(str);
-  return utf8Encode(str);
+  if (enc === 'base64') return attachBufferToString(base64Decode(str));
+  if (enc === 'hex') return attachBufferToString(hexDecode(str));
+  return attachBufferToString(utf8Encode(str));
 }
 
 export function bufferToString(input: unknown, format = 'utf8'): string {
@@ -211,18 +227,18 @@ export function md5Hex(input: string | Uint8Array): string {
   return hexEncode(out);
 }
 
-export function randomBytes(size: number): Uint8Array {
+export function randomBytes(size: number): LxBufferBytes {
   const out = new Uint8Array(Math.max(0, size));
   const cryptoObj = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => void } })
     .crypto;
   if (cryptoObj?.getRandomValues) {
     cryptoObj.getRandomValues(out);
-    return out;
+    return attachBufferToString(out);
   }
   for (let i = 0; i < out.length; i++) {
     out[i] = Math.floor(Math.random() * 256);
   }
-  return out;
+  return attachBufferToString(out);
 }
 
 // FIPS 197 AES S-Box & Rcon
@@ -349,7 +365,7 @@ export function aesEncrypt(
   mode: string,
   key: unknown,
   iv?: unknown
-): Uint8Array {
+): LxBufferBytes {
   const data = bufferFrom(buffer);
   const keyBytesRaw = bufferFrom(key);
   const normMode = String(mode || 'aes-128-cbc').toLowerCase();
@@ -391,5 +407,5 @@ export function aesEncrypt(
     }
   }
 
-  return out;
+  return attachBufferToString(out);
 }

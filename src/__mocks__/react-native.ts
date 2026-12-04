@@ -45,4 +45,10 @@ export const PanResponder = {
   create: jest.fn(() => ({ panHandlers: {} })),
 };
 
+export const AccessibilityInfo = {
+  isReduceTransparencyEnabled: jest.fn().mockResolvedValue(false),
+  isReduceMotionEnabled: jest.fn().mockResolvedValue(false),
+  addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+};
+
 export const NativeModules: Record<string, unknown> = {};

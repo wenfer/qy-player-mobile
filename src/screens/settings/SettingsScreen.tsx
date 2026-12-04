@@ -13,32 +13,27 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useAuthStore } from '../../stores/auth-store';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import {
   useAudioSettingsStore,
   AudioLanguagePreference,
-  BassBoostLevel,
 } from '../../services/storage/audio-settings';
 import {
   usePlaybackSettingsStore,
   SmartVersionPreference,
 } from '../../services/storage/playback-settings';
 import {
-  useLibraryLayoutStore,
-  PosterGridColumns,
-} from '../../services/storage/library-layout-store';
-import { useDownloadStore, formatBytes, DownloadItem } from '../../services/storage/download-store';
-import { useLocalMediaStore } from '../../services/storage/local-media-store';
+  LOCAL_MUSIC_MIN_SIZE_OPTIONS,
+  formatMinFileSizeLabel,
+  useLocalMusicScanSettingsStore,
+} from '../../services/storage/local-music-scan-settings';
+import { useLibraryLayoutStore, PosterGridColumns } from '../../services/storage/library-layout-store';
 import { useWatchHistoryStore } from '../../services/storage/watch-history-store';
-import { LocalMediaModal } from '../../components/media/LocalMediaModal';
-import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
 import { AuthStorageService } from '../../services/storage/storage-service';
 import { networkService } from '../../services/network/network-service';
 import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
-import { DownloadCenterModal } from '../../components/media/DownloadCenterModal';
 import {
   debugLogger,
   DebugDiagnosticsSummary,
@@ -56,26 +51,17 @@ import { useLicenseStore } from '../../stores/license-store';
 import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
 export { SETTINGS_TABS, SettingsTabKey };
 
-interface SettingsScreenProps {
-  onPlayOffline?: (item: DownloadItem) => void;
-  onPlayLocalVideo?: (video: LocalVideoFile) => void;
-}
-
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({
-  onPlayOffline,
-  onPlayLocalVideo,
-}) => {
+export const SettingsScreen: React.FC = () => {
   const { colors, isDark, themeMode, setThemeMode } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState<SettingsTabKey>('storage');
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const handleSelectTab = (tab: SettingsTabKey) => {
     setActiveTab(tab);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const { activeServer, logout } = useAuthStore();
   const licenseStatus = useLicenseStore((s) => s.status);
   const {
     enableNfoScraping,
@@ -93,14 +79,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   } = useSubtitleSettingsStore();
   const {
     preferAudioLanguage,
-    spatialAudio,
-    bassBoost,
-    audioPassThrough,
     setPreferAudioLanguage,
-    setSpatialAudio,
-    setBassBoost,
-    setAudioPassThrough,
   } = useAudioSettingsStore();
+  const {
+    excludeCallRecordings,
+    minFileSizeKB,
+    setExcludeCallRecordings,
+    setMinFileSizeKB,
+  } = useLocalMusicScanSettingsStore();
   const { smartVersionPreference, setSmartVersionPreference } = usePlaybackSettingsStore();
   const {
     posterColumns,
@@ -113,8 +99,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setShowYear,
   } = useLibraryLayoutStore();
 
-  const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
-  const [showDownloadCenter, setShowDownloadCenter] = useState(false);
   const [isExportingLogs, setIsExportingLogs] = useState(false);
   const [debugSummary, setDebugSummary] = useState<DebugDiagnosticsSummary>({
     logCount: 0,
@@ -123,7 +107,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     hasNativeCrash: false,
   });
   const [activeDropdown, setActiveDropdown] = useState<
-    null | 'version' | 'audioLang' | 'bassBoost' | 'theme' | 'columns'
+    null | 'version' | 'audioLang' | 'theme' | 'columns' | 'localMusicMinSize'
   >(null);
 
   const refreshDebugSummary = useCallback(async () => {
@@ -157,11 +141,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     { value: 'jpn', label: '日语' },
     { value: 'kor', label: '韩语' },
   ];
-  const bassBoostOptions: readonly SelectDropdownOption<BassBoostLevel>[] = [
-    { value: 'off', label: '关闭' },
-    { value: 'mild', label: '+3 dB' },
-    { value: 'heavy', label: '+6 dB' },
-  ];
   const themeOptions: readonly SelectDropdownOption<ThemeMode>[] = [
     { value: 'system', label: '跟随系统', icon: 'theme-light-dark' },
     { value: 'light', label: '浅色', icon: 'white-balance-sunny' },
@@ -177,14 +156,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     opts: readonly SelectDropdownOption<T>[],
     val: T
   ) => opts.find((o) => o.value === val)?.label || String(val);
-
-  // Storage and analytics store connections
-  const downloadItems = useDownloadStore((s) => s.items);
-  const totalDownloadedBytes = useDownloadStore((s) => s.getTotalDownloadedBytes());
-  const completedDownloadsCount = downloadItems.filter((i) => i.status === 'completed').length;
-
-  const localVideos = useLocalMediaStore((s) => s.items);
-  const totalLocalBytes = localVideos.reduce((acc, it) => acc + (it.size || 0), 0);
 
   const watchHistoryRecords = useWatchHistoryStore((s) => s.records);
 
@@ -219,13 +190,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
     AuthStorageService.setAutoReconnect(val);
-    showSuccess(val ? '已开启自动重连' : '已关闭自动重连');
   };
 
   const handleToggleWarnOnCellular = (val: boolean) => {
     setWarnOnCellular(val);
     networkService.setWarnOnCellular(val);
-    showSuccess(val ? '已开启流量提醒' : '已关闭流量提醒');
   };
 
   const handleClearCache = async () => {
@@ -238,23 +207,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     }
   };
 
-  const handleConfirmLogout = () => {
-    Alert.alert('退出登录', '确定要退出当前服务器吗？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '退出',
-        style: 'destructive',
-        onPress: logout,
-      },
-    ]);
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Pinned Header & Segmented Tab Bar */}
       <View style={styles.pinnedTopContainer}>
@@ -419,60 +374,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
             </View>
           </TouchableOpacity>
-
-          <View style={styles.rowDivider} />
-
-          {/* Spatial Audio Virtualizer */}
-          <View style={styles.settingItem}>
-            <MaterialCommunityIcons name="surround-sound" size={18} color={colors.textSecondary} style={styles.settingIcon} />
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>空间音频</Text>
-              <Text style={styles.settingDesc}>耳机模拟环绕声场</Text>
-            </View>
-            <Switch
-              value={spatialAudio}
-              onValueChange={setSpatialAudio}
-              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
-              thumbColor={spatialAudio ? '#FFFFFF' : '#F4F4F5'}
-            />
-          </View>
-
-          <View style={styles.rowDivider} />
-
-          {/* Bass Boost (Dropdown) */}
-          <TouchableOpacity
-            style={styles.settingItem}
-            onPress={() => setActiveDropdown('bassBoost')}
-            activeOpacity={0.75}
-          >
-            <MaterialCommunityIcons name="speaker" size={18} color={colors.textSecondary} style={styles.settingIcon} />
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>重低音增强</Text>
-            </View>
-            <View style={styles.dropdownPill}>
-              <Text style={styles.dropdownPillText}>
-                {getOptionLabel(bassBoostOptions, bassBoost)}
-              </Text>
-              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.rowDivider} />
-
-          {/* Audio Pass-Through */}
-          <View style={styles.settingItem}>
-            <MaterialCommunityIcons name="audio-video" size={18} color={colors.textSecondary} style={styles.settingIcon} />
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingLabel}>音频源码直通</Text>
-              <Text style={styles.settingDesc}>HDMI / 外置功放解码</Text>
-            </View>
-            <Switch
-              value={audioPassThrough}
-              onValueChange={setAudioPassThrough}
-              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
-              thumbColor={audioPassThrough ? '#FFFFFF' : '#F4F4F5'}
-            />
-          </View>
         </View>
           </>
         )}
@@ -618,37 +519,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         <View style={styles.card}>
           <Text style={styles.cardTitle}>存储与缓存</Text>
 
-          {/* 2-Grid Storage Shortcuts */}
-          <View style={styles.storageDashboardGrid}>
-            <TouchableOpacity
-              style={styles.storageStatTile}
-              onPress={() => setShowDownloadCenter(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="download-circle-outline" size={18} color={colors.textSecondary} />
-                <Text style={styles.storageStatLabel}>离线下载</Text>
-              </View>
-              <Text style={styles.storageStatVal}>{formatBytes(totalDownloadedBytes)}</Text>
-              <Text style={styles.storageStatSub}>{completedDownloadsCount} 部</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.storageStatTile}
-              onPress={() => setShowLocalMediaModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.storageStatTop}>
-                <MaterialCommunityIcons name="file-video-outline" size={18} color={colors.textSecondary} />
-                <Text style={styles.storageStatLabel}>本地视频</Text>
-              </View>
-              <Text style={styles.storageStatVal}>{formatFileSize(totalLocalBytes)}</Text>
-              <Text style={styles.storageStatSub}>{localVideos.length} 部</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.rowDivider} />
-
           <View style={styles.settingItem}>
             <MaterialCommunityIcons name="broom" size={18} color={colors.textSecondary} style={styles.settingIcon} />
             <View style={styles.settingTextCol}>
@@ -679,6 +549,46 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <Text style={styles.clearCacheBtnText}>清空记录</Text>
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Local Music Scan Filter Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>本地音乐扫描过滤</Text>
+
+          <View style={styles.settingItem}>
+            <MaterialCommunityIcons name="phone-off-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>过滤通话录音与非音乐</Text>
+              <Text style={styles.settingDesc}>
+                自动排除通话录音、录音机、语音消息与系统提示音
+              </Text>
+            </View>
+            <Switch
+              value={excludeCallRecordings}
+              onValueChange={setExcludeCallRecordings}
+              trackColor={{ false: 'rgba(120, 120, 128, 0.16)', true: colors.primary }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.rowDivider} />
+
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setActiveDropdown('localMusicMinSize')}
+            activeOpacity={0.75}
+          >
+            <MaterialCommunityIcons name="file-music-outline" size={18} color={colors.textSecondary} style={styles.settingIcon} />
+            <View style={styles.settingTextCol}>
+              <Text style={styles.settingLabel}>最小文件大小</Text>
+            </View>
+            <View style={styles.dropdownPill}>
+              <Text style={styles.dropdownPillText}>
+                {formatMinFileSizeLabel(minFileSizeKB)}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
         </View>
           </>
         )}
@@ -790,17 +700,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </View>
         </View>
           </>
-        )}
-
-        {activeTab === 'storage' && activeServer && (
-          <TouchableOpacity
-            style={styles.logoutButton}
-            onPress={handleConfirmLogout}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="logout" size={18} color="#EF4444" />
-            <Text style={styles.logoutButtonText}>退出登录</Text>
-          </TouchableOpacity>
         )}
 
         {activeTab === 'about' && (
@@ -920,20 +819,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
       </ScrollView>
 
-      {/* Local Media Import & Library Modal */}
-      <LocalMediaModal
-        visible={showLocalMediaModal}
-        onClose={() => setShowLocalMediaModal(false)}
-        onPlayLocalVideo={onPlayLocalVideo || (() => {})}
-      />
-
-      {/* Download Center Modal */}
-      <DownloadCenterModal
-        visible={showDownloadCenter}
-        onClose={() => setShowDownloadCenter(false)}
-        onPlayOffline={onPlayOffline}
-      />
-
       {/* Dropdown Picker Modals */}
       <SelectDropdownModal
         visible={activeDropdown === 'version'}
@@ -950,16 +835,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         selectedValue={preferAudioLanguage || 'auto'}
         onSelect={(val) => {
           setPreferAudioLanguage(val);
-          showSuccess(`首选音轨已设为: ${getOptionLabel(audioLangOptions, val)}`);
         }}
-        onClose={() => setActiveDropdown(null)}
-      />
-      <SelectDropdownModal
-        visible={activeDropdown === 'bassBoost'}
-        title="重低音增强"
-        options={bassBoostOptions}
-        selectedValue={bassBoost}
-        onSelect={(val) => setBassBoost(val)}
         onClose={() => setActiveDropdown(null)}
       />
       <SelectDropdownModal
@@ -969,7 +845,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         selectedValue={themeMode}
         onSelect={(val) => {
           setThemeMode(val);
-          showSuccess(`已切换至「${getOptionLabel(themeOptions, val)}」`);
         }}
         onClose={() => setActiveDropdown(null)}
       />
@@ -979,6 +854,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         options={columnOptions}
         selectedValue={posterColumns}
         onSelect={(val) => setPosterColumns(val)}
+        onClose={() => setActiveDropdown(null)}
+      />
+      <SelectDropdownModal
+        visible={activeDropdown === 'localMusicMinSize'}
+        title="本地音乐最小文件大小"
+        options={LOCAL_MUSIC_MIN_SIZE_OPTIONS}
+        selectedValue={minFileSizeKB}
+        onSelect={(val) => setMinFileSizeKB(val)}
         onClose={() => setActiveDropdown(null)}
       />
     </SafeAreaView>
@@ -1140,23 +1023,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 59, 48, 0.25)',
-    borderRadius: 14,
-    paddingVertical: 13,
-    marginBottom: 16,
-  },
-  logoutButtonText: {
-    color: '#FF3B30',
-    fontSize: 14,
-    fontWeight: '600',
-    marginLeft: 6,
-  },
   capabilitiesCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -1227,7 +1093,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   metricLabel: {
     color: colors.textSecondary,
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 4,
   },
 
@@ -1246,44 +1112,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 12.5,
     fontWeight: '600',
-  },
-
-  // Storage & Cache Dashboard
-  storageDashboardGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 8,
-  },
-  storageStatTile: {
-    width: '48%',
-    backgroundColor: 'rgba(118, 118, 128, 0.05)',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
-  },
-  storageStatTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  storageStatLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  storageStatVal: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  storageStatSub: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
   },
   diagWarnText: {
     color: '#EF4444',

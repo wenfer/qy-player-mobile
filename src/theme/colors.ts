@@ -63,7 +63,7 @@ export const lightColors: ThemeColors = {
   // Typography (San Francisco Inspired Hierarchy)
   textPrimary: '#1C1C1E',
   textSecondary: '#6E6E73',
-  textMuted: '#8E8E93',
+  textMuted: '#636366',
   textInverse: '#FFFFFF',
 
   // Brand & Apple System Colors
@@ -92,7 +92,7 @@ export const lightColors: ThemeColors = {
   tabBarBg: 'rgba(255, 255, 255, 0.86)',
   tabBarBorder: 'rgba(0, 0, 0, 0.06)',
   tabBarActive: '#0071E3',
-  tabBarInactive: '#8E8E93',
+  tabBarInactive: '#636366',
 
   // Media Playback (Cinematic tokens for video overlays)
   videoOverlayBg: 'rgba(0, 0, 0, 0.65)',
@@ -117,7 +117,7 @@ export const darkColors: ThemeColors = {
   // Typography
   textPrimary: '#F3F4F6',
   textSecondary: '#9CA3AF',
-  textMuted: '#6B7280',
+  textMuted: '#8B95A5',
   textInverse: '#FFFFFF',
 
   // Brand & Apple Dark System Colors

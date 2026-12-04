@@ -4,33 +4,33 @@
  * Illustrations must always be placed inside dark (#0B0E14) rounded containers
  * as pure visual decoration without overlaid text.
  */
-import type { ImageSourcePropType } from 'react-native';
+type BrandAssetSource = number;
 
 export const BRAND_ASSETS = {
   mark: {
-    dark: require('../../assets/brand/mark-on-dark.png') as ImageSourcePropType,
-    light: require('../../assets/brand/mark-on-light.png') as ImageSourcePropType,
-    mono: require('../../assets/brand/mark-mono.png') as ImageSourcePropType,
+    dark: require('../../assets/brand/mark-on-dark.png') as BrandAssetSource,
+    light: require('../../assets/brand/mark-on-light.png') as BrandAssetSource,
+    mono: require('../../assets/brand/mark-mono.png') as BrandAssetSource,
   },
   logoHorizontal: {
-    dark: require('../../assets/brand/logo-horizontal-on-dark.png') as ImageSourcePropType,
-    light: require('../../assets/brand/logo-horizontal-on-light.png') as ImageSourcePropType,
+    dark: require('../../assets/brand/logo-horizontal-on-dark.png') as BrandAssetSource,
+    light: require('../../assets/brand/logo-horizontal-on-light.png') as BrandAssetSource,
   },
   logoStacked: {
-    dark: require('../../assets/brand/logo-stacked-on-dark.png') as ImageSourcePropType,
-    light: require('../../assets/brand/logo-stacked-on-light.png') as ImageSourcePropType,
+    dark: require('../../assets/brand/logo-stacked-on-dark.png') as BrandAssetSource,
+    light: require('../../assets/brand/logo-stacked-on-light.png') as BrandAssetSource,
   },
   splashMark: {
-    dark: require('../../assets/brand/splash-mark-on-dark.png') as ImageSourcePropType,
-    light: require('../../assets/brand/splash-mark-on-light.png') as ImageSourcePropType,
+    dark: require('../../assets/brand/splash-mark-on-dark.png') as BrandAssetSource,
+    light: require('../../assets/brand/splash-mark-on-light.png') as BrandAssetSource,
   },
   illustrations: {
-    heroActivation: require('../../assets/brand/illustrations/hero-activation.jpg') as ImageSourcePropType,
-    heroUnlocked: require('../../assets/brand/illustrations/hero-unlocked.jpg') as ImageSourcePropType,
-    heroStage: require('../../assets/brand/illustrations/hero-stage.jpg') as ImageSourcePropType,
-    stateLicenseKey: require('../../assets/brand/illustrations/state-license-key.jpg') as ImageSourcePropType,
-    stateTrial: require('../../assets/brand/illustrations/state-trial.jpg') as ImageSourcePropType,
-    stateExpired: require('../../assets/brand/illustrations/state-expired.jpg') as ImageSourcePropType,
-    stateDevices: require('../../assets/brand/illustrations/state-devices.jpg') as ImageSourcePropType,
+    heroActivation: require('../../assets/brand/illustrations/hero-activation.jpg') as BrandAssetSource,
+    heroUnlocked: require('../../assets/brand/illustrations/hero-unlocked.jpg') as BrandAssetSource,
+    heroStage: require('../../assets/brand/illustrations/hero-stage.jpg') as BrandAssetSource,
+    stateLicenseKey: require('../../assets/brand/illustrations/state-license-key.jpg') as BrandAssetSource,
+    stateTrial: require('../../assets/brand/illustrations/state-trial.jpg') as BrandAssetSource,
+    stateExpired: require('../../assets/brand/illustrations/state-expired.jpg') as BrandAssetSource,
+    stateDevices: require('../../assets/brand/illustrations/state-devices.jpg') as BrandAssetSource,
   },
 } as const;

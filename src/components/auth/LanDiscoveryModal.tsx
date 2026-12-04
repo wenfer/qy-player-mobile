@@ -355,7 +355,7 @@ const createStyles = (colors: ThemeColors) =>
     borderRadius: 6,
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   serverUrl: {

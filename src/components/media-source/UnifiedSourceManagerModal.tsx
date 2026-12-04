@@ -9,7 +9,6 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Switch,
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -29,7 +28,6 @@ import { OpenListClient } from '../../services/openlist/openlist-client';
 import { pan115Client } from '../../services/pan115/pan115-client';
 import { usePan115Store } from '../../stores/pan115-store';
 import { Pan115LoginModal } from '../pan115/Pan115LoginModal';
-import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { maskIpAddress, normalizeServerUrl } from '../../services/api/url-helper';
 import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
@@ -37,7 +35,7 @@ import { ThemeColors, useAppTheme } from '../../theme';
 interface UnifiedSourceManagerModalProps {
   visible: boolean;
   onClose: () => void;
-  initialTab?: 'sources' | 'add' | 'nfo';
+  initialTab?: 'sources' | 'add';
   initialAddType?: 'emby' | 'pan115' | 'webdav' | 'openlist';
   initialEditCustomSourceId?: string | null;
 }
@@ -51,21 +49,15 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { showSuccess, showError, showInfo } = useToast();
+  const { showSuccess } = useToast();
   const { servers, activeServerId, switchServer, removeServer, login, updateServer } = useAuthStore();
-  const {
-    enableNfoScraping,
-    preferNfoPoster,
-    setEnableNfoScraping,
-    setPreferNfoPoster,
-  } = useNfoSettingsStore();
 
-  const [userTab, setUserTab] = useState<'sources' | 'add' | 'nfo' | null>(null);
+  const [userTab, setUserTab] = useState<'sources' | 'add' | null>(null);
   const [userAddType, setUserAddType] = useState<'emby' | 'pan115' | 'webdav' | 'openlist' | null>(null);
   const [prevVisible, setPrevVisible] = useState(visible);
 
   const activeTab = userTab ?? initialTab;
-  const setActiveTab = (tab: 'sources' | 'add' | 'nfo') => setUserTab(tab);
+  const setActiveTab = (tab: 'sources' | 'add') => setUserTab(tab);
 
   const addType = userAddType ?? initialAddType;
   const setAddType = (t: 'emby' | 'pan115' | 'webdav' | 'openlist') => setUserAddType(t);
@@ -240,23 +232,17 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   const handleAddEmbyServer = async () => {
     setFormError(null);
     if (!embyUrl.trim()) {
-      const msg = '请输入服务器地址';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入服务器地址');
       return;
     }
     if (!embyUser.trim()) {
-      const msg = '请输入用户名';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入用户名');
       return;
     }
 
     const normalizedCandidate = normalizeServerUrl(embyUrl.trim());
     if (!normalizedCandidate) {
-      const msg = '请输入有效的服务器地址';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入有效的服务器地址');
       return;
     }
 
@@ -274,7 +260,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
     }
 
     setIsEmbySubmitting(true);
-    showInfo(editingServerId ? '正在保存并验证连接...' : '正在连接...');
 
     try {
       const serverTypeParam = embyType === 'auto' ? undefined : embyType;
@@ -313,9 +298,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接错误';
-      const formatted = editingServerId ? `更新失败: ${msg}` : `连接失败: ${msg}`;
-      setFormError(formatted);
-      showError(formatted);
+      setFormError(editingServerId ? `更新失败: ${msg}` : `连接失败: ${msg}`);
     } finally {
       setIsEmbySubmitting(false);
     }
@@ -330,14 +313,11 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       return;
     }
     if (!cookie115.trim()) {
-      const msg = '请输入 115 网盘 Cookie';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入 115 网盘 Cookie');
       return;
     }
 
     setIs115Loading(true);
-    showInfo('正在验证...');
 
     try {
       const isOk = await loginWithCookies(cookie115.trim());
@@ -349,13 +329,10 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       } else {
         const msg = usePan115Store.getState().errorMessage || 'Cookie 无效，请确认包含 UID/CID/SEID';
         setFormError(msg);
-        showError(msg);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '保存失败';
-      const formatted = `绑定失败: ${msg}`;
-      setFormError(formatted);
-      showError(formatted);
+      setFormError(`绑定失败: ${msg}`);
     } finally {
       setIs115Loading(false);
     }
@@ -370,20 +347,15 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       return;
     }
     if (!mountName.trim()) {
-      const msg = '请输入挂载源名称';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入挂载源名称');
       return;
     }
     if (!mountUrl.trim()) {
-      const msg = '请输入服务地址';
-      setFormError(msg);
-      showError(msg);
+      setFormError('请输入服务地址');
       return;
     }
 
     setIsMountSubmitting(true);
-    showInfo('正在测试连接...');
 
     const isWebDav = addType === 'webdav';
     const targetType: CustomSourceType = isWebDav ? 'webdav' : 'openlist';
@@ -482,9 +454,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       setActiveTab('sources');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '连接错误';
-      const formatted = editingCustomSourceId ? `更新失败: ${msg}` : `挂载失败: ${msg}`;
-      setFormError(formatted);
-      showError(formatted);
+      setFormError(editingCustomSourceId ? `更新失败: ${msg}` : `挂载失败: ${msg}`);
     } finally {
       setIsMountSubmitting(false);
     }
@@ -556,23 +526,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
                 style={[styles.segmentBtnText, activeTab === 'add' && styles.segmentBtnTextActive]}
               >
                 {isEditing ? '编辑' : '添加'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.segmentBtn, activeTab === 'nfo' && styles.segmentBtnActive]}
-              onPress={() => setActiveTab('nfo')}
-              activeOpacity={0.8}
-            >
-              <MaterialCommunityIcons
-                name="file-document-outline"
-                size={16}
-                color={activeTab === 'nfo' ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                style={[styles.segmentBtnText, activeTab === 'nfo' && styles.segmentBtnTextActive]}
-              >
-                刮削设置
               </Text>
             </TouchableOpacity>
           </View>
@@ -1225,46 +1178,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               )}
             </ScrollView>
           )}
-
-          {/* Tab 3: NFO & METADATA SETTINGS */}
-          {activeTab === 'nfo' && (
-            <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
-              <View style={styles.settingsGroupCard}>
-                <View style={styles.settingRow}>
-                  <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>读取本地 NFO</Text>
-                    <Text style={styles.settingDesc}>
-                      解析同级 .nfo 影视元数据
-                    </Text>
-                  </View>
-                  <Switch
-                    value={enableNfoScraping}
-                    onValueChange={setEnableNfoScraping}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-                  />
-                </View>
-
-                <View style={styles.rowDivider} />
-
-                <View style={styles.settingRow}>
-                  <View style={styles.settingTextCol}>
-                    <Text style={styles.settingLabel}>优先提取 NFO 海报</Text>
-                    <Text style={styles.settingDesc}>
-                      优先使用 NFO 海报或同级 poster.jpg / fanart.jpg
-                    </Text>
-                  </View>
-                  <Switch
-                    value={preferNfoPoster}
-                    onValueChange={setPreferNfoPoster}
-                    disabled={!enableNfoScraping}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-                  />
-                </View>
-              </View>
-            </ScrollView>
-          )}
         </SafeAreaView>
       </KeyboardAvoidingView>
 
@@ -1477,7 +1390,7 @@ const createStyles = (colors: ThemeColors) =>
   },
   activePillText: {
     color: colors.success,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   statusBadge: {
@@ -1493,7 +1406,7 @@ const createStyles = (colors: ThemeColors) =>
     backgroundColor: colors.warningLight,
   },
   statusBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
   },
@@ -1646,39 +1559,6 @@ const createStyles = (colors: ThemeColors) =>
     color: '#FFFFFF',
     fontSize: 13.5,
     fontWeight: '700',
-  },
-  settingsGroupCard: {
-    backgroundColor: colors.surfaceSub,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-  },
-  settingTextCol: {
-    flex: 1,
-    marginRight: 14,
-  },
-  settingLabel: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  settingDesc: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-    lineHeight: 16,
-    marginTop: 3,
-  },
-  rowDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginVertical: 8,
   },
   editModeBanner: {
     flexDirection: 'row',

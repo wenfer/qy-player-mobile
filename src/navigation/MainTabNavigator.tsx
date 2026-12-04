@@ -4,6 +4,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import {
   LibrariesScreen,
@@ -42,7 +43,6 @@ interface MainTabNavigatorProps {
   ) => void;
   onPlayOffline?: (item: DownloadItem) => void;
   onPlayLocalVideo?: (video: LocalVideoFile) => void;
-  onOpenMusic?: () => void;
 }
 
 export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
@@ -54,17 +54,23 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   onPlayOffline,
   onPlayLocalVideo,
 }) => {
-  const { colors, isDark } = useAppTheme();
-  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const { colors, isDark, reduceTransparency } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const useGlass = Platform.OS === 'ios' && !reduceTransparency;
+  const tabBottomOffset = Math.max(insets.bottom, 12);
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark, tabBottomOffset, useGlass),
+    [colors, isDark, tabBottomOffset, useGlass]
+  );
   const [showSourceSwitcher, setShowSourceSwitcher] = useState(false);
   const [sourceManagerOptions, setSourceManagerOptions] = useState<{
-    initialTab?: 'sources' | 'add' | 'nfo';
+    initialTab?: 'sources' | 'add';
     editCustomSourceId?: string | null;
   }>({});
   const [librariesMode, setLibrariesMode] = useState<LibrarySourceTabMode>('server');
 
   const openSourceCenter = (options?: {
-    initialTab?: 'sources' | 'add' | 'nfo';
+    initialTab?: 'sources' | 'add';
     editCustomSourceId?: string;
   }) => {
     setSourceManagerOptions({
@@ -82,13 +88,16 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         screenOptions={{
           headerShown: false,
           tabBarStyle: styles.tabBar,
-          tabBarBackground: () => (
-            <BlurView
-              intensity={Platform.OS === 'ios' ? (isDark ? 72 : 85) : 60}
-              tint={isDark ? 'dark' : 'systemThinMaterialLight'}
-              style={[StyleSheet.absoluteFill, styles.tabBarBlur]}
-            />
-          ),
+          tabBarBackground: () =>
+            useGlass ? (
+              <BlurView
+                intensity={isDark ? 72 : 85}
+                tint={isDark ? 'dark' : 'systemThinMaterialLight'}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : (
+              <View style={[StyleSheet.absoluteFill, styles.tabBarOpaqueFill]} />
+            ),
           tabBarActiveTintColor: colors.tabBarActive,
           tabBarInactiveTintColor: colors.tabBarInactive,
           tabBarLabelStyle: styles.tabBarLabel,
@@ -163,7 +172,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onPlayUnifiedMedia={onPlayUnifiedMedia}
             initialMode={librariesMode}
             initialLibraryId={selectedLibraryId}
-            onOpenSourceCenter={() => setShowSourceSwitcher(true)}
+            onOpenSourceCenter={() => openSourceCenter({ initialTab: 'add' })}
             onBatchModeChange={setIsLibrariesBatchMode}
           />
         )}
@@ -198,18 +207,13 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {({ navigation }) => (
+        {() => (
           <ProfileScreen
             onSelectMedia={onSelectMedia}
             onPlayMedia={onPlayMedia}
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
             onOpenSourceCenter={() => openSourceCenter()}
-            onOpenMusic={() => (navigation as any).navigate('MusicTab')}
-            onOpenLibrariesMode={(mode) => {
-              setLibrariesMode(mode);
-              (navigation as any).navigate('LibrariesTab');
-            }}
           />
         )}
       </Tab.Screen>
@@ -227,12 +231,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {() => (
-          <SettingsScreen
-            onPlayOffline={onPlayOffline}
-            onPlayLocalVideo={onPlayLocalVideo}
-          />
-        )}
+        {() => <SettingsScreen />}
       </Tab.Screen>
     </Tab.Navigator>
 
@@ -253,7 +252,12 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (
+  colors: ThemeColors,
+  isDark: boolean,
+  tabBottomOffset: number,
+  useGlass: boolean
+) => StyleSheet.create({
   container: {
     flex: 1,
     position: 'relative',
@@ -261,15 +265,15 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   tabBar: {
     position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 24 : 16,
+    bottom: tabBottomOffset,
     left: 16,
     right: 16,
     height: 64,
     borderRadius: 24,
-    backgroundColor: isDark ? 'rgba(22, 27, 36, 0.84)' : 'rgba(255, 255, 255, 0.78)',
+    backgroundColor: useGlass ? 'transparent' : colors.surface,
     borderTopWidth: 0,
     borderWidth: 1,
-    borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.9)',
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.08)',
     paddingBottom: 8,
     paddingTop: 8,
     shadowColor: '#000000',
@@ -279,11 +283,11 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     elevation: 8,
     overflow: 'hidden',
   },
-  tabBarBlur: {
-    backgroundColor: isDark ? 'rgba(22, 27, 36, 0.65)' : 'rgba(255, 255, 255, 0.6)',
+  tabBarOpaqueFill: {
+    backgroundColor: colors.surface,
   },
   tabBarLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     letterSpacing: -0.1,
   },

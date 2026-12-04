@@ -19,7 +19,6 @@ import {
   JellyfinItem,
 } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
-import { ServerSwitcherModal } from '../../components/auth/ServerSwitcherModal';
 import { MediaCard } from '../../components/media/MediaCard';
 import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
 import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
@@ -62,14 +61,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onPlayMedia,
   onOpenLibraries,
   onOpenLibrariesMode,
-  onAddNewServer,
   onOpenSourceCenter,
   onPlayUnifiedMedia,
   onPlayLocalVideo,
 }) => {
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const { activeServer, logout, reconnect, reconnectStatus, isReconnecting } =
+  const { activeServer, reconnect, reconnectStatus, isReconnecting } =
     useAuthStore();
   const { showSuccess, showError, showInfo } = useToast();
 
@@ -82,7 +80,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [collections, setCollections] = useState<JellyfinItem[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(activeServer));
   const [refreshing, setRefreshing] = useState(false);
-  const [showServerSwitcher, setShowServerSwitcher] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
 
@@ -356,10 +353,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -396,7 +390,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {/* Floating Media Source Switcher Button */}
             <TouchableOpacity
               style={styles.floatingSourceButton}
-              onPress={onOpenSourceCenter || (() => setShowServerSwitcher(true))}
+              onPress={onOpenSourceCenter}
               activeOpacity={0.75}
             >
               <View
@@ -474,7 +468,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onPress={
                   hasAnyFallbackSource && onOpenLibrariesMode
                     ? () => onOpenLibrariesMode(customSources.length > 0 ? 'custom' : 'pan115')
-                    : onOpenSourceCenter || (() => setShowServerSwitcher(true))
+                    : onOpenSourceCenter
                 }
                 activeOpacity={0.8}
               >
@@ -683,64 +677,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </ScrollView>
               </View>
             ))}
-
-            {/* Local Imported Videos Section (kept after primary server content) */}
-            {localVideos.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>本地视频</Text>
-                  <TouchableOpacity
-                    onPress={() => setShowLocalMediaModal(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.sectionMoreText}>
-                      管理 ({localVideos.length})
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalScroll}
-                >
-                  {localVideos.map((vid) => (
-                    <TouchableOpacity
-                      key={vid.id}
-                      style={styles.localVideoCard}
-                      onPress={() => onPlayLocalVideo?.(vid)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.localVideoCardIconTile}>
-                        <Text style={styles.localVideoFormatBadge}>
-                          {vid.extension.toUpperCase()}
-                        </Text>
-                        <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
-                      </View>
-                      <Text style={styles.localVideoCardTitle} numberOfLines={1}>
-                        {vid.title}
-                      </Text>
-                      <Text style={styles.localVideoCardSize} numberOfLines={1}>
-                        {formatFileSize(vid.size)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
           </>
         )}
       </ScrollView>
-
-      {/* Server Switcher Modal */}
-      <ServerSwitcherModal
-        visible={showServerSwitcher}
-        onClose={() => setShowServerSwitcher(false)}
-        onAddNewServer={() => {
-          onAddNewServer?.();
-          logout();
-        }}
-      />
 
       {/* Global Search Modal */}
       <GlobalSearchModal
@@ -981,7 +920,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#93C5FD',
     backgroundColor: 'rgba(255, 255, 255, 0.1)',

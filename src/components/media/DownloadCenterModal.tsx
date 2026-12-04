@@ -523,7 +523,7 @@ const createStyles = (colors: ThemeColors) =>
   },
   tabBadgeText: {
     color: colors.textSecondary,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   tabBadgeTextActive: {
@@ -619,7 +619,7 @@ const createStyles = (colors: ThemeColors) =>
   },
   completedTagText: {
     color: colors.success,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600',
   },
   fileSizeText: {
@@ -644,7 +644,7 @@ const createStyles = (colors: ThemeColors) =>
   },
   progressBytes: {
     color: colors.textMuted,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   actionsRow: {
     flexDirection: 'row',

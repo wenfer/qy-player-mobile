@@ -20,6 +20,10 @@ interface MusicSourceStoreState {
   addLxSource: (
     config: Omit<LxMusicSourceConfig, 'id' | 'type' | 'createdAt'>
   ) => LxMusicSourceConfig;
+  updateLxSource: (
+    id: string,
+    patch: Partial<Omit<LxMusicSourceConfig, 'id' | 'type' | 'createdAt'>>
+  ) => void;
   removeSource: (id: string) => void;
   setActiveSourceId: (id: ActiveMusicSourceId) => void;
   getActiveImportedSource: () => ImportedMusicSource | undefined;
@@ -74,6 +78,19 @@ export const useMusicSourceStore = create<MusicSourceStoreState>((set, get) => (
     storageService.preferences.setString(ACTIVE_MUSIC_SOURCE_KEY, created.id);
     set({ sources: next, activeSourceId: created.id });
     return created;
+  },
+
+  updateLxSource: (id, patch) => {
+    const next = get().sources.map((src) =>
+      src.id === id && src.type === 'lx'
+        ? {
+            ...src,
+            ...patch,
+          }
+        : src
+    );
+    saveSources(next);
+    set({ sources: next });
   },
 
   removeSource: (id) => {

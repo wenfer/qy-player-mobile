@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -17,8 +17,6 @@ import {
 } from '../../services/storage/bookmark-store';
 import { useToast } from '../common/Toast';
 import { colors } from '../../theme';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface BookmarkDrawerProps {
   visible: boolean;
@@ -39,6 +37,7 @@ export const BookmarkDrawer: React.FC<BookmarkDrawerProps> = ({
   onSeek,
   onClose,
 }) => {
+  const { width: windowWidth } = useWindowDimensions();
   const { showSuccess, showInfo } = useToast();
   const { bookmarks, addBookmark, removeBookmark } = useBookmarkStore();
   const currentBookmarks = bookmarks[itemId] || [];
@@ -75,7 +74,7 @@ export const BookmarkDrawer: React.FC<BookmarkDrawerProps> = ({
       <View style={styles.overlay}>
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
 
-        <View style={styles.drawerContainer}>
+        <View style={[styles.drawerContainer, { width: Math.min(windowWidth - 32, 420) }]}>
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleGroup}>
@@ -205,7 +204,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   drawerContainer: {
-    width: Math.min(SCREEN_WIDTH - 32, 420),
     maxHeight: '85%',
     backgroundColor: '#12161F',
     borderRadius: 20,
@@ -358,7 +356,7 @@ const styles = StyleSheet.create({
   },
   itemOrderText: {
     color: '#9CA3AF',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   itemTimeBadge: {
@@ -383,7 +381,7 @@ const styles = StyleSheet.create({
   },
   itemDateText: {
     color: '#6B7280',
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 2,
   },
   deleteBtn: {

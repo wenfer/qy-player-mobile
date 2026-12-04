@@ -44,7 +44,7 @@ export const Pan115WebLoginView: React.FC<Pan115WebLoginViewProps> = ({
   const { showSuccess, showError, showInfo } = useToast();
   const { loginWithCookies } = usePan115Store();
 
-  const webViewRef = useRef<WebView | null>(null);
+  const webViewRef = useRef<WebView<object> | null>(null);
   const isBindingRef = useRef(false);
   const hasBoundRef = useRef(false);
   const lastFailedCookieRef = useRef<string | null>(null);
@@ -178,7 +178,7 @@ export const Pan115WebLoginView: React.FC<Pan115WebLoginViewProps> = ({
       {/* Embedded WebView */}
       <View style={styles.webViewFrame}>
         {isReady ? (
-          <WebView
+          <WebView<object>
             ref={webViewRef}
             source={{ uri: PAN115_LOGIN_URL }}
             style={styles.webView}

@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   },
   currentBadgeText: {
     color: '#93c5fd',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   emptyBox: {

@@ -1,8 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Share, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLicenseStore } from '../../stores/license-store';
-import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 export const LicenseSection: React.FC = () => {
@@ -10,20 +9,6 @@ export const LicenseSection: React.FC = () => {
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const status = useLicenseStore((s) => s.status);
   const openModal = useLicenseStore((s) => s.openModal);
-  const { showSuccess, showError } = useToast();
-
-  const handleCopyMachineCode = async () => {
-    try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(status.machineCode);
-        showSuccess('已复制本机机器码');
-        return;
-      }
-      await Share.share({ message: status.machineCode, title: 'QY-PLAYER 机器码' });
-    } catch {
-      showError('分享/复制失败，请长按机器码选中复制');
-    }
-  };
 
   return (
     <View style={styles.card}>
@@ -53,10 +38,10 @@ export const LicenseSection: React.FC = () => {
                 </Text>
               </View>
             </View>
-            <Text style={styles.subtitle} numberOfLines={2}>
+            <Text style={styles.subtitle} numberOfLines={1}>
               {status.isPro
-                ? `已通过${status.source === 'online' ? '在线激活' : '离线凭证'}解锁（${status.keyHint || '已绑定'} · 最多 ${status.maxDevices} 台设备）`
-                : `支持本地播放与 1 个媒体服务器，激活 Pro 解锁全部权益（最多 ${status.maxDevices} 台设备）`}
+                ? `${status.source === 'online' ? '在线激活' : '离线凭证'} · 最多 ${status.maxDevices} 台设备`
+                : '免费基础版 · 支持 1 个媒体服务器'}
             </Text>
           </View>
         </View>
@@ -83,21 +68,6 @@ export const LicenseSection: React.FC = () => {
           <Text style={styles.warningText}>{status.warning}</Text>
         </View>
       ) : null}
-
-      <View style={styles.machineRow}>
-        <Text style={styles.machineLabel}>机器码</Text>
-        <Text style={styles.machineCode} selectable numberOfLines={1}>
-          {status.machineCode}
-        </Text>
-        <TouchableOpacity
-          style={styles.copyBtn}
-          onPress={() => void handleCopyMachineCode()}
-          activeOpacity={0.75}
-        >
-          <MaterialCommunityIcons name="content-copy" size={12} color={colors.textSecondary} />
-          <Text style={styles.copyBtnText}>{Platform.OS === 'web' ? '复制' : '分享'}</Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 };
@@ -150,7 +120,7 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surfaceSub,
     },
     statusBadgeText: {
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: '700',
     },
     statusBadgeTextPro: {
@@ -203,40 +173,5 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
       fontSize: 11.5,
       color: colors.error,
-    },
-    machineRow: {
-      marginTop: 10,
-      paddingTop: 9,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colors.border,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    machineLabel: {
-      fontSize: 11,
-      color: colors.textMuted,
-    },
-    machineCode: {
-      flex: 1,
-      fontSize: 11.5,
-      fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-      color: colors.textSecondary,
-    },
-    copyBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 7,
-      backgroundColor: colors.surfaceSub,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    copyBtnText: {
-      fontSize: 11,
-      color: colors.textSecondary,
-      fontWeight: '500',
     },
   });

@@ -73,7 +73,6 @@ import { CastModal } from '../../components/player/CastModal';
 import { ExternalPlayerModal } from '../../components/player/ExternalPlayerModal';
 import { StatsForNerdsModal, StatsForNerdsData } from '../../components/player/StatsForNerdsModal';
 import { BookmarkDrawer } from '../../components/player/BookmarkDrawer';
-import { KeyboardShortcutsModal } from '../../components/player/KeyboardShortcutsModal';
 import { useBookmarkStore } from '../../services/storage/bookmark-store';
 import { extractMediaSpecs, formatSourceLabel } from '../../services/playback/media-spec-helper';
 import { QualityPreset, getQualityPresetById } from '../../services/playback/quality-preset-helper';
@@ -102,11 +101,6 @@ import {
   shouldLoopBack,
   formatABTime,
 } from '../../services/playback/ab-repeat-helper';
-import {
-  getVideoFilterOverlayStyle,
-  VIDEO_FILTER_OPTIONS,
-} from '../../services/playback/video-filter-helper';
-import { useVideoFilterStore } from '../../services/storage/video-filter-store';
 import { pickLocalSubtitleFile, readLocalSubtitleContent } from '../../services/playback/local-subtitle-helper';
 import {
   useBufferSettingsStore,
@@ -230,13 +224,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [repeatMode, setRepeatMode] = useState<'off' | 'one' | 'all'>('off');
   const [isMirrored, setIsMirrored] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
-  const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
 
   // A-B Repeat state
   const [abRepeat, setAbRepeat] = useState<ABRepeatState>(INITIAL_AB_REPEAT_STATE);
 
-  // Video Filter / Picture Quality Equalizer
-  const { activeFilter, setFilterMode } = useVideoFilterStore();
   const [isInPiP, setIsInPiP] = useState(false);
 
   // Playback Buffer & Preload Strategy
@@ -1377,18 +1368,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   };
 
   const handleToggleRepeatMode = useCallback(() => {
-    setRepeatMode((prev) => {
-      const next = prev === 'off' ? 'one' : prev === 'one' ? 'all' : 'off';
-      showInfo(
-        next === 'one'
-          ? '已开启单集循环'
-          : next === 'all'
-          ? '已开启列表循环'
-          : '已切换为顺序播放'
-      );
-      return next;
-    });
-  }, [showInfo]);
+    setRepeatMode((prev) => (prev === 'off' ? 'one' : prev === 'one' ? 'all' : 'off'));
+  }, []);
 
   const handleSelectQualityPreset = useCallback(
     (preset: QualityPreset) => {
@@ -1420,35 +1401,24 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   };
 
   const handleToggleResizeMode = () => {
-    setResizeMode((prev) => {
-      const next = prev === 'contain' ? 'cover' : prev === 'cover' ? 'stretch' : 'contain';
-      const label = next === 'contain' ? '原始适应' : next === 'cover' ? '裁剪去黑边' : '拉伸铺满';
-      showInfo(`画幅比例: ${label}`);
-      return next;
-    });
+    setResizeMode((prev) => (prev === 'contain' ? 'cover' : prev === 'cover' ? 'stretch' : 'contain'));
   };
 
   const handleToggleMirror = useCallback(() => {
-    setIsMirrored((prev) => {
-      const next = !prev;
-      showInfo(next ? '画面已开启水平镜像翻转' : '画面已恢复正常');
-      return next;
-    });
-  }, [showInfo]);
+    setIsMirrored((prev) => !prev);
+  }, []);
 
   const handleToggleOrientation = useCallback(() => {
     setIsPortrait((prev) => {
       const next = !prev;
       if (next) {
         VideoPlaybackService.lockPortrait();
-        showInfo('画幅方向: 切换为竖屏');
       } else {
         VideoPlaybackService.lockLandscape();
-        showInfo('画幅方向: 切换为横屏');
       }
       return next;
     });
-  }, [showInfo]);
+  }, []);
 
   const handleSkipIntro = useCallback(() => {
     if (skipIntroSeconds > 0) {
@@ -1465,7 +1435,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   }, [resolvedNextEpisode, onPlayNextEpisode, showInfo, handlePlayNext]);
 
   const autoEnterSystemPiP = usePiPStore((s) => s.autoEnterSystemPiP);
-  const setAutoEnterSystemPiP = usePiPStore((s) => s.setAutoEnterSystemPiP);
 
   const handleEnterPiP = useCallback(() => {
     if (videoRef.current && 'enterPictureInPicture' in videoRef.current) {
@@ -1830,14 +1799,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         </View>
       )}
 
-      {/* Video Filter Overlay (Eye comfort, Night Boost, Vivid, B&W) */}
-      {!isInPiP && getVideoFilterOverlayStyle(activeFilter) && (
-        <View
-          style={[StyleSheet.absoluteFill, getVideoFilterOverlayStyle(activeFilter)]}
-          pointerEvents="none"
-        />
-      )}
-
       {/* Danmaku Layer (Hidden when in PiP) */}
       {!isInPiP && (
         <DanmakuOverlay
@@ -1901,7 +1862,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             isFullScreen={isFullScreen}
             resizeMode={resizeMode}
             strategyBadge={strategyBadge}
-            onShowKeyboardShortcuts={() => setShowKeyboardShortcuts(true)}
             subtitles={subtitles}
             selectedSubtitleIndex={selectedSubtitleIndex}
             onSelectSubtitle={handleSelectSubtitle}
@@ -1911,10 +1871,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onImportLocalSecondarySubtitle={handleImportLocalSecondarySubtitle}
             subtitleDelay={subtitleDelay}
             onAdjustSubtitleDelay={handleAdjustSubtitleDelay}
-            onSetSubtitleDelay={(sec) => {
-              setSubtitleDelay(sec);
-              showInfo(`字幕同步: ${sec > 0 ? '+' : ''}${sec.toFixed(1)}s`);
-            }}
+            onSetSubtitleDelay={(sec) => setSubtitleDelay(sec)}
             onOpenOnlineSubtitles={() => {
               if (!guardProFeature('online-subtitles')) return;
               setShowOnlineSubtitleModal(true);
@@ -1969,12 +1926,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onClearABRepeat={handleClearABRepeat}
             onAdjustPointA={handleAdjustPointA}
             onAdjustPointB={handleAdjustPointB}
-            activeFilterMode={activeFilter}
-            onSelectFilterMode={(mode) => {
-              setFilterMode(mode);
-              const opt = VIDEO_FILTER_OPTIONS.find((f) => f.id === mode);
-              showInfo(`画面滤镜: ${opt?.label || '标准'}`);
-            }}
             onImportLocalSubtitle={handleImportLocalSubtitle}
             onSelectRate={(r) => {
               setLastSpeed(r);
@@ -1984,12 +1935,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onToggleStats={() => setShowStatsModal((s) => !s)}
             onEnterPictureInPicture={handleEnterPiP}
             onEnterInAppPiP={handleEnterInAppPiP}
-            autoEnterSystemPiP={autoEnterSystemPiP}
-            onToggleAutoEnterSystemPiP={() => {
-              const next = !autoEnterSystemPiP;
-              setAutoEnterSystemPiP(next);
-              showInfo(next ? '已开启切后台自动系统画中画' : '已关闭切后台自动系统画中画');
-            }}
             onCast={() => {
               if (!guardProFeature('dlna-cast')) return;
               setShowCastModal(true);
@@ -2003,11 +1948,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             isAudioOnly={isAudioOnly}
             onToggleAudioOnly={() => {
               if (!isAudioOnly && !guardProFeature('audio-only')) return;
-              setIsAudioOnly((prev) => {
-                const next = !prev;
-                showInfo(next ? '已开启听剧节能模式 (仅播放声音)' : '已恢复视频画面播放');
-                return next;
-              });
+              setIsAudioOnly((prev) => !prev);
             }}
             onBack={handleExit}
           />
@@ -2141,12 +2082,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         onSeek={handleSeekCommit}
         onClose={() => setShowBookmarkDrawer(false)}
       />
-
-      {/* Hardware Keyboard & Remote Shortcuts Modal */}
-      <KeyboardShortcutsModal
-        visible={showKeyboardShortcuts}
-        onClose={() => setShowKeyboardShortcuts(false)}
-      />
     </View>
   );
 };
@@ -2247,7 +2182,7 @@ const styles = StyleSheet.create({
   },
   audioOnlyPulseText: {
     color: '#34D399',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   audioOnlyTitle: {

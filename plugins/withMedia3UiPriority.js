@@ -14,7 +14,7 @@ def media3UiResDir = layout.buildDirectory.dir("generated/media3UiRes")
 android {
     sourceSets {
         main {
-            res.srcDir(media3UiResDir)
+            res.srcDir(media3UiResDir.get().asFile)
         }
     }
 }
