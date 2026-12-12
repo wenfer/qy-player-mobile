@@ -3,7 +3,14 @@
  * Provides a standardized contract for Jellyfin, Emby, 115, WebDAV, and OpenList.
  */
 
-export type MediaSourceType = 'jellyfin' | 'emby' | 'pan115' | 'webdav' | 'openlist';
+export type MediaSourceType =
+  | 'jellyfin'
+  | 'emby'
+  | 'pan115'
+  | 'webdav'
+  | 'openlist'
+  | 'local'
+  | 'offline';
 
 export type UnifiedMediaType = 'movie' | 'series' | 'episode' | 'video' | 'audio' | 'folder';
 
@@ -55,11 +62,20 @@ export interface UnifiedMediaItem {
   childCount?: number;
 }
 
+export interface DirectoryQueryOptions {
+  page?: number;
+  limit?: number;
+  cursor?: string;
+}
+
 export interface UnifiedDirectoryResult {
   currentPath: string;
   parentPath?: string;
   items: UnifiedMediaItem[];
   totalCount: number;
+  hasMore?: boolean;
+  nextCursor?: string;
+  page?: number;
 }
 
 export interface IMediaSourceProvider {
@@ -75,7 +91,7 @@ export interface IMediaSourceProvider {
   /**
    * Retrieves a directory listing / item catalog.
    */
-  getDirectory(pathOrFolderId?: string): Promise<UnifiedDirectoryResult>;
+  getDirectory(pathOrFolderId?: string, options?: DirectoryQueryOptions): Promise<UnifiedDirectoryResult>;
 
   /**
    * Obtains playable streaming information for a given media item.

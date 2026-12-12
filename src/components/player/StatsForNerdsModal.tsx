@@ -24,8 +24,6 @@ export interface StatsForNerdsData {
   audioCodec?: string;
   audioChannels?: string;
   audioBoost?: number;
-  nightMode?: boolean;
-  audioDelay?: number;
   bufferStrategy?: string;
   playSessionId: string;
   ttffMs?: number;
@@ -35,7 +33,6 @@ export interface StatsForNerdsData {
   totalDurationSeconds: number;
   playbackRate: number;
   subtitleDelaySeconds?: number;
-  danmakuOffsetSeconds?: number;
   isMirrored?: boolean;
 }
 
@@ -148,25 +145,6 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
                       : '100% (标准)'}
                   </Text>
                 </View>
-                <View style={styles.row}>
-                  <Text style={styles.label}>夜间 DRC:</Text>
-                  <Text style={styles.value}>{data.nightMode ? '开启 (动态防炸耳)' : '关闭'}</Text>
-                </View>
-                <View style={styles.row}>
-                  <Text style={styles.label}>音频延迟 / 音画校准:</Text>
-                  <Text
-                    style={[
-                      styles.value,
-                      data.audioDelay !== undefined && Math.abs(data.audioDelay) > 0.01
-                        ? styles.valueHighlight
-                        : undefined,
-                    ]}
-                  >
-                    {data.audioDelay !== undefined && Math.abs(data.audioDelay) > 0.01
-                      ? `${data.audioDelay > 0 ? `+${data.audioDelay.toFixed(1)}` : data.audioDelay.toFixed(1)}s`
-                      : '0.0s (标准)'}
-                  </Text>
-                </View>
               </View>
             </View>
 
@@ -225,14 +203,6 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
                   <Text style={styles.value}>
                     {data.subtitleDelaySeconds
                       ? `${data.subtitleDelaySeconds > 0 ? '+' : ''}${data.subtitleDelaySeconds.toFixed(1)}s`
-                      : '0.0s (标准)'}
-                  </Text>
-                </View>
-                <View style={styles.row}>
-                  <Text style={styles.label}>弹幕时间同步:</Text>
-                  <Text style={styles.value}>
-                    {data.danmakuOffsetSeconds
-                      ? `${data.danmakuOffsetSeconds > 0 ? '+' : ''}${data.danmakuOffsetSeconds.toFixed(1)}s`
                       : '0.0s (标准)'}
                   </Text>
                 </View>

@@ -15,10 +15,13 @@ import {
   PAN115_KNOWN_COOKIE_KEYS,
   PAN115_LOGIN_URL,
   extractPan115CookiesFromWebView,
+  isAllowedPan115LoginUrl,
 } from '../../services/pan115/pan115-cookie-helper';
 import { usePan115Store } from '../../stores/pan115-store';
 import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+
+export { isAllowedPan115LoginUrl };
 
 interface Pan115WebLoginViewProps {
   active: boolean;
@@ -182,6 +185,8 @@ export const Pan115WebLoginView: React.FC<Pan115WebLoginViewProps> = ({
             ref={webViewRef}
             source={{ uri: PAN115_LOGIN_URL }}
             style={styles.webView}
+            originWhitelist={['https://*.115.com*', 'https://115.com*', 'https://*.115cdn.com*', 'about:blank']}
+            onShouldStartLoadWithRequest={(req) => isAllowedPan115LoginUrl(req.url)}
             sharedCookiesEnabled={true}
             thirdPartyCookiesEnabled={true}
             javaScriptEnabled={true}

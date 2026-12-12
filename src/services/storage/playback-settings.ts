@@ -23,6 +23,17 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   smartVersionPreference: 'quality',
 };
 
+export function pickPlaybackSettings(state: PlaybackSettings): PlaybackSettings {
+  return {
+    rememberSpeed: state.rememberSpeed,
+    defaultSpeed: state.defaultSpeed,
+    lastSpeed: state.lastSpeed,
+    showStatsForNerds: state.showStatsForNerds,
+    defaultQualityPreset: state.defaultQualityPreset,
+    smartVersionPreference: state.smartVersionPreference,
+  };
+}
+
 export class PlaybackSettingsStorageService {
   static getSettings(): PlaybackSettings {
     const raw = storageService.preferences.getString(PLAYBACK_SETTINGS_KEY);
@@ -39,7 +50,10 @@ export class PlaybackSettingsStorageService {
   }
 
   static saveSettings(settings: PlaybackSettings): void {
-    storageService.preferences.setString(PLAYBACK_SETTINGS_KEY, JSON.stringify(settings));
+    storageService.preferences.setString(
+      PLAYBACK_SETTINGS_KEY,
+      JSON.stringify(pickPlaybackSettings(settings))
+    );
   }
 }
 

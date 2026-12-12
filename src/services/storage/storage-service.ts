@@ -6,6 +6,7 @@ import {
   getDeviceVaultSalt,
   secureClearCredentials,
 } from './credential-security';
+import { ensureSecureVaultReady } from './secure-vault';
 
 // In-memory fallback adapter that also writes asynchronously to AsyncStorage
 class FallbackStorageAdapter implements IKeyValueStorage {
@@ -21,6 +22,10 @@ class FallbackStorageAdapter implements IKeyValueStorage {
 
   public async ensureReady(): Promise<void> {
     await this.readyPromise;
+  }
+
+  public isReady(): boolean {
+    return this.isLoaded;
   }
 
   private async loadFromAsyncStorage(): Promise<void> {
@@ -102,7 +107,7 @@ class FallbackStorageAdapter implements IKeyValueStorage {
 
 // MMKV wrapper with graceful fallback
 class MMKVAdapter implements IKeyValueStorage {
-  private instance: IKeyValueStorage & { ensureReady?: () => Promise<void> };
+  private instance: IKeyValueStorage & { ensureReady?: () => Promise<void>; isReady?: () => boolean };
 
   constructor(partitionId: string) {
     try {
@@ -141,6 +146,13 @@ class MMKVAdapter implements IKeyValueStorage {
     if (typeof this.instance.ensureReady === 'function') {
       await this.instance.ensureReady();
     }
+  }
+
+  isReady(): boolean {
+    if (typeof this.instance.isReady === 'function') {
+      return this.instance.isReady();
+    }
+    return true;
   }
 
   getString(key: string): string | null | undefined {
@@ -187,8 +199,21 @@ export const nowPlayingStorage = new MMKVAdapter('now_playing');
 export const pan115Storage = new MMKVAdapter('pan115_storage');
 export const licenseStorage = new MMKVAdapter('license_storage');
 
-// Initialize installation-unique vault salt on authStorage
-getDeviceVaultSalt(authStorage);
+function getActiveVaultSalt(): string | undefined {
+  return authStorage.isReady() ? getDeviceVaultSalt(authStorage) : undefined;
+}
+
+export async function ensureAllStorageReady(): Promise<void> {
+  await Promise.all([
+    ensureSecureVaultReady(),
+    authStorage.ensureReady(),
+    preferencesStorage.ensureReady(),
+    nowPlayingStorage.ensureReady(),
+    pan115Storage.ensureReady(),
+    licenseStorage.ensureReady(),
+  ]);
+  getDeviceVaultSalt(authStorage);
+}
 
 // Typed Auth Storage Keys
 const KEYS = {
@@ -199,10 +224,11 @@ const KEYS = {
 
 export class AuthStorageService {
   /**
-   * Ensures storage is hydrated before synchronous reads
+   * Ensures storage and Keychain vault are hydrated before synchronous reads
    */
   static async ensureReady(): Promise<void> {
-    await authStorage.ensureReady();
+    await Promise.all([ensureSecureVaultReady(), authStorage.ensureReady()]);
+    getDeviceVaultSalt(authStorage);
   }
 
   /**
@@ -212,10 +238,11 @@ export class AuthStorageService {
     try {
       const raw = authStorage.getString(KEYS.SERVERS);
       if (!raw) return [];
+      const salt = getActiveVaultSalt();
       const parsed = JSON.parse(raw) as ServerConfig[];
       return parsed.map((s) => ({
         ...s,
-        accessToken: s.accessToken ? deobfuscateCredential(s.accessToken) : s.accessToken,
+        accessToken: s.accessToken ? deobfuscateCredential(s.accessToken, salt) : s.accessToken,
       }));
     } catch {
       return [];
@@ -223,7 +250,7 @@ export class AuthStorageService {
   }
 
   /**
-   * Persists the list of server profiles with obfuscated credentials
+   * Persists the list of server profiles with Keychain-backed AEAD credentials
    */
   static saveServers(servers: ServerConfig[]): void {
     const secureServers = servers.map((s) => ({
@@ -350,7 +377,12 @@ export class CustomSourceStorageService {
   }
 
   static async ensureReady(): Promise<void> {
-    await preferencesStorage.ensureReady();
+    await Promise.all([
+      ensureSecureVaultReady(),
+      preferencesStorage.ensureReady(),
+      authStorage.ensureReady(),
+    ]);
+    getDeviceVaultSalt(authStorage);
   }
 
   static getCustomSources(): CustomSourceConfig[] {
@@ -359,10 +391,11 @@ export class CustomSourceStorageService {
     try {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
+      const salt = getActiveVaultSalt();
       return parsed.map((s: CustomSourceConfig) => ({
         ...s,
-        password: s.password ? deobfuscateCredential(s.password) : s.password,
-        token: s.token ? deobfuscateCredential(s.token) : s.token,
+        password: s.password ? deobfuscateCredential(s.password, salt) : s.password,
+        token: s.token ? deobfuscateCredential(s.token, salt) : s.token,
       }));
     } catch {
       return [];

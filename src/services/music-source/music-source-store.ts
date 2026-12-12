@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { storageService } from '../storage/storage-service';
 import {
+  deobfuscateCredential,
+  obfuscateCredential,
+} from '../storage/credential-security';
+import {
   ImportedMusicSource,
   LxMusicSourceConfig,
   SubsonicSourceConfig,
@@ -34,14 +38,24 @@ function loadSources(): ImportedMusicSource[] {
     const raw = storageService.preferences.getString(MUSIC_SOURCES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ImportedMusicSource[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as ImportedMusicSource[]).map((src) =>
+      src.type === 'subsonic' && src.password
+        ? { ...src, password: deobfuscateCredential(src.password) }
+        : src
+    );
   } catch {
     return [];
   }
 }
 
 function saveSources(sources: ImportedMusicSource[]): void {
-  storageService.preferences.setString(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(sources));
+  const secured = sources.map((src) =>
+    src.type === 'subsonic' && src.password
+      ? { ...src, password: obfuscateCredential(src.password) }
+      : src
+  );
+  storageService.preferences.setString(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(secured));
 }
 
 function loadActiveSourceId(): ActiveMusicSourceId {

@@ -1,9 +1,11 @@
 import { JellyfinClient, JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
 
 export type DetailBackgroundClient = Pick<JellyfinClient, 'getImageUrl' | 'getBackdropImageUrl'>;
 
 export interface ResolveDetailBackgroundParams {
   item?: JellyfinItem;
+  unifiedItem?: UnifiedMediaItem;
   itemId: string;
   client: DetailBackgroundClient | null;
   isLandscapeViewport: boolean;
@@ -19,12 +21,27 @@ export interface ResolveDetailBackgroundResult {
 
 export function resolveDetailBackground({
   item,
+  unifiedItem,
   itemId,
   client,
   isLandscapeViewport,
   backdropLoadFailed,
   posterLoadFailed,
 }: ResolveDetailBackgroundParams): ResolveDetailBackgroundResult {
+  if (unifiedItem) {
+    const backdropUrl = !backdropLoadFailed ? unifiedItem.backdropUrl : undefined;
+    const primaryUrl = !posterLoadFailed ? unifiedItem.posterUrl : undefined;
+    const pageBackgroundUri = isLandscapeViewport
+      ? backdropUrl || primaryUrl
+      : primaryUrl || backdropUrl;
+
+    return {
+      backdropUrl,
+      primaryUrl,
+      pageBackgroundUri,
+    };
+  }
+
   if (!client || !item) {
     return {
       backdropUrl: undefined,

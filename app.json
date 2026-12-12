@@ -2,7 +2,7 @@
   "expo": {
     "name": "QY-PLAYER",
     "slug": "qy-player-mobile",
-    "version": "26.49.10",
+    "version": "26.50.03",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,13 +18,16 @@
         "NSCameraUsageDescription": "用于扫描服务器连接二维码",
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       },
-      "buildNumber": "264910"
+      "buildNumber": "265003"
     },
     "android": {
       "package": "com.qyplayer.mobile",
-      "versionCode": 264910,
+      "versionCode": 265003,
       "adaptiveIcon": {
         "backgroundColor": "#F5F6FA",
         "foregroundImage": "./assets/brand/android-icon-foreground.png",
@@ -32,21 +35,21 @@
         "monochromeImage": "./assets/brand/android-icon-monochrome.png"
       },
       "permissions": [
-        "CAMERA",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "WAKE_LOCK",
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
         "android.permission.READ_MEDIA_AUDIO"
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       [
         "expo-camera",
         {
-          "cameraPermission": "用于扫描服务器连接二维码"
+          "cameraPermission": "用于扫描服务器连接二维码",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -84,7 +87,8 @@
       ],
       "@preeternal/react-native-cookie-manager",
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store"
     ],
     "web": {
       "favicon": "./assets/brand/favicon-48.png"

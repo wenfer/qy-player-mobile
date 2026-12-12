@@ -14,14 +14,11 @@ import { Image } from 'expo-image';
 import { CustomSourceConfig } from '../../../services/storage/types';
 import { UnifiedMediaItem } from '../../../services/media-source/types';
 import { ThemeColors, useAppTheme } from '../../../theme';
+import { formatByteSize } from '../../../core/utils/formatters';
 
 function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
-  const gb = bytes / (1024 * 1024 * 1024);
-  if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
+  return formatByteSize(bytes);
 }
 
 export interface CustomMountsBrowserProps {

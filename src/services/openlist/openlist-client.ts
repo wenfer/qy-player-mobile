@@ -19,9 +19,28 @@ export interface OpenListFileItem {
   isDir: boolean;
   modified: string;
   rawUrl?: string;
+  sign?: string;
   thumb?: string;
   type: number; // 0: general, 1: folder, 2: video, 3: audio, 4: text, 5: image
   path: string;
+}
+
+function encodeOpenListPath(filePath: string): string {
+  const normalized = filePath.startsWith('/') ? filePath : `/${filePath}`;
+  const encoded = normalized
+    .split('/')
+    .filter((seg) => seg.length > 0)
+    .map((seg) => {
+      let decoded = seg;
+      try {
+        decoded = decodeURIComponent(seg);
+      } catch {
+        // Keep original segment on invalid percent sequence
+      }
+      return encodeURIComponent(decoded);
+    })
+    .join('/');
+  return encoded ? `/${encoded}` : '/';
 }
 
 export class OpenListClient {
@@ -180,7 +199,11 @@ export class OpenListClient {
     }
 
     const data = json.data;
-    const rawUrl = data.raw_url || `${this.baseUrl}/d${normalizedPath}`;
+    const sign = data.sign ? String(data.sign) : undefined;
+    const encodedPath = encodeOpenListPath(normalizedPath);
+    const rawUrl = data.raw_url
+      ? String(data.raw_url)
+      : `${this.baseUrl}/d${encodedPath}${sign ? `?sign=${encodeURIComponent(sign)}` : ''}`;
 
     return {
       name: String(data.name || ''),
@@ -188,6 +211,7 @@ export class OpenListClient {
       isDir: Boolean(data.is_dir),
       modified: String(data.modified || ''),
       rawUrl,
+      sign,
       thumb: data.thumb ? String(data.thumb) : undefined,
       type: Number(data.type) || 2,
       path: normalizedPath,
@@ -204,15 +228,10 @@ export class OpenListClient {
         return detail.rawUrl;
       }
     } catch {
-      // Fallback to /d standard endpoint
+      // Fallback to /d standard endpoint without leaking login JWT into ?sign=
     }
 
-    const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
-    const directUrl = `${this.baseUrl}/d${normalizedPath}`;
-    if (this.token) {
-      return `${directUrl}?sign=${encodeURIComponent(this.token)}`;
-    }
-    return directUrl;
+    return `${this.baseUrl}/d${encodeOpenListPath(filePath)}`;
   }
 
   /**
@@ -250,7 +269,7 @@ export class OpenListClient {
       ? json.data
       : [];
 
-    return rawList.map((item: any) => {
+    return rawList.map((item: Record<string, unknown>) => {
       const name = String(item.name || '');
       const isDir = Boolean(item.is_dir);
       const parent = String(item.parent || '/');

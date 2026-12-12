@@ -1,5 +1,12 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Product Constitution (Mandatory)
+
+Before adding any feature or changing architecture, read and follow [`PRODUCT_CONSTITUTION.md`](./PRODUCT_CONSTITUTION.md):
+- Enforce a single `IMediaSourceProvider` / `UnifiedMediaItem` contract (do not branch by source type in UI/navigation).
+- Keep playback resume, track matching, history, and error fallback logic in headless controllers rather than screen components.
+- Never ship placeholder/simulated UI, hardcoded hardware capability guesses, or fake success paths; pass the 3-question admission gate before adding new scope.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
@@ -10,24 +17,24 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+This repository uses **`pnpm`** (`pnpm-lock.yaml` and `pnpm-workspace.yaml` with `patches/react-native-track-player.patch`). Always use `pnpm install` (not `npm install`) so native patches are applied.
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
+npx expo install <package>  # resolves SDK-compatible versions
+pnpm start                  # start the dev server
+pnpm lint                   # lint
+pnpm typecheck              # typecheck
+pnpm test                   # jest unit tests
+pnpm doctor                 # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run lint, typecheck, and tests before declaring any task done.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- Use **React Navigation** (`@react-navigation/native`, `@react-navigation/native-stack`, `@react-navigation/bottom-tabs`) defined in `src/navigation/` (`RootNavigator.tsx` and `MainTabNavigator.tsx`). Do not introduce `expo-router` or `src/app/`.
+- Screens live in `src/screens/`, reusable UI in `src/components/`, services in `src/services/`, and Zustand stores in `src/stores/`.
 
 ## 版本号规范（Versioning Rules）
 

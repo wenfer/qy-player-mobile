@@ -61,6 +61,24 @@ export function buildCacheFileUri(id: string, streamUrl: string): string {
   return `${LOCAL_MUSIC_CACHE_DIR}${safePrefix}_${hashId(id)}${ext}`;
 }
 
+const SENSITIVE_HEADER_KEYS = new Set([
+  'authorization',
+  'x-emby-token',
+  'cookie',
+  'set-cookie',
+]);
+
+function stripSensitiveHeaders(headers?: Record<string, string>): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (!SENSITIVE_HEADER_KEYS.has(k.toLowerCase())) {
+      cleaned[k] = v;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
+
 export class LocalMusicStorageService {
   static getEntries(): LocalMusicEntry[] {
     const raw = storageService.preferences.getString(LOCAL_MUSIC_PLAYLIST_KEY);
@@ -74,7 +92,14 @@ export class LocalMusicStorageService {
   }
 
   static saveEntries(entries: LocalMusicEntry[]): void {
-    storageService.preferences.setString(LOCAL_MUSIC_PLAYLIST_KEY, JSON.stringify(entries));
+    const sanitized = entries.map((entry) => ({
+      ...entry,
+      headers: stripSensitiveHeaders(entry.headers),
+      track: entry.track.ExternalHeaders
+        ? { ...entry.track, ExternalHeaders: stripSensitiveHeaders(entry.track.ExternalHeaders) }
+        : entry.track,
+    }));
+    storageService.preferences.setString(LOCAL_MUSIC_PLAYLIST_KEY, JSON.stringify(sanitized));
   }
 }
 
@@ -143,15 +168,29 @@ export const useLocalMusicStore = create<LocalMusicStore>((set, get) => {
       )
     );
 
+    let lastReportedProgress = -1;
+    let lastProgressUpdateAt = 0;
+
     const onProgress: FileSystem.FileSystemNetworkTaskProgressCallback<FileSystem.DownloadProgressData> =
       (progressData) => {
         const total = progressData.totalBytesExpectedToWrite;
         const written = progressData.totalBytesWritten;
         const prog = total > 0 ? Math.min(1, written / total) : 0;
+        const now = Date.now();
+        if (
+          lastReportedProgress >= 0 &&
+          prog < 1 &&
+          prog - lastReportedProgress < 0.05 &&
+          now - lastProgressUpdateAt < 250
+        ) {
+          return;
+        }
+        lastReportedProgress = prog;
+        lastProgressUpdateAt = now;
 
         if (!get().entries.some((e) => e.id === id)) return;
-        persist(
-          get().entries.map((e) =>
+        set({
+          entries: get().entries.map((e) =>
             e.id === id
               ? {
                   ...e,
@@ -160,8 +199,8 @@ export const useLocalMusicStore = create<LocalMusicStore>((set, get) => {
                   fileSize: total > 0 ? total : written > 0 ? written : e.fileSize,
                 }
               : e
-          )
-        );
+          ),
+        });
       };
 
     const resumable = FileSystem.createDownloadResumable(

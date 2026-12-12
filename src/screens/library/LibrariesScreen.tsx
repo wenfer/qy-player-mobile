@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,54 +9,47 @@ import {
   ActivityIndicator,
   StatusBar,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { clientManager } from '../../services/api/client-manager';
-import { useAuthStore } from '../../stores/auth-store';
 import {
-  JellyfinLibrary,
   JellyfinItem,
 } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
-import { storageService } from '../../services/storage/storage-service';
-import { useCustomSources } from '../../services/storage/use-custom-sources';
-import { mediaSourceManager } from '../../services/media-source/media-source-manager';
-import { MediaCard } from '../../components/media/MediaCard';
+import { MemoMediaCard } from '../../components/media/MediaCard';
 import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
 import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
 import { ExternalPlayerModal } from '../../components/player/ExternalPlayerModal';
 import { Pan115Screen, Pan115PlayPayload } from '../pan115/Pan115Screen';
-import { buildCustomMountDownloadItem } from '../../services/playback/season-download-helper';
 import { useDownloadStore } from '../../services/storage/download-store';
-import { guardProFeature } from '../../stores/license-store';
-import { useDeletedMediaStore } from '../../stores/deleted-media-store';
-import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import {
   SORT_OPTIONS,
-  SortOptionKey,
-  StatusFilterKey,
-  YearRangeKey,
-  MinRatingKey,
-  buildLibraryFilterParams,
-  filterLibraryItemsClientSide,
-  countActiveLibraryFilters,
 } from '../../services/api/library-filter-helper';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { useTabContentBottomPadding } from '../../theme/useTabContentBottomPadding';
 import { LibraryFilterModal } from './components/LibraryFilterModal';
 import { CustomSourceActionModal } from './components/CustomSourceActionModal';
 import { LibraryBatchActionBar } from './components/LibraryBatchActionBar';
 import { CustomMountsBrowser } from './components/CustomMountsBrowser';
-export type LibraryViewMode = 'poster' | 'backdrop' | 'list';
-export type LibrarySourceTabMode = 'server' | 'custom' | 'pan115';
-export const LIBRARY_VIEW_MODE_KEY = 'library_view_mode';
+import {
+  LIBRARY_VIEW_MODE_KEY,
+  LibrarySourceTabMode,
+  LibraryViewMode,
+  useLibrariesData,
+} from './useLibrariesData';
+
+export { LIBRARY_VIEW_MODE_KEY };
+export type { LibrarySourceTabMode, LibraryViewMode };
 
 export interface LibrariesScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
   onPlayMedia?: (item: JellyfinItem) => void;
   onPlay115Video?: (payload: Pan115PlayPayload) => void;
   onPlayUnifiedMedia?: (
@@ -74,6 +67,7 @@ export interface LibrariesScreenProps {
 
 export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   onSelectMedia,
+  onSelectUnifiedMedia,
   onPlayMedia,
   onPlay115Video,
   onPlayUnifiedMedia,
@@ -84,738 +78,110 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
   isFocused = true,
 }) => {
   const { colors, isDark } = useAppTheme();
+  const tabBottomPadding = useTabContentBottomPadding(110);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
-  const activeServer = useAuthStore((s) => s.activeServer);
-  const activeServerKey = activeServer
-    ? `${activeServer.id}|${activeServer.url}|${activeServer.serverType}`
-    : null;
-  const client = clientManager.getActiveClient();
 
-  const isFocusedRef = useRef(isFocused);
   const { width: rawWindowWidth } = useWindowDimensions();
   const [focusedWindowWidth, setFocusedWindowWidth] = useState(rawWindowWidth);
-
   if (isFocused && rawWindowWidth > 0 && focusedWindowWidth !== rawWindowWidth) {
     setFocusedWindowWidth(rawWindowWidth);
   }
-
-  useEffect(() => {
-    isFocusedRef.current = isFocused;
-  }, [isFocused]);
-
-  // Freeze responsive width while unfocused so landscape video playback does not
-  // re-layout or change FlatList numColumns/key underneath the navigation stack.
   const windowWidth = isFocused ? rawWindowWidth : focusedWindowWidth;
-  const { posterColumns } = useLibraryLayoutStore();
-  const [viewMode, setViewMode] = useState<LibraryViewMode>(() => {
-    const saved = storageService.preferences.getString(LIBRARY_VIEW_MODE_KEY);
-    if (saved === 'poster' || saved === 'backdrop' || saved === 'list') {
-      return saved as LibraryViewMode;
-    }
-    return 'poster';
-  });
 
-  const handleSetViewMode = useCallback((mode: LibraryViewMode) => {
-    setViewMode(mode);
-    storageService.preferences.setString(LIBRARY_VIEW_MODE_KEY, mode);
-  }, []);
-
-  const gridPadding = 18;
-  const gridGap = 12;
-
-  const effectiveColumns = useMemo(() => {
-    if (viewMode === 'list') return 1;
-    if (viewMode === 'backdrop') return windowWidth >= 768 ? 3 : 2;
-    return posterColumns;
-  }, [viewMode, windowWidth, posterColumns]);
-
-  const cardWidth = useMemo(() => {
-    if (effectiveColumns === 1) return undefined;
-    return Math.floor(
-      (windowWidth - gridPadding * 2 - gridGap * (effectiveColumns - 1)) / effectiveColumns
-    );
-  }, [windowWidth, effectiveColumns]);
-
-  // Root Mode: Server (Jellyfin/Emby), Custom Mounts (WebDAV/OpenList), or 115 Cloud
-  const [userTabMode, setUserTabMode] = useState<LibrarySourceTabMode | null>(null);
-  const [prevInitialMode, setPrevInitialMode] = useState<LibrarySourceTabMode>(initialMode);
-
-  if (prevInitialMode !== initialMode) {
-    setPrevInitialMode(initialMode);
-    setUserTabMode(initialMode);
-  }
-
-  const tabMode = userTabMode ?? initialMode;
-  const setTabMode = setUserTabMode;
-
-  // Server state
-  const [libraries, setLibraries] = useState<JellyfinLibrary[]>([]);
-  const [selectedLibraryId, setSelectedLibraryId] = useState<string | null>(initialLibraryId);
-  const [prevInitialLibraryId, setPrevInitialLibraryId] = useState(initialLibraryId);
-
-  if (prevInitialLibraryId !== initialLibraryId) {
-    setPrevInitialLibraryId(initialLibraryId);
-    if (initialLibraryId) {
-      setSelectedLibraryId(initialLibraryId);
-      setUserTabMode('server');
-    }
-  }
-
-  const [items, setItems] = useState<JellyfinItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const deletedMediaIds = useDeletedMediaStore((s) => s.deletedIds);
-  const visibleServerItems = useMemo(
-    () =>
-      items.filter(
-        (it) => !deletedMediaIds[it.Id] && !(it.SeriesId && deletedMediaIds[it.SeriesId])
-      ),
-    [items, deletedMediaIds]
-  );
-
-  // Scroll position preservation across navigation & orientation changes
-  const serverListRef = useRef<FlatList<JellyfinItem> | null>(null);
-  const savedServerScrollOffsetRef = useRef(0);
-  const isRestoringServerScrollRef = useRef(false);
-  const serverScrollRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const customListRef = useRef<FlatList<UnifiedMediaItem> | null>(null);
-  const savedCustomScrollOffsetRef = useRef(0);
-  const isRestoringCustomScrollRef = useRef(false);
-  const customScrollRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const restoreServerScrollPosition = useCallback(() => {
-    const targetOffset = savedServerScrollOffsetRef.current;
-    if (targetOffset <= 0) return;
-    isRestoringServerScrollRef.current = true;
-    if (serverScrollRestoreTimerRef.current) {
-      clearTimeout(serverScrollRestoreTimerRef.current);
-    }
-    requestAnimationFrame(() => {
-      serverListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-      serverScrollRestoreTimerRef.current = setTimeout(() => {
-        serverListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-        isRestoringServerScrollRef.current = false;
-      }, 80);
-    });
-  }, []);
-
-  const restoreCustomScrollPosition = useCallback(() => {
-    const targetOffset = savedCustomScrollOffsetRef.current;
-    if (targetOffset <= 0) return;
-    isRestoringCustomScrollRef.current = true;
-    if (customScrollRestoreTimerRef.current) {
-      clearTimeout(customScrollRestoreTimerRef.current);
-    }
-    requestAnimationFrame(() => {
-      customListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-      customScrollRestoreTimerRef.current = setTimeout(() => {
-        customListRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
-        isRestoringCustomScrollRef.current = false;
-      }, 80);
-    });
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (serverScrollRestoreTimerRef.current) clearTimeout(serverScrollRestoreTimerRef.current);
-      if (customScrollRestoreTimerRef.current) clearTimeout(customScrollRestoreTimerRef.current);
-    };
-  }, []);
-
-  const handleServerListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (isFocusedRef.current && !isRestoringServerScrollRef.current) {
-      savedServerScrollOffsetRef.current = Math.max(0, e.nativeEvent.contentOffset.y);
-    }
-  }, []);
-
-  const handleCustomListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (isFocusedRef.current && !isRestoringCustomScrollRef.current) {
-      savedCustomScrollOffsetRef.current = Math.max(0, e.nativeEvent.contentOffset.y);
-    }
-  }, []);
-
-  // Sorting, filtering & search states
   const [showSearch, setShowSearch] = useState(false);
-  const [selectedSort, setSelectedSort] = useState<SortOptionKey>('SortName');
-  const [sortOrder, setSortOrder] = useState<'Ascending' | 'Descending'>('Ascending');
-  const [selectedGenre, setSelectedGenre] = useState<string>('全部');
-  const [selectedStatus, setSelectedStatus] = useState<StatusFilterKey>('all');
-  const [selectedYearRange, setSelectedYearRange] = useState<YearRangeKey>('all');
-  const [selectedMinRating, setSelectedMinRating] = useState<MinRatingKey>('all');
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-
-  const activeFilterCount = useMemo(
-    () =>
-      countActiveLibraryFilters({
-        selectedGenre,
-        selectedStatus,
-        selectedYearRange,
-        selectedMinRating,
-      }),
-    [selectedGenre, selectedStatus, selectedYearRange, selectedMinRating]
-  );
-
-  const handleResetFilters = useCallback(() => {
-    setSelectedGenre('全部');
-    setSelectedStatus('all');
-    setSelectedYearRange('all');
-    setSelectedMinRating('all');
-  }, []);
-
-  // Reset saved server list scroll only when user changes library, tab, sort, or filters
-  const serverFilterQueryKey = `${selectedLibraryId ?? ''}|${tabMode}|${selectedSort}|${sortOrder}|${selectedGenre}|${selectedStatus}|${selectedYearRange}|${selectedMinRating}`;
-  const prevServerQueryKeyRef = useRef(serverFilterQueryKey);
-  useEffect(() => {
-    if (prevServerQueryKeyRef.current !== serverFilterQueryKey) {
-      prevServerQueryKeyRef.current = serverFilterQueryKey;
-      savedServerScrollOffsetRef.current = 0;
-    }
-  }, [serverFilterQueryKey]);
-
-  // Restore scroll position when returning to focused library tab or after column layout change
-  useEffect(() => {
-    if (isFocused && tabMode === 'server') {
-      restoreServerScrollPosition();
-    }
-  }, [isFocused, tabMode, effectiveColumns, restoreServerScrollPosition]);
-
-  // Custom Mount Sources state
-  const customSources = useCustomSources();
-  const [userSelectedSourceId, setUserSelectedSourceId] = useState<string | null>(null);
-  const selectedSource = useMemo(
-    () =>
-      (userSelectedSourceId
-        ? customSources.find((s) => s.id === userSelectedSourceId)
-        : undefined) ??
-      customSources[0] ??
-      null,
-    [customSources, userSelectedSourceId]
-  );
-  const selectedSourceId = selectedSource?.id ?? null;
-  const selectedSourceKey = selectedSource
-    ? `${selectedSource.id}|${selectedSource.url}|${selectedSource.basePath || '/'}|${selectedSource.username || ''}`
-    : null;
-
-  const [currentPath, setCurrentPath] = useState<string>('/');
-  const [pathHistory, setPathHistory] = useState<string[]>([]);
-  const [customItems, setCustomItems] = useState<UnifiedMediaItem[]>([]);
-
-  const customLocationKey = `${selectedSourceId ?? ''}|${currentPath}|${tabMode}`;
-  const prevCustomLocationKeyRef = useRef(customLocationKey);
-  useEffect(() => {
-    if (prevCustomLocationKeyRef.current !== customLocationKey) {
-      prevCustomLocationKeyRef.current = customLocationKey;
-      savedCustomScrollOffsetRef.current = 0;
-    }
-  }, [customLocationKey]);
-
-  useEffect(() => {
-    if (isFocused && tabMode === 'custom') {
-      restoreCustomScrollPosition();
-    }
-  }, [isFocused, tabMode, restoreCustomScrollPosition]);
-  const [isCustomLoading, setIsCustomLoading] = useState(false);
-
-  // Quick Action Sheet state for media card long-press
-  const [quickActionItem, setQuickActionItem] = useState<JellyfinItem | null>(null);
-  const [playlistTargetItem, setPlaylistTargetItem] = useState<JellyfinItem | null>(null);
-
-  // Batch selection mode state
-  const [isBatchMode, setIsBatchMode] = useState(false);
-  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
   const [showBatchAddToPlaylist, setShowBatchAddToPlaylist] = useState(false);
 
-  useEffect(() => {
-    const active = isBatchMode && tabMode === 'server';
-    onBatchModeChange?.(active);
-    return () => {
-      onBatchModeChange?.(false);
-    };
-  }, [isBatchMode, tabMode, onBatchModeChange]);
-
-  const handleToggleItemSelection = useCallback((id: string) => {
-    setSelectedItemIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleSelectAll = useCallback(() => {
-    setSelectedItemIds(new Set(items.map((it) => it.Id)));
-  }, [items]);
-
-  const handleDeselectAll = useCallback(() => {
-    setSelectedItemIds(new Set());
-  }, []);
-
-  const handleExitBatchMode = useCallback(() => {
-    setIsBatchMode(false);
-    setSelectedItemIds(new Set());
-  }, []);
-
-  const selectedItemsList = useMemo(() => {
-    return items.filter((it) => selectedItemIds.has(it.Id));
-  }, [items, selectedItemIds]);
-
-  const handleBatchMarkPlayed = useCallback(async () => {
-    if (!client || selectedItemIds.size === 0) return;
-    const targetIds = Array.from(selectedItemIds);
-    showInfo(`正在批量标记 ${targetIds.length} 部影片为已看...`);
-
-    setItems((prev) =>
-      prev.map((it) =>
-        selectedItemIds.has(it.Id)
-          ? { ...it, UserData: { ...it.UserData, Played: true } }
-          : it
-      )
-    );
-
-    const results = await Promise.allSettled(
-      targetIds.map((id) => client.markPlayed(id))
-    );
-    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
-    showSuccess(`已成功标记 ${succeeded} 部影片为已看`);
-    handleExitBatchMode();
-  }, [client, selectedItemIds, showInfo, showSuccess, handleExitBatchMode]);
-
-  const handleBatchMarkUnplayed = useCallback(async () => {
-    if (!client || selectedItemIds.size === 0) return;
-    const targetIds = Array.from(selectedItemIds);
-    showInfo(`正在批量标记 ${targetIds.length} 部影片为未看...`);
-
-    setItems((prev) =>
-      prev.map((it) =>
-        selectedItemIds.has(it.Id)
-          ? { ...it, UserData: { ...it.UserData, Played: false } }
-          : it
-      )
-    );
-
-    const results = await Promise.allSettled(
-      targetIds.map((id) => client.unmarkPlayed(id))
-    );
-    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
-    showSuccess(`已成功标记 ${succeeded} 部影片为未看`);
-    handleExitBatchMode();
-  }, [client, selectedItemIds, showInfo, showSuccess, handleExitBatchMode]);
-
-  const handleBatchDownload = useCallback(async () => {
-    if (!client || selectedItemIds.size === 0) return;
-    const targetItems = items.filter((it) => selectedItemIds.has(it.Id));
-    showInfo(`正在将 ${targetItems.length} 部影片加入下载队列...`);
-
-    let addedCount = 0;
-    for (const it of targetItems) {
-      try {
-        const mediaSourceId = it.MediaSources?.[0]?.Id || it.Id;
-        const streamUrl = client.getStreamingUrl(it.Id, mediaSourceId, 'direct');
-        const posterUrl = client.getImageUrl(it.Id, 'Primary', 400);
-        await useDownloadStore.getState().addDownload(it, streamUrl, {
-          headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-          posterUrl,
-        });
-        addedCount++;
-      } catch {
-        // Continue
-      }
-    }
-
-    showSuccess(`已成功将 ${addedCount} 部影片加入离线下载队列`);
-    handleExitBatchMode();
-  }, [client, selectedItemIds, items, showInfo, showSuccess, handleExitBatchMode]);
-
-  const handleCardLongPress = useCallback((targetItem: JellyfinItem) => {
-    setQuickActionItem(targetItem);
-  }, []);
-
-  const handleTogglePlayedFromQuickAction = useCallback(
-    async (targetItem: JellyfinItem) => {
-      if (!client) return;
-      const wasPlayed = Boolean(targetItem.UserData?.Played);
-      const next = !wasPlayed;
-
-      setItems((prev) =>
-        prev.map((it) =>
-          it.Id === targetItem.Id
-            ? { ...it, UserData: { ...it.UserData, Played: next } }
-            : it
-        )
-      );
-
-      try {
-        if (next) {
-          await client.markPlayed(targetItem.Id);
-          showSuccess(`《${targetItem.Name}》已标记为已看`);
-        } else {
-          await client.unmarkPlayed(targetItem.Id);
-          showInfo(`《${targetItem.Name}》已标记为未看`);
-        }
-      } catch {
-        setItems((prev) =>
-          prev.map((it) =>
-            it.Id === targetItem.Id
-              ? { ...it, UserData: { ...it.UserData, Played: wasPlayed } }
-              : it
-          )
-        );
-        showError('同步观看状态失败');
-      }
-    },
-    [client, showError, showInfo, showSuccess]
-  );
-
-  const handleToggleFavoriteFromQuickAction = useCallback(
-    async (targetItem: JellyfinItem) => {
-      if (!client) return;
-      const wasFav = Boolean(targetItem.UserData?.IsFavorite);
-      const next = !wasFav;
-
-      setItems((prev) =>
-        prev.map((it) =>
-          it.Id === targetItem.Id
-            ? { ...it, UserData: { ...it.UserData, IsFavorite: next } }
-            : it
-        )
-      );
-
-      try {
-        if (next) {
-          await client.markFavorite(targetItem.Id);
-          showSuccess(`已将《${targetItem.Name}》加入收藏`);
-        } else {
-          await client.unmarkFavorite(targetItem.Id);
-          showInfo(`已将《${targetItem.Name}》移出收藏`);
-        }
-      } catch {
-        setItems((prev) =>
-          prev.map((it) =>
-            it.Id === targetItem.Id
-              ? { ...it, UserData: { ...it.UserData, IsFavorite: wasFav } }
-              : it
-          )
-        );
-        showError('同步收藏状态失败');
-      }
-    },
-    [client, showError, showInfo, showSuccess]
-  );
-
-  // Load server libraries
-  useEffect(() => {
-    let isMounted = true;
-    Promise.resolve().then(() => {
-      if (!isMounted) return;
-      setLibraries([]);
-      setItems([]);
-      setSelectedLibraryId(initialLibraryId);
-
-      if (client && activeServerKey) {
-        client
-          .getViews()
-          .then((views) => {
-            if (isMounted) {
-              const videoViews = views.filter(
-                (v) =>
-                  v.CollectionType?.toLowerCase() !== 'music' &&
-                  v.CollectionType?.toLowerCase() !== 'audio'
-              );
-              setLibraries(videoViews);
-              if (videoViews.length > 0) {
-                setSelectedLibraryId((current) => {
-                  const targetId = current || initialLibraryId;
-                  if (targetId && videoViews.some((v) => v.Id === targetId)) {
-                    return targetId;
-                  }
-                  return videoViews[0].Id;
-                });
-              }
-            }
-          })
-          .catch(() => {});
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [client, activeServerKey, initialLibraryId]);
-
-  // Load server library items
-  useEffect(() => {
-    let isMounted = true;
-    if (client && selectedLibraryId && tabMode === 'server') {
-      Promise.resolve().then(() => {
-        if (!isMounted) return;
-        setIsLoading(true);
-
-        const currentLib = libraries.find((l) => l.Id === selectedLibraryId);
-        const colType = currentLib?.CollectionType?.toLowerCase();
-        let includeItemTypes: string | undefined = 'Movie,Series';
-
-        if (colType === 'music' || colType === 'audio') {
-          includeItemTypes = 'MusicAlbum,Audio';
-        } else if (colType === 'photos') {
-          includeItemTypes = 'Photo,Video';
-        } else if (colType === 'books') {
-          includeItemTypes = 'Book';
-        } else if (colType === 'boxsets') {
-          includeItemTypes = 'BoxSet';
-        } else if (colType === 'homevideos') {
-          includeItemTypes = 'Video';
-        } else if (!colType || colType === 'mixed' || colType === 'folders') {
-          includeItemTypes = undefined;
-        }
-
-        const filterParams = buildLibraryFilterParams({
-          selectedGenre,
-          selectedStatus,
-          selectedYearRange,
-          selectedMinRating,
-        });
-
-        client
-          .getItems(selectedLibraryId, {
-            recursive: true,
-            includeItemTypes,
-            sortBy: selectedSort,
-            sortOrder,
-            ...filterParams,
-            limit: 36,
-            startIndex: 0,
-          })
-          .then((fetchedItems) => {
-            if (isMounted) {
-              const filtered = filterLibraryItemsClientSide(fetchedItems, {
-                selectedYearRange,
-                selectedMinRating,
-              });
-              setItems(filtered);
-              setHasMore(fetchedItems.length === 36);
-              setIsLoading(false);
-            }
-          })
-          .catch((err: unknown) => {
-            if (isMounted) {
-              setIsLoading(false);
-              const msg = err instanceof Error ? err.message : '加载媒体列表失败';
-              showError(msg);
-            }
-          });
-      });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [
+  const {
     client,
-    selectedLibraryId,
+    viewMode,
+    handleSetViewMode,
+    gridPadding,
+    gridGap,
+    effectiveColumns,
+    cardWidth,
     tabMode,
+    setTabMode,
     libraries,
-    selectedSort,
-    sortOrder,
-    selectedGenre,
-    selectedStatus,
-    selectedYearRange,
-    selectedMinRating,
-    showError,
-  ]);
-
-  // Load next page on scroll
-  const handleLoadMore = useCallback(async () => {
-    if (!client || !selectedLibraryId || tabMode !== 'server' || !hasMore || isLoading || isLoadingMore) {
-      return;
-    }
-    setIsLoadingMore(true);
-    try {
-      const currentLib = libraries.find((l) => l.Id === selectedLibraryId);
-      const colType = currentLib?.CollectionType?.toLowerCase();
-      let includeItemTypes: string | undefined = 'Movie,Series';
-
-      if (colType === 'music' || colType === 'audio') {
-        includeItemTypes = 'MusicAlbum,Audio';
-      } else if (colType === 'photos') {
-        includeItemTypes = 'Photo,Video';
-      } else if (colType === 'books') {
-        includeItemTypes = 'Book';
-      } else if (colType === 'boxsets') {
-        includeItemTypes = 'BoxSet';
-      } else if (colType === 'homevideos') {
-        includeItemTypes = 'Video';
-      } else if (!colType || colType === 'mixed' || colType === 'folders') {
-        includeItemTypes = undefined;
-      }
-
-      const filterParams = buildLibraryFilterParams({
-        selectedGenre,
-        selectedStatus,
-        selectedYearRange,
-        selectedMinRating,
-      });
-
-      const moreItems = await client.getItems(selectedLibraryId, {
-        recursive: true,
-        includeItemTypes,
-        sortBy: selectedSort,
-        sortOrder,
-        ...filterParams,
-        startIndex: items.length,
-        limit: 36,
-      });
-
-      if (moreItems.length > 0) {
-        const filteredMore = filterLibraryItemsClientSide(moreItems, {
-          selectedYearRange,
-          selectedMinRating,
-        });
-        setItems((prev) => [...prev, ...filteredMore]);
-      }
-      if (moreItems.length < 36) {
-        setHasMore(false);
-      }
-    } catch {
-      // Ignore load more error
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [
-    client,
     selectedLibraryId,
-    tabMode,
-    hasMore,
+    setSelectedLibraryId,
+    items,
+    visibleServerItems,
     isLoading,
     isLoadingMore,
-    libraries,
+    serverListRef,
+    customListRef,
+    restoreServerScrollPosition,
+    restoreCustomScrollPosition,
+    handleServerListScroll,
+    handleCustomListScroll,
     selectedSort,
+    setSelectedSort,
     sortOrder,
+    setSortOrder,
     selectedGenre,
+    setSelectedGenre,
     selectedStatus,
+    setSelectedStatus,
     selectedYearRange,
+    setSelectedYearRange,
     selectedMinRating,
-    items.length,
-  ]);
-
-  // Load custom source directory items
-  const loadCustomDirectory = useCallback(
-    async (sourceId: string, dirPath: string) => {
-      const provider = mediaSourceManager.getProvider(sourceId);
-      if (!provider) {
-        setCustomItems([]);
-        return;
-      }
-
-      setIsCustomLoading(true);
-      try {
-        const result = await provider.getDirectory(dirPath);
-        setCustomItems(result.items);
-      } catch (err: any) {
-        showError(`读取目录失败: ${err?.message || '网络连接超时'}`);
-        setCustomItems([]);
-      } finally {
-        setIsCustomLoading(false);
-      }
-    },
-    [showError]
-  );
-
-  useEffect(() => {
-    if (tabMode === 'custom' && selectedSourceId && selectedSourceKey) {
-      const sourceId = selectedSourceId;
-      Promise.resolve().then(() => {
-        loadCustomDirectory(sourceId, currentPath);
-      });
-    }
-  }, [tabMode, selectedSourceId, selectedSourceKey, currentPath, loadCustomDirectory]);
-
-  // Navigate deeper into subfolder
-  const handleOpenFolder = (folderItem: UnifiedMediaItem) => {
-    const nextPath = folderItem.path || folderItem.id;
-    setPathHistory((prev) => [...prev, currentPath]);
-    setCurrentPath(nextPath);
-  };
-
-  // Navigate back to parent folder
-  const handleNavigateBack = () => {
-    if (pathHistory.length === 0) return;
-    const prevHistory = [...pathHistory];
-    const prevPath = prevHistory.pop() || '/';
-    setPathHistory(prevHistory);
-    setCurrentPath(prevPath);
-  };
-
-  const [customExternalTarget, setCustomExternalTarget] = useState<{
-    title: string;
-    url: string;
-  } | null>(null);
-  const [customQuickActionItem, setCustomQuickActionItem] = useState<UnifiedMediaItem | null>(null);
-
-  // Play video item from custom mount
-  const handlePlayCustomItem = async (mediaItem: UnifiedMediaItem) => {
-    if (!selectedSourceId) return;
-    const provider = mediaSourceManager.getProvider(selectedSourceId);
-    if (!provider) return;
-
-    showInfo(`正在解析「${mediaItem.title}」直链...`);
-    try {
-      const streamInfo = await provider.getStreamInfo(
-        mediaItem.id,
-        mediaItem.path
-      );
-      const videoSiblings = customItems.filter(
-        (it) => it.type === 'video' || it.type === 'episode'
-      );
-      onPlayUnifiedMedia?.(mediaItem, streamInfo.url, streamInfo.headers, videoSiblings);
-    } catch (err: any) {
-      showError(`解析播放直链失败: ${err?.message || '未知错误'}`);
-    }
-  };
-
-  // Long-press quick actions on WebDAV / OpenList media files (External Player / Offline Download)
-  const handleCustomItemLongPress = (mediaItem: UnifiedMediaItem) => {
-    if (!selectedSourceId || mediaItem.isFolder) return;
-    const provider = mediaSourceManager.getProvider(selectedSourceId);
-    if (!provider) return;
-    setCustomQuickActionItem(mediaItem);
-  };
-
-  const handleCustomExternalPlay = async (mediaItem: UnifiedMediaItem) => {
-    if (!selectedSourceId) return;
-    const provider = mediaSourceManager.getProvider(selectedSourceId);
-    if (!provider) return;
-    try {
-      showInfo(`已挂载「${mediaItem.title}」`);
-      const streamInfo = await provider.getStreamInfo(mediaItem.id, mediaItem.path);
-      setCustomExternalTarget({ title: mediaItem.title, url: streamInfo.url });
-    } catch (err: any) {
-      showError(`解析直链失败: ${err?.message || '未知错误'}`);
-    }
-  };
-
-  const handleCustomOfflineDownload = async (mediaItem: UnifiedMediaItem) => {
-    if (!guardProFeature('offline-downloads')) return;
-    if (!selectedSourceId) return;
-    const provider = mediaSourceManager.getProvider(selectedSourceId);
-    if (!provider) return;
-    try {
-      showInfo(`正在建立「${mediaItem.title}」下载任务...`);
-      const streamInfo = await provider.getStreamInfo(mediaItem.id, mediaItem.path);
-      const downloadItem = buildCustomMountDownloadItem(mediaItem, streamInfo.url);
-      await useDownloadStore.getState().addDownload(downloadItem, streamInfo.url, {
-        headers: streamInfo.headers,
-        posterUrl: mediaItem.posterUrl,
-      });
-      showSuccess(`已添加「${mediaItem.title}」至离线下载队列`);
-    } catch (err: any) {
-      showError(`加入下载失败: ${err?.message || '未知错误'}`);
-    }
-  };
+    setSelectedMinRating,
+    activeFilterCount,
+    handleResetFilters,
+    customSources,
+    selectedSourceId,
+    setUserSelectedSourceId,
+    currentPath,
+    setCurrentPath,
+    pathHistory,
+    setPathHistory,
+    customItems,
+    isCustomLoading,
+    quickActionItem,
+    setQuickActionItem,
+    playlistTargetItem,
+    setPlaylistTargetItem,
+    isBatchMode,
+    setIsBatchMode,
+    selectedItemIds,
+    selectedItemsList,
+    handleToggleItemSelection,
+    handleSelectAll,
+    handleDeselectAll,
+    handleExitBatchMode,
+    handleBatchMarkPlayed,
+    handleBatchMarkUnplayed,
+    handleBatchDownload,
+    handleCardLongPress,
+    handleTogglePlayedFromQuickAction,
+    handleToggleFavoriteFromQuickAction,
+    handleLoadMore,
+    handleOpenFolder,
+    handleNavigateBack,
+    customExternalTarget,
+    setCustomExternalTarget,
+    customQuickActionItem,
+    setCustomQuickActionItem,
+    handlePlayCustomItem,
+    handlePressCustomItem,
+    handleCustomItemLongPress,
+    handleCustomExternalPlay,
+    handleCustomOfflineDownload,
+  } = useLibrariesData({
+    initialMode,
+    initialLibraryId,
+    isFocused,
+    windowWidth,
+    onSelectUnifiedMedia,
+    onPlayUnifiedMedia,
+    onBatchModeChange,
+    showError,
+    showSuccess,
+    showInfo,
+  });
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -928,6 +294,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     style={styles.headerBatchBtn}
                     onPress={() => setIsBatchMode(true)}
                     activeOpacity={0.75}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
                     accessibilityLabel="批量管理"
                   >
                     <MaterialCommunityIcons
@@ -943,6 +311,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                     style={styles.headerBatchBtn}
                     onPress={onOpenSourceCenter}
                     activeOpacity={0.75}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
                     accessibilityLabel="添加挂载源"
                   >
                     <MaterialCommunityIcons
@@ -957,6 +327,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   style={styles.headerSearchBtn}
                   onPress={() => setShowSearch(true)}
                   activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
                   accessibilityLabel="搜索"
                 >
                   <MaterialCommunityIcons name="magnify" size={20} color={colors.textPrimary} />
@@ -1015,6 +387,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       ]}
                       onPress={() => handleSetViewMode('poster')}
                       activeOpacity={0.7}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
                       accessibilityLabel="海报网格视图"
                     >
                       <MaterialCommunityIcons
@@ -1031,6 +405,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       ]}
                       onPress={() => handleSetViewMode('backdrop')}
                       activeOpacity={0.7}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
                       accessibilityLabel="剧照画幅视图"
                     >
                       <MaterialCommunityIcons
@@ -1047,6 +423,8 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                       ]}
                       onPress={() => handleSetViewMode('list')}
                       activeOpacity={0.7}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
                       accessibilityLabel="图文列表视图"
                     >
                       <MaterialCommunityIcons
@@ -1144,39 +522,64 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
                   size={40}
                   color="#7a8296"
                 />
-                <Text style={styles.emptyTitle}>暂无内容</Text>
+                <Text style={styles.emptyTitle}>
+                  {activeFilterCount > 0 ? '没有符合当前筛选条件的媒体' : '暂无内容'}
+                </Text>
+                {activeFilterCount > 0 && (
+                  <TouchableOpacity
+                    style={styles.connectServerSmallBtn}
+                    onPress={handleResetFilters}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="重置筛选"
+                  >
+                    <MaterialCommunityIcons name="filter-remove-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.connectServerSmallBtnText}>重置筛选</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
-              <FlatList
+              <FlashList
                 ref={serverListRef}
                 key={`media_grid_${viewMode}_${effectiveColumns}`}
                 data={visibleServerItems}
                 keyExtractor={(item) => item.Id}
                 numColumns={effectiveColumns}
-                contentContainerStyle={[styles.gridContent, { paddingHorizontal: gridPadding }]}
-                columnWrapperStyle={effectiveColumns > 1 ? { gap: gridGap, marginBottom: 16 } : undefined}
+                contentContainerStyle={{
+                  paddingTop: 8,
+                  paddingBottom: tabBottomPadding,
+                  paddingHorizontal: effectiveColumns > 1 ? gridPadding - gridGap / 2 : gridPadding,
+                }}
                 onScroll={handleServerListScroll}
                 scrollEventThrottle={16}
                 onLayout={restoreServerScrollPosition}
                 renderItem={({ item }) => (
-                  <MediaCard
-                    item={item}
-                    variant={viewMode}
-                    columns={effectiveColumns}
-                    onPress={
-                      isBatchMode
-                        ? () => handleToggleItemSelection(item.Id)
-                        : onSelectMedia
-                    }
-                    onLongPress={isBatchMode ? undefined : handleCardLongPress}
-                    isSelectable={isBatchMode}
-                    isSelected={selectedItemIds.has(item.Id)}
-                    style={
-                      effectiveColumns > 1
-                        ? { width: cardWidth, marginRight: 0 }
-                        : { marginBottom: 10 }
-                    }
-                  />
+                  <View
+                    style={{
+                      width: '100%',
+                      paddingHorizontal: effectiveColumns > 1 ? gridGap / 2 : 0,
+                      marginBottom: effectiveColumns > 1 ? 16 : 10,
+                    }}
+                  >
+                    <MemoMediaCard
+                      item={item}
+                      variant={viewMode}
+                      columns={effectiveColumns}
+                      onPress={
+                        isBatchMode
+                          ? () => handleToggleItemSelection(item.Id)
+                          : onSelectMedia
+                      }
+                      onLongPress={isBatchMode ? undefined : handleCardLongPress}
+                      isSelectable={isBatchMode}
+                      isSelected={selectedItemIds.has(item.Id)}
+                      style={
+                        effectiveColumns > 1
+                          ? { width: cardWidth ?? '100%', marginRight: 0 }
+                          : undefined
+                      }
+                    />
+                  </View>
                 )}
                 onEndReached={handleLoadMore}
                 onEndReachedThreshold={0.5}
@@ -1212,7 +615,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
             onOpenSourceCenter={onOpenSourceCenter}
             onNavigateBack={handleNavigateBack}
             onOpenFolder={handleOpenFolder}
-            onPlayCustomItem={handlePlayCustomItem}
+            onPlayCustomItem={handlePressCustomItem}
             onCustomItemLongPress={handleCustomItemLongPress}
             onListScroll={handleCustomListScroll}
             onListLayout={restoreCustomScrollPosition}
@@ -1226,6 +629,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               embedded
               isFocused={isFocused}
               onPlayVideo={(payload) => onPlay115Video?.(payload)}
+              onSelectUnifiedMedia={onSelectUnifiedMedia}
             />
           </View>
         )}
@@ -1248,6 +652,7 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
         visible={showSearch}
         onClose={() => setShowSearch(false)}
         onSelectMedia={onSelectMedia}
+        onSelectUnifiedMedia={onSelectUnifiedMedia}
         onPlayUnifiedMedia={onPlayUnifiedMedia}
       />
 
@@ -1279,8 +684,9 @@ export const LibrariesScreen: React.FC<LibrariesScreenProps> = ({
               posterUrl,
             });
             showSuccess(`已添加「${item.Name}」至离线下载队列`);
-          } catch (err: any) {
-            showError(`下载任务创建失败: ${err?.message || '未知错误'}`);
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : '未知错误';
+            showError(`下载任务创建失败: ${msg}`);
           }
         }}
       />

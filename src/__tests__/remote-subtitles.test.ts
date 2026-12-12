@@ -57,6 +57,14 @@ describe('Jellyfin Remote Subtitle & Collections API', () => {
 
       expect(postSpy).toHaveBeenCalledWith('/Items/item_movie_1/RemoteSearch/Subtitles/sub_1');
     });
+
+    it('should propagate errors instead of swallowing failures', async () => {
+      jest.spyOn((client as any).client, 'post').mockRejectedValue(new Error('Subtitle provider error'));
+
+      await expect(client.downloadRemoteSubtitle('item_movie_1', 'sub_1')).rejects.toThrow(
+        'Subtitle provider error'
+      );
+    });
   });
 
   describe('getCollections (BoxSets)', () => {

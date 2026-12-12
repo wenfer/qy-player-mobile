@@ -249,14 +249,15 @@ describe('Media Detail Background & Server Folder Deletion', () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
       const content = fs.readFileSync('src/screens/media/MediaDetailScreen.tsx', 'utf8');
+      const hookContent = fs.readFileSync('src/screens/media/useMediaDetail.ts', 'utf8');
 
       expect(content).toContain('pageBackgroundLayer');
       expect(content).toContain('pageBackgroundImage');
       expect(content).toContain('pageBackgroundScrim');
       expect(content).toContain('linear-gradient');
       expect(content).toContain('handleMoreMenuPress');
-      expect(content).toContain('handleDeleteMediaPress');
-      expect(content).toContain('deleteMediaFolder');
+      expect(hookContent).toContain('handleDeleteMediaPress');
+      expect(hookContent).toContain('deleteMediaFolder');
       expect(content).not.toContain('blurRadius={14}');
       expect(content).not.toContain('minHeight: heroMinHeight');
       expect(content).not.toContain('deleteActionTile');

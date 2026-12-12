@@ -12,8 +12,8 @@ import {
   LibrarySourceTabMode,
 } from '../screens/library/LibrariesScreen';
 import { MusicScreen } from '../screens/music/MusicScreen';
-import { Pan115PlayPayload } from '../screens/pan115/Pan115Screen';
-import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import { Pan115PlayPayload } from '../services/playback/playable-media';
+import { resolveLibraryOpenTarget } from '../core/utils/media-navigation-helpers';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { UnifiedSourceManagerModal } from '../components/media-source/UnifiedSourceManagerModal';
 import { MiniPlayer } from '../components/player/MiniPlayer';
@@ -32,6 +32,10 @@ const LibrariesTabScene: React.FC<LibrariesScreenProps> = (props) => {
 
 interface MainTabNavigatorProps {
   onSelectMedia: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
   onPlayMedia?: (item: JellyfinItem) => void;
   onAddNewServer?: () => void;
   onPlay115Video?: (payload: Pan115PlayPayload) => void;
@@ -47,6 +51,7 @@ interface MainTabNavigatorProps {
 
 export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
   onSelectMedia,
+  onSelectUnifiedMedia,
   onPlayMedia,
   onAddNewServer,
   onPlay115Video,
@@ -106,7 +111,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       <Tab.Screen
         name="HomeTab"
         options={{
-          tabBarLabel: '首页',
+          tabBarLabel: '放映',
           tabBarIcon: ({ color, size, focused }) => (
             <MaterialCommunityIcons
               name={focused ? 'home' : 'home-outline'}
@@ -119,6 +124,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         {({ navigation }) => (
           <HomeScreen
             onSelectMedia={onSelectMedia}
+            onSelectUnifiedMedia={onSelectUnifiedMedia}
             onPlayMedia={onPlayMedia}
             onAddNewServer={onAddNewServer}
             onOpenSourceCenter={() => openSourceCenter()}
@@ -126,18 +132,16 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
             onPlayOffline={onPlayOffline}
             onPlayLocalVideo={onPlayLocalVideo}
             onOpenLibraries={(lib) => {
-              const type = lib?.CollectionType?.toLowerCase();
-              if (type === 'music' || type === 'audio') {
+              const target = resolveLibraryOpenTarget(lib);
+              if (target.targetTab === 'MusicTab') {
                 (navigation as any).navigate('MusicTab');
                 return;
               }
-              if (lib?.Id) {
-                setSelectedLibraryId(lib.Id);
-              } else {
-                setSelectedLibraryId(null);
+              setSelectedLibraryId(target.selectedLibraryId);
+              if (target.librariesMode) {
+                setLibrariesMode(target.librariesMode);
               }
-              setLibrariesMode('server');
-              (navigation as any).navigate('LibrariesTab');
+              (navigation as any).navigate(target.targetTab);
             }}
             onOpenLibrariesMode={(mode) => {
               setLibrariesMode(mode);
@@ -153,7 +157,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       <Tab.Screen
         name="LibrariesTab"
         options={{
-          tabBarLabel: '媒体库',
+          tabBarLabel: '片库',
           tabBarStyle: isLibrariesBatchMode ? { display: 'none' } : styles.tabBar,
           tabBarIcon: ({ color, size, focused }) => (
             <MaterialCommunityIcons
@@ -167,6 +171,7 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
         {() => (
           <LibrariesTabScene
             onSelectMedia={onSelectMedia}
+            onSelectUnifiedMedia={onSelectUnifiedMedia}
             onPlayMedia={onPlayMedia}
             onPlay115Video={onPlay115Video}
             onPlayUnifiedMedia={onPlayUnifiedMedia}
@@ -195,30 +200,6 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       </Tab.Screen>
 
       <Tab.Screen
-        name="ProfileTab"
-        options={{
-          tabBarLabel: '我的',
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'account-circle' : 'account-circle-outline'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      >
-        {() => (
-          <ProfileScreen
-            onSelectMedia={onSelectMedia}
-            onPlayMedia={onPlayMedia}
-            onPlayOffline={onPlayOffline}
-            onPlayLocalVideo={onPlayLocalVideo}
-            onOpenSourceCenter={() => openSourceCenter()}
-          />
-        )}
-      </Tab.Screen>
-
-      <Tab.Screen
         name="SettingsTab"
         options={{
           tabBarLabel: '设置',
@@ -231,7 +212,16 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
           ),
         }}
       >
-        {() => <SettingsScreen />}
+        {() => (
+          <SettingsScreen
+            onSelectMedia={onSelectMedia}
+            onSelectUnifiedMedia={onSelectUnifiedMedia}
+            onPlayMedia={onPlayMedia}
+            onPlayOffline={onPlayOffline}
+            onPlayLocalVideo={onPlayLocalVideo}
+            onOpenSourceCenter={() => openSourceCenter()}
+          />
+        )}
       </Tab.Screen>
     </Tab.Navigator>
 

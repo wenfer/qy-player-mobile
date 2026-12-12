@@ -235,6 +235,11 @@ module.exports = function withNativeCrashLogger(config) {
         /(PackageList\(this\)\.packages\.apply\s*\{)/,
         `$1\n          ${PACKAGE_MARKER}`
       );
+      if (!contents.includes(PACKAGE_MARKER)) {
+        throw new Error(
+          'withNativeCrashLogger: failed to inject NativeCrashLoggerPackage into MainApplication.kt'
+        );
+      }
     }
 
     if (!contents.includes(INSTALL_MARKER)) {
@@ -242,6 +247,11 @@ module.exports = function withNativeCrashLogger(config) {
         /(override\s+fun\s+onCreate\(\)\s*\{\s*\n\s*super\.onCreate\(\))/,
         `$1\n    ${INSTALL_MARKER}`
       );
+      if (!contents.includes(INSTALL_MARKER)) {
+        throw new Error(
+          'withNativeCrashLogger: failed to inject NativeCrashRecorder.install into MainApplication.kt'
+        );
+      }
     }
 
     modConfig.modResults.contents = contents;

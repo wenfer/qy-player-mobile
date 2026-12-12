@@ -24,37 +24,35 @@ import { RepeatMode } from 'react-native-track-player';
 import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
 import { LrcLine } from '../../core/lrc/lrc-parser';
-import { AudioSpectrumVisualizer } from '../../components/music/AudioSpectrumVisualizer';
-import { colors } from '../../theme';
+import { darkColors, useAppTheme } from '../../theme';
 
-export const MusicPlayerScreen: React.FC = () => {
+const MusicPlayerModalContent: React.FC = () => {
   const { width: windowWidth } = useWindowDimensions();
+  const { reduceMotion } = useAppTheme();
   const discSize = Math.min(windowWidth * 0.76, 300);
   const styles = useMemo(() => createStyles(discSize), [discSize]);
-  const {
-    currentTrack,
-    playlist,
-    currentIndex,
-    isPlaying,
-    currentTime,
-    duration,
-    repeatMode,
-    isShuffle,
-    lyrics,
-    currentLyricIndex,
-    isPlayerModalVisible,
-    togglePlay,
-    next,
-    previous,
-    seekTo,
-    toggleRepeatMode,
-    toggleShuffle,
-    closePlayerModal,
-    seekToLyric,
-    playSong,
-  } = useMusicStore();
+  const currentTrack = useMusicStore((s) => s.currentTrack);
+  const playlist = useMusicStore((s) => s.playlist);
+  const currentIndex = useMusicStore((s) => s.currentIndex);
+  const isPlaying = useMusicStore((s) => s.isPlaying);
+  const currentTime = useMusicStore((s) => s.currentTime);
+  const duration = useMusicStore((s) => s.duration);
+  const repeatMode = useMusicStore((s) => s.repeatMode);
+  const isShuffle = useMusicStore((s) => s.isShuffle);
+  const lyrics = useMusicStore((s) => s.lyrics);
+  const currentLyricIndex = useMusicStore((s) => s.currentLyricIndex);
+  const isPlayerModalVisible = useMusicStore((s) => s.isPlayerModalVisible);
+  const togglePlay = useMusicStore((s) => s.togglePlay);
+  const next = useMusicStore((s) => s.next);
+  const previous = useMusicStore((s) => s.previous);
+  const seekTo = useMusicStore((s) => s.seekTo);
+  const toggleRepeatMode = useMusicStore((s) => s.toggleRepeatMode);
+  const toggleShuffle = useMusicStore((s) => s.toggleShuffle);
+  const closePlayerModal = useMusicStore((s) => s.closePlayerModal);
+  const seekToLyric = useMusicStore((s) => s.seekToLyric);
+  const playSong = useMusicStore((s) => s.playSong);
 
-  const [activeTab, setActiveTab] = useState<'spectrum' | 'vinyl' | 'lyrics'>('spectrum');
+  const [activeTab, setActiveTab] = useState<'vinyl' | 'lyrics'>('vinyl');
   const [showPlaylistDrawer, setShowPlaylistDrawer] = useState(false);
 
   // FlatList ref for lyric auto-scroll
@@ -64,7 +62,7 @@ export const MusicPlayerScreen: React.FC = () => {
   const rotation = useSharedValue(0);
 
   useEffect(() => {
-    if (isPlaying) {
+    if (isPlaying && !reduceMotion && activeTab === 'vinyl') {
       rotation.value = withRepeat(
         withTiming(rotation.value + 360, {
           duration: 18000, // 18s per full rotation
@@ -76,7 +74,10 @@ export const MusicPlayerScreen: React.FC = () => {
     } else {
       cancelAnimation(rotation);
     }
-  }, [isPlaying, rotation]);
+    return () => {
+      cancelAnimation(rotation);
+    };
+  }, [isPlaying, reduceMotion, activeTab, rotation]);
 
   const discAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value % 360}deg` }],
@@ -133,7 +134,13 @@ export const MusicPlayerScreen: React.FC = () => {
       visible={isPlayerModalVisible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={closePlayerModal}
+      onRequestClose={() => {
+        if (showPlaylistDrawer) {
+          setShowPlaylistDrawer(false);
+        } else {
+          closePlayerModal();
+        }
+      }}
     >
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar barStyle="light-content" />
@@ -149,23 +156,8 @@ export const MusicPlayerScreen: React.FC = () => {
             <MaterialCommunityIcons name="chevron-down" size={28} color="#F3F4F6" />
           </TouchableOpacity>
 
-          {/* Tab Switcher: Spectrum vs Vinyl vs Lyrics */}
+          {/* Tab Switcher: Vinyl vs Lyrics */}
           <View style={styles.tabSwitcher}>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'spectrum' && styles.tabButtonActive]}
-              onPress={() => setActiveTab('spectrum')}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === 'spectrum' && styles.tabTextActive,
-                ]}
-              >
-                频谱
-              </Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={[styles.tabButton, activeTab === 'vinyl' && styles.tabButtonActive]}
               onPress={() => setActiveTab('vinyl')}
@@ -207,15 +199,9 @@ export const MusicPlayerScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* 2. Main Middle Area: Spectrum, Vinyl Record, or Lyrics */}
+        {/* 2. Main Middle Area: Vinyl Record or Lyrics */}
         <View style={styles.centerArea}>
-          {activeTab === 'spectrum' ? (
-            <AudioSpectrumVisualizer
-              isPlaying={isPlaying}
-              artworkUrl={artworkUrl}
-              trackTitle={currentTrack.Name}
-            />
-          ) : activeTab === 'vinyl' ? (
+          {activeTab === 'vinyl' ? (
             /* Vinyl Disc with Tonearm (黑胶唱片) */
             <View style={styles.vinylContainer}>
               {/* Tonearm */}
@@ -248,7 +234,7 @@ export const MusicPlayerScreen: React.FC = () => {
                     />
                   ) : (
                     <View style={styles.placeholderArtwork}>
-                      <MaterialCommunityIcons name="music-circle" size={60} color={colors.primary} />
+                      <MaterialCommunityIcons name="music-circle" size={60} color={darkColors.primary} />
                     </View>
                   )}
                   {/* Center Spindle Hole */}
@@ -319,6 +305,8 @@ export const MusicPlayerScreen: React.FC = () => {
             style={styles.progressBarWrapper}
             onPress={handleSeekPress}
             activeOpacity={1}
+            accessibilityRole="adjustable"
+            accessibilityLabel="播放进度条"
           >
             <View style={styles.progressTrackBackground}>
               <View
@@ -360,7 +348,7 @@ export const MusicPlayerScreen: React.FC = () => {
                   : 'repeat-off'
               }
               size={24}
-              color={repeatMode !== RepeatMode.Off ? colors.primary : '#9CA3AF'}
+              color={repeatMode !== RepeatMode.Off ? darkColors.primary : '#9CA3AF'}
             />
           </TouchableOpacity>
 
@@ -407,19 +395,14 @@ export const MusicPlayerScreen: React.FC = () => {
             <MaterialCommunityIcons
               name="shuffle"
               size={24}
-              color={isShuffle ? colors.primary : '#9CA3AF'}
+              color={isShuffle ? darkColors.primary : '#9CA3AF'}
             />
           </TouchableOpacity>
         </View>
 
-        {/* 6. Playlist Drawer Bottom Sheet Modal */}
-        <Modal
-          visible={showPlaylistDrawer}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setShowPlaylistDrawer(false)}
-        >
-          <View style={styles.drawerBackdrop}>
+        {/* 6. Playlist Drawer Bottom Sheet Overlay (avoids nested Modal on iOS) */}
+        {showPlaylistDrawer && (
+          <View style={[StyleSheet.absoluteFill, styles.drawerBackdrop, { zIndex: 50 }]}>
             <TouchableOpacity
               style={StyleSheet.absoluteFill}
               onPress={() => setShowPlaylistDrawer(false)}
@@ -429,7 +412,7 @@ export const MusicPlayerScreen: React.FC = () => {
             <View style={styles.drawerCard}>
               <View style={styles.drawerHeader}>
                 <View style={styles.drawerHeaderTitleRow}>
-                  <MaterialCommunityIcons name="playlist-music" size={22} color={colors.primary} />
+                  <MaterialCommunityIcons name="playlist-music" size={22} color={darkColors.primary} />
                   <Text style={styles.drawerTitle}>
                     当前播放队列 ({playlist.length} 首)
                   </Text>
@@ -487,7 +470,7 @@ export const MusicPlayerScreen: React.FC = () => {
                         <MaterialCommunityIcons
                           name="volume-high"
                           size={20}
-                          color={colors.primary}
+                          color={darkColors.primary}
                         />
                       ) : null}
                     </TouchableOpacity>
@@ -496,10 +479,17 @@ export const MusicPlayerScreen: React.FC = () => {
               />
             </View>
           </View>
-        </Modal>
+        )}
       </SafeAreaView>
     </Modal>
   );
+};
+
+export const MusicPlayerScreen: React.FC = () => {
+  const isPlayerModalVisible = useMusicStore((s) => s.isPlayerModalVisible);
+  const hasTrack = useMusicStore((s) => Boolean(s.currentTrack));
+  if (!isPlayerModalVisible || !hasTrack) return null;
+  return <MusicPlayerModalContent />;
 };
 
 const createStyles = (discSize: number) =>
@@ -727,7 +717,7 @@ const createStyles = (discSize: number) =>
     marginBottom: 12,
   },
   progressBarWrapper: {
-    height: 20,
+    height: 44,
     justifyContent: 'center',
   },
   progressTrackBackground: {
@@ -739,7 +729,7 @@ const createStyles = (discSize: number) =>
   progressTrackFill: {
     height: '100%',
     borderRadius: 1.5,
-    backgroundColor: colors.primary,
+    backgroundColor: darkColors.primary,
   },
   scrubberThumb: {
     position: 'absolute',
@@ -749,7 +739,7 @@ const createStyles = (discSize: number) =>
     borderRadius: 5.5,
     backgroundColor: '#eef0f5',
     borderWidth: 2,
-    borderColor: colors.primary,
+    borderColor: darkColors.primary,
   },
   timeRow: {
     flexDirection: 'row',
@@ -841,7 +831,7 @@ const createStyles = (discSize: number) =>
     fontWeight: '400',
   },
   drawerItemNameActive: {
-    color: colors.primary,
+    color: darkColors.primary,
     fontWeight: '500',
   },
   drawerItemArtist: {
@@ -850,7 +840,7 @@ const createStyles = (discSize: number) =>
     marginTop: 2,
   },
   accentText: {
-    color: colors.primary,
+    color: darkColors.primary,
     fontWeight: '500',
   },
 });

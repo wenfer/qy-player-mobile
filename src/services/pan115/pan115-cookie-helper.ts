@@ -1,5 +1,20 @@
 export const PAN115_LOGIN_URL = 'https://115.com/';
 
+const PAN115_ALLOWED_HOST_RE = /^(?:[a-z0-9-]+\.)*115(?:cdn)?\.com$/i;
+
+export function isAllowedPan115LoginUrl(rawUrl: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (trimmed === 'about:blank') return true;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    return PAN115_ALLOWED_HOST_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const PAN115_COOKIE_URLS = [
   'https://115.com',
   'https://webapi.115.com',

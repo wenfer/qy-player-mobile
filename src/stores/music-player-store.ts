@@ -7,6 +7,7 @@ import { MusicTrackItem } from '../services/music-source/types';
 import { useMusicSourceStore } from '../services/music-source/music-source-store';
 import { resolveLxTrackStreamUrlDetailed } from '../services/music-source/lx-music-source';
 import { useLocalMusicStore } from '../services/music-source/local-music-store';
+import { guardProFeature, useLicenseStore } from '../stores/license-store';
 
 export interface MusicPlayerState {
   currentTrack: MusicTrackItem | null;
@@ -38,6 +39,8 @@ export interface MusicPlayerState {
   setupListeners: () => void;
   updateProgress: (currentTime: number, duration: number) => void;
 }
+
+let isAutoAdvancing = false;
 
 export const useMusicStore = create<MusicPlayerState>((set, get) => ({
   currentTrack: null,
@@ -98,6 +101,26 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
       });
     });
 
+    TrackPlayer.addEventListener(Event.PlaybackQueueEnded, async () => {
+      const { playlist, currentIndex, repeatMode, isShuffle } = get();
+      if (playlist.length === 0 || repeatMode === RepeatMode.Track || isAutoAdvancing) {
+        return;
+      }
+      const hasMoreTracks =
+        isShuffle || repeatMode === RepeatMode.Queue || currentIndex + 1 < playlist.length;
+      if (!hasMoreTracks) {
+        return;
+      }
+      isAutoAdvancing = true;
+      try {
+        await get().next();
+      } catch {
+        // Ignore auto-advance failures in background
+      } finally {
+        isAutoAdvancing = false;
+      }
+    });
+
     set({ isListenersAttached: true });
   },
 
@@ -119,6 +142,10 @@ export const useMusicStore = create<MusicPlayerState>((set, get) => ({
       song.ExternalLazyResolve &&
       song.ExternalSourceId
     ) {
+      if (!useLicenseStore.getState().hasFeature('lx-music-source')) {
+        guardProFeature('lx-music-source');
+        return;
+      }
       const lxCfg = useMusicSourceStore
         .getState()
         .sources.find((s) => s.id === song.ExternalSourceId && s.type === 'lx');

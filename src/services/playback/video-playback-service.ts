@@ -2,8 +2,6 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Brightness from 'expo-brightness';
 import { JellyfinClient, JellyfinItem } from '../api/jellyfin-client';
-import { PlaybackStrategyEngine, PlaybackStrategyResult } from './playback-strategy';
-import { VideoHdrType, AudioCodecType } from '../media-source/types';
 
 export type PlaybackStreamMode = 'direct' | 'transcode';
 
@@ -34,6 +32,7 @@ export class VideoPlaybackService {
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private hasReportedStart = false;
+  private isDestroyed = false;
 
   constructor(config: PlaybackSessionConfig) {
     this.client = config.client;
@@ -77,60 +76,22 @@ export class VideoPlaybackService {
   }
 
   /**
-   * Resolves device hardware decoding, HDR, and Audio Atmos fallback strategy
-   */
-  public getStrategy(): PlaybackStrategyResult {
-    const videoStream = this.item.MediaStreams?.find((s) => s.Type === 'Video');
-    const audioStream = this.item.MediaStreams?.find((s) => s.Type === 'Audio');
-
-    let hdrType: VideoHdrType = 'none';
-    const rangeType = videoStream?.VideoRangeType || '';
-    const profile = videoStream?.Profile || '';
-    if (rangeType.includes('DOVI') || profile.includes('Dolby Vision')) {
-      hdrType = 'dolby_vision';
-    } else if (rangeType.includes('HDR10')) {
-      hdrType = 'hdr10';
-    } else if (rangeType.includes('HLG')) {
-      hdrType = 'hlg';
-    }
-
-    let audioCodec: AudioCodecType = 'aac';
-    const rawAudio = (audioStream?.Codec || '').toLowerCase();
-    const spatial = audioStream?.AudioSpatialFormat || '';
-    if (rawAudio.includes('atmos') || spatial.includes('Atmos')) {
-      audioCodec = 'atmos';
-    } else if (rawAudio.includes('eac3') || rawAudio.includes('ec-3')) {
-      audioCodec = 'eac3';
-    } else if (rawAudio.includes('ac3')) {
-      audioCodec = 'ac3';
-    } else if (rawAudio.includes('dts')) {
-      audioCodec = 'dts';
-    } else if (rawAudio.includes('flac')) {
-      audioCodec = 'flac';
-    }
-
-    return PlaybackStrategyEngine.resolveStrategy({
-      url: this.getStreamUrl(),
-      isDirect: this.mode === 'direct',
-      hdrType,
-      audioCodec,
-    });
-  }
-
-  /**
    * Initializes playback environment:
    * - Keeps screen awake
    * - Reports playback start to server
    * - Starts 10s progress heartbeat
    */
   public async initialize(): Promise<void> {
+    if (this.isDestroyed) return;
     try {
       await activateKeepAwakeAsync('video-player');
     } catch {
       // Ignore keep-awake error in mock/simulator
     }
+    if (this.isDestroyed) return;
 
     await this.reportStart();
+    if (this.isDestroyed) return;
     this.startHeartbeat();
   }
 
@@ -138,7 +99,7 @@ export class VideoPlaybackService {
    * Reports playback start to Jellyfin/Emby server
    */
   public async reportStart(): Promise<void> {
-    if (this.hasReportedStart) return;
+    if (this.hasReportedStart || this.isDestroyed) return;
     try {
       const playMethod = this.mode === 'transcode' ? 'Transcode' : 'DirectPlay';
       await this.client.reportPlayingStart(
@@ -166,12 +127,13 @@ export class VideoPlaybackService {
    * Starts 10-second heartbeat interval (AC-VIDEO-03)
    */
   private startHeartbeat(): void {
+    if (this.isDestroyed) return;
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
     }
 
     this.heartbeatTimer = setInterval(async () => {
-      if (this.isFinished) return;
+      if (this.isDestroyed || this.isFinished) return;
       await this.sendProgressReport(false);
     }, 10000);
   }
@@ -214,6 +176,7 @@ export class VideoPlaybackService {
    * - Sends final stopped report
    */
   public async destroy(): Promise<void> {
+    this.isDestroyed = true;
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;

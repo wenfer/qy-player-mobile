@@ -100,14 +100,12 @@ export async function detectServer(
     const info = await testEndpoint(url, path);
     if (info) {
       const serverType = preferredType ?? determineServerType(info);
-      const shouldAppendEmby =
-        !preferredType &&
-        path === '/emby/system/info/public' &&
-        !url.toLowerCase().endsWith('/emby');
+      const canonicalUrl =
+        serverType === 'emby' ? url.replace(/\/+$/, '').replace(/\/emby$/i, '') : url;
       return {
         serverType,
         serverInfo: info,
-        normalizedUrl: shouldAppendEmby ? `${url}/emby` : url,
+        normalizedUrl: canonicalUrl,
       };
     }
   }

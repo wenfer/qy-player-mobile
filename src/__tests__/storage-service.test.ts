@@ -99,7 +99,7 @@ describe('AuthStorageService (Token Persistent Storage)', () => {
     // Verify plaintext token does NOT exist in raw storage string
     expect(rawStorage).not.toContain('"accessToken":"token_123"');
     // Verify encrypted prefix exists
-    expect(rawStorage).toContain('"accessToken":"enc:');
+    expect(rawStorage).toContain('"accessToken":"enc3:');
 
     // Transparently restores plaintext on getServers()
     const restored = AuthStorageService.getServers();
@@ -173,9 +173,9 @@ describe('CustomSourceStorageService (WebDAV / OpenList Mount Sources)', () => {
     // Plaintext password and token must NOT exist in raw storage
     expect(rawStorage).not.toContain('"password":"secret_password"');
     expect(rawStorage).not.toContain('"token":"openlist-token-xyz"');
-    // Encrypted prefix enc: must exist
-    expect(rawStorage).toContain('"password":"enc:');
-    expect(rawStorage).toContain('"token":"enc:');
+    // Encrypted prefix enc3: must exist
+    expect(rawStorage).toContain('"password":"enc3:');
+    expect(rawStorage).toContain('"token":"enc3:');
 
     // Restores original credentials transparently
     const restored = CustomSourceStorageService.getCustomSources();

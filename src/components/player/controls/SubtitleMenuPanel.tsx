@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors } from '../../../theme';
+import { darkColors as colors } from '../../../theme';
 import { SubtitleTrackOption } from '../../../services/playback/subtitle-helper';
 import {
   useSubtitleSettingsStore,

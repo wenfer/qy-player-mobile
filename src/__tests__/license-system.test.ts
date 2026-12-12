@@ -260,11 +260,11 @@ describe('Licensing Hub Client Integration', () => {
 
   describe('Feature Gate Logic', () => {
     it('evaluates fine-grained features when present and falls back to plan when empty', () => {
-      expect(hasFeature({ plan: 'free' }, 'danmaku')).toBe(false);
-      expect(hasFeature({ plan: 'pro' }, 'danmaku')).toBe(true);
-      expect(hasFeature({ plan: 'pro', features: [] }, 'danmaku')).toBe(true);
-      expect(hasFeature({ plan: 'pro', features: ['danmaku'] }, 'danmaku')).toBe(true);
-      expect(hasFeature({ plan: 'pro', features: ['danmaku'] }, 'dlna-cast')).toBe(false);
+      expect(hasFeature({ plan: 'free' }, 'lx-music-source')).toBe(false);
+      expect(hasFeature({ plan: 'pro' }, 'lx-music-source')).toBe(true);
+      expect(hasFeature({ plan: 'pro', features: [] }, 'lx-music-source')).toBe(true);
+      expect(hasFeature({ plan: 'pro', features: ['lx-music-source'] }, 'lx-music-source')).toBe(true);
+      expect(hasFeature({ plan: 'pro', features: ['lx-music-source'] }, 'dual-subtitles')).toBe(false);
     });
   });
 
@@ -510,16 +510,16 @@ describe('Licensing Hub Client Integration', () => {
       expect(useLicenseStore.getState().pendingFeature).toBe('unlimited-servers');
 
       useLicenseStore.getState().closeModal();
-      expect(guardProFeature('danmaku')).toBe(false);
+      expect(guardProFeature('lx-music-source')).toBe(false);
       expect(useLicenseStore.getState().modalOpen).toBe(true);
-      expect(useLicenseStore.getState().pendingFeature).toBe('danmaku');
+      expect(useLicenseStore.getState().pendingFeature).toBe('lx-music-source');
 
       useLicenseStore.setState((s) => ({
         status: { ...s.status, plan: 'pro', isPro: true },
         modalOpen: false,
         pendingFeature: null,
       }));
-      expect(guardProFeature('danmaku')).toBe(true);
+      expect(guardProFeature('lx-music-source')).toBe(true);
       expect(guardAddServer(5)).toBe(true);
     });
   });

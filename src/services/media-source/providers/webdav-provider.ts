@@ -6,6 +6,7 @@
 
 import { WebDavClient, WebDavConfig, WebDavItem } from '../../webdav/webdav-client';
 import {
+  DirectoryQueryOptions,
   IMediaSourceProvider,
   MediaSourceType,
   UnifiedDirectoryResult,
@@ -31,7 +32,10 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
     return this.client.probe('/');
   }
 
-  public async getDirectory(path = '/'): Promise<UnifiedDirectoryResult> {
+  public async getDirectory(
+    path = '/',
+    options?: DirectoryQueryOptions
+  ): Promise<UnifiedDirectoryResult> {
     const rawItems = await this.client.listDirectory(path);
     const nfoSettings = NfoSettingsStorageService.getSettings();
 
@@ -56,7 +60,7 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
       }
     }
 
-    // 2. Fetch and parse NFO metadata if enabled
+    // 2. Fetch and parse NFO metadata if enabled (bounded concurrency = 4)
     const parsedNfoMap = new Map<string, NfoMetadata>();
     if (nfoSettings.enableNfoScraping) {
       const videoItems = rawItems.filter((i) => i.mediaCategory === 'video');
@@ -70,29 +74,49 @@ export class WebDavSourceProvider implements IMediaSourceProvider {
         }
       }
 
-      await Promise.allSettled(
-        Array.from(nfosToFetch.values()).map(async (nfoFile) => {
-          try {
-            const xml = await this.client.getFileText(nfoFile.href);
-            const metadata = parseNfo(xml);
-            parsedNfoMap.set(nfoFile.href, metadata);
-          } catch {
-            // Gracefully ignore fetch/parse failures
-          }
-        })
-      );
+      const nfoList = Array.from(nfosToFetch.values());
+      const CONCURRENCY = 4;
+      for (let i = 0; i < nfoList.length; i += CONCURRENCY) {
+        const batch = nfoList.slice(i, i + CONCURRENCY);
+        await Promise.allSettled(
+          batch.map(async (nfoFile) => {
+            try {
+              const xml = await this.client.getFileText(nfoFile.href);
+              const metadata = parseNfo(xml);
+              parsedNfoMap.set(nfoFile.href, metadata);
+            } catch {
+              // Gracefully ignore fetch/parse failures
+            }
+          })
+        );
+      }
     }
 
-    const items: UnifiedMediaItem[] = rawItems
+    const allItems: UnifiedMediaItem[] = rawItems
       .filter((i) => i.isDirectory || i.mediaCategory === 'video' || i.mediaCategory === 'audio')
       .map((item) =>
         this.toUnifiedItem(item, imageMap, nfoMap, parsedNfoMap, globalNfoItem, nfoSettings)
       );
 
+    if (options?.limit && options.limit > 0) {
+      const page = Math.max(1, options.page ?? 1);
+      const start = (page - 1) * options.limit;
+      const pagedItems = allItems.slice(start, start + options.limit);
+      return {
+        currentPath: path,
+        items: pagedItems,
+        totalCount: allItems.length,
+        hasMore: start + options.limit < allItems.length,
+        page,
+      };
+    }
+
     return {
       currentPath: path,
-      items,
-      totalCount: items.length,
+      items: allItems,
+      totalCount: allItems.length,
+      hasMore: false,
+      page: 1,
     };
   }
 

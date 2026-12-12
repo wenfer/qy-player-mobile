@@ -13,6 +13,8 @@ export interface SubtitleTrackOption {
   isForced?: boolean;
   streamIndex?: number;
   codec?: string;
+  externalUri?: string;
+  mimeType?: string;
 }
 
 const CHINESE_LANG_PREFIXES = [
@@ -263,10 +265,12 @@ export function mergeTextTracks(
     return existing;
   }
 
-  return detected.map((track, idx) => {
+  const merged: SubtitleTrackOption[] = detected.map((track, idx) => {
     const trackIndex = track.index !== undefined ? track.index : idx;
     const matchedExisting = existing.find(
-      (e) => e.index === trackIndex || (track.language && e.language === track.language)
+      (e) =>
+        !e.externalUri &&
+        (e.index === trackIndex || (track.language && e.language === track.language))
     );
 
     return {
@@ -275,6 +279,23 @@ export function mergeTextTracks(
       language: matchedExisting?.language || track.language,
       isDefault: matchedExisting?.isDefault ?? Boolean(track.selected),
       isForced: matchedExisting?.isForced ?? false,
+      ...(matchedExisting?.streamIndex !== undefined
+        ? { streamIndex: matchedExisting.streamIndex }
+        : {}),
+      ...(matchedExisting?.codec ? { codec: matchedExisting.codec } : {}),
     };
   });
+
+  const externalTracks = existing.filter((e) => Boolean(e.externalUri));
+  for (const ext of externalTracks) {
+    const alreadyPresent = merged.some((m) => m.title === ext.title);
+    if (!alreadyPresent) {
+      merged.push({
+        ...ext,
+        index: merged.length,
+      });
+    }
+  }
+
+  return merged;
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { storageService } from './storage-service';
+import { deobfuscateCredential, obfuscateCredential } from './credential-security';
 
 export interface TraktSyncConfig {
   enabled: boolean;
@@ -10,19 +11,8 @@ export interface TraktSyncConfig {
   lastSyncAt?: number;
 }
 
-export interface DoubanSyncConfig {
-  enabled: boolean;
-  apiKey?: string;
-  cookie?: string;
-  showDoubanRating: boolean;
-  showDoubanReviews: boolean;
-  autoSyncWatched: boolean;
-  lastSyncAt?: number;
-}
-
 export interface SyncSettings {
   trakt: TraktSyncConfig;
-  douban: DoubanSyncConfig;
 }
 
 const SYNC_SETTINGS_KEY = 'sync_trakt_douban_settings';
@@ -35,16 +25,8 @@ export const DEFAULT_TRAKT_CONFIG: TraktSyncConfig = {
   scrobbleThresholdPercent: 80,
 };
 
-export const DEFAULT_DOUBAN_CONFIG: DoubanSyncConfig = {
-  enabled: true,
-  showDoubanRating: true,
-  showDoubanReviews: true,
-  autoSyncWatched: false,
-};
-
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   trakt: DEFAULT_TRAKT_CONFIG,
-  douban: DEFAULT_DOUBAN_CONFIG,
 };
 
 export class SyncSettingsStorageService {
@@ -53,9 +35,15 @@ export class SyncSettingsStorageService {
     if (!raw) return { ...DEFAULT_SYNC_SETTINGS };
     try {
       const parsed = JSON.parse(raw);
+      const traktRaw = parsed.trakt || {};
       return {
-        trakt: { ...DEFAULT_TRAKT_CONFIG, ...(parsed.trakt || {}) },
-        douban: { ...DEFAULT_DOUBAN_CONFIG, ...(parsed.douban || {}) },
+        trakt: {
+          ...DEFAULT_TRAKT_CONFIG,
+          ...traktRaw,
+          accessToken: traktRaw.accessToken
+            ? deobfuscateCredential(traktRaw.accessToken)
+            : '',
+        },
       };
     } catch {
       return { ...DEFAULT_SYNC_SETTINGS };
@@ -66,15 +54,21 @@ export class SyncSettingsStorageService {
     const current = this.getSettings();
     const updated: SyncSettings = {
       trakt: { ...current.trakt, ...(settings.trakt || {}) },
-      douban: { ...current.douban, ...(settings.douban || {}) },
     };
-    storageService.preferences.setString(SYNC_SETTINGS_KEY, JSON.stringify(updated));
+    const secured: SyncSettings = {
+      trakt: {
+        ...updated.trakt,
+        accessToken: updated.trakt.accessToken
+          ? obfuscateCredential(updated.trakt.accessToken)
+          : '',
+      },
+    };
+    storageService.preferences.setString(SYNC_SETTINGS_KEY, JSON.stringify(secured));
   }
 }
 
 export interface SyncSettingsStore extends SyncSettings {
   updateTraktConfig: (config: Partial<TraktSyncConfig>) => void;
-  updateDoubanConfig: (config: Partial<DoubanSyncConfig>) => void;
   resetSettings: () => void;
 }
 
@@ -87,18 +81,8 @@ export const useSyncSettingsStore = create<SyncSettingsStore>((set, get) => {
     updateTraktConfig: (config: Partial<TraktSyncConfig>) => {
       const currentTrakt = get().trakt;
       const newTrakt = { ...currentTrakt, ...config };
-      const currentDouban = get().douban;
-      const updated: SyncSettings = { trakt: newTrakt, douban: currentDouban };
+      const updated: SyncSettings = { trakt: newTrakt };
       set({ trakt: newTrakt });
-      SyncSettingsStorageService.saveSettings(updated);
-    },
-
-    updateDoubanConfig: (config: Partial<DoubanSyncConfig>) => {
-      const currentDouban = get().douban;
-      const newDouban = { ...currentDouban, ...config };
-      const currentTrakt = get().trakt;
-      const updated: SyncSettings = { trakt: currentTrakt, douban: newDouban };
-      set({ douban: newDouban });
       SyncSettingsStorageService.saveSettings(updated);
     },
 

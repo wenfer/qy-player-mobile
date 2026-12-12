@@ -227,6 +227,28 @@ describe('Music Sources (Subsonic & LX Music)', () => {
       });
     });
 
+    it('parses real-world nested Kuwo search objects and decodes HTML entities', () => {
+      const raw = `{'TOTAL':'2','abslist':[{'AARTIST':'','ALBUM':'','DC_TARGETID':'474678847','DURATION':'210','MUSICRID':'MUSIC_474678847','SONGNAME':'花海&nbsp;(DJ&nbsp;阿若版)','ARTIST':'周杰伦&amp;朋友','SUBLIST':[],'audiobookpayinfo':{'download':'0','play':'0'},'mvpayinfo':{'down':'0','download':'0','play':'0','vid':'0'},'payInfo':{'cannotDownload':'0','feeType':{'album':'0','song':'0'},'paytagindex':{'H':1,'S':2}},'web_albumpic_short':''},{'ALBUM':'叶惠美','DC_TARGETID':'228908','DURATION':'269','SONGNAME':'晴天&#39;Live&#39;','ARTIST':'周杰伦','payInfo':{'feeType':{'song':'1'}},'web_albumpic_short':'120/5/6/7.jpg'}]}`;
+      const list = parseKuwoSearchResponse(raw);
+      expect(list).toHaveLength(2);
+      expect(list[0]).toEqual({
+        mid: '474678847',
+        name: '花海 (DJ 阿若版)',
+        singer: '周杰伦&朋友',
+        album: undefined,
+        durationSec: 210,
+        artworkUrl: undefined,
+      });
+      expect(list[1]).toEqual({
+        mid: '228908',
+        name: "晴天'Live'",
+        singer: '周杰伦',
+        album: '叶惠美',
+        durationSec: 269,
+        artworkUrl: 'https://img1.kuwo.cn/star/albumcover/120/5/6/7.jpg',
+      });
+    });
+
     it('aborts fetchAndParseLxMusicSource when AbortSignal triggers', async () => {
       const controller = new AbortController();
       globalThis.fetch = jest.fn((_url: string, init?: RequestInit) => {

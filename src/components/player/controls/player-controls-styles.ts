@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
-import { colors } from '../../../theme';
+import { darkColors as colors } from '../../../theme';
 
 export function getRightMenuContainerStyle(
   isLandscapeDrawer: boolean,
@@ -743,50 +743,24 @@ export const playerControlsStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  danmakuHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    paddingHorizontal: 4,
-  },
-  danmakuSwitchBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  danmakuSwitchBtnActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.25)',
-    borderWidth: 1,
-    borderColor: '#60A5FA',
-  },
-  danmakuSwitchText: {
-    color: '#9ca3af',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  danmakuSwitchTextActive: {
-    color: '#93C5FD',
-  },
-  danmakuSettingSection: {
+  settingSection: {
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: 'rgba(238, 240, 245, 0.08)',
   },
-  danmakuSectionLabel: {
+  sectionLabel: {
     color: '#9ca3af',
     fontSize: 11,
     fontWeight: '600',
     marginBottom: 6,
     paddingHorizontal: 4,
   },
-  danmakuOptionRow: {
+  optionRow: {
     flexDirection: 'row',
     gap: 6,
   },
-  danmakuOptionPill: {
+  optionPill: {
     flex: 1,
     backgroundColor: '#181c26',
     paddingVertical: 5,
@@ -794,42 +768,17 @@ export const playerControlsStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  danmakuOptionPillActive: {
+  optionPillActive: {
     backgroundColor: 'rgba(59, 130, 246, 0.25)',
     borderWidth: 1,
     borderColor: '#60A5FA',
   },
-  danmakuOptionText: {
+  optionText: {
     color: '#9ca3af',
     fontSize: 11,
     fontWeight: '500',
   },
-  danmakuOptionTextActive: {
-    color: '#93C5FD',
-    fontWeight: '600',
-  },
-  danmakuRowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  danmakuToggleBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  danmakuToggleBtnActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.25)',
-    borderWidth: 1,
-    borderColor: '#60A5FA',
-  },
-  danmakuToggleText: {
-    color: '#9ca3af',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  danmakuToggleTextActive: {
+  optionTextActive: {
     color: '#93C5FD',
     fontWeight: '600',
   },
@@ -984,102 +933,6 @@ export const playerControlsStyles = StyleSheet.create({
     color: '#34D399',
     fontSize: 12,
     fontWeight: '600',
-  },
-  abRepeatBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: 'rgba(20, 24, 33, 0.92)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-  },
-  abStatusGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  abBarTitle: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  abControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  abPointBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 5,
-  },
-  abPointBtnActive: {
-    backgroundColor: 'rgba(52, 211, 153, 0.25)',
-    borderWidth: 1,
-    borderColor: '#34D399',
-  },
-  abPointBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  abFineTuneGroup: {
-    flexDirection: 'row',
-    gap: 3,
-  },
-  abFineTuneBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  abFineTuneText: {
-    color: '#c5c9d3',
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  abClearBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 5,
-  },
-  abClearText: {
-    color: '#EF4444',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  seekBarABHighlight: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(52, 211, 153, 0.45)',
-    borderRadius: 2,
-  },
-  seekBarABMarker: {
-    position: 'absolute',
-    top: -5,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#34D399',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: -7,
-    zIndex: 10,
-  },
-  seekBarABMarkerText: {
-    color: '#000000',
-    fontSize: 9,
-    fontWeight: '900',
   },
   seekBarBookmarkMarker: {
     position: 'absolute',

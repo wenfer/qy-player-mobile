@@ -1,4 +1,10 @@
 import { JellyfinItem } from '../services/api/jellyfin-client';
+import {
+  sortEpisodes,
+  findNextUnplayedEpisode,
+  resolveEpisodeNavigation,
+  calculateEpisodeProgressPercent,
+} from '../core/utils/media-navigation-helpers';
 
 describe('Series Episode Selection (倒序、网格/列表排列、无预览图)', () => {
   const sampleEpisodes: JellyfinItem[] = [
@@ -37,103 +43,46 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
   ];
 
   it('should default to descending order (倒序: 4 -> 3 -> 2 -> 1)', () => {
-    const isDescending = true;
-    const displayed = isDescending
-      ? [...sampleEpisodes].sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))
-      : [...sampleEpisodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-
+    const displayed = sortEpisodes(sampleEpisodes, true);
     expect(displayed.map((e) => e.IndexNumber)).toEqual([4, 3, 2, 1]);
     expect(displayed[0].IndexNumber).toBe(4);
     expect(displayed[3].IndexNumber).toBe(1);
   });
 
   it('should allow toggling between 倒序 (descending) and 正序 (ascending)', () => {
-    let isDescending = true;
+    const desc = sortEpisodes(sampleEpisodes, true);
+    expect(desc.map((e) => e.IndexNumber)).toEqual([4, 3, 2, 1]);
 
-    // Default: descending
-    let displayed = isDescending
-      ? [...sampleEpisodes].sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))
-      : [...sampleEpisodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-    expect(displayed.map((e) => e.IndexNumber)).toEqual([4, 3, 2, 1]);
-
-    // User toggles to ascending
-    isDescending = false;
-    displayed = isDescending
-      ? [...sampleEpisodes].sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))
-      : [...sampleEpisodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-    expect(displayed.map((e) => e.IndexNumber)).toEqual([1, 2, 3, 4]);
+    const asc = sortEpisodes(sampleEpisodes, false);
+    expect(asc.map((e) => e.IndexNumber)).toEqual([1, 2, 3, 4]);
   });
 
   it('should maintain chronological nextEpisode even when selecting from descending view', () => {
-    const chronological = [...sampleEpisodes].sort(
-      (a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0)
-    );
-
-    // User clicks episode 2 from the descending list
+    const chronological = sortEpisodes(sampleEpisodes, false);
     const clickedEp = sampleEpisodes.find((e) => e.IndexNumber === 2)!;
-    const chronoIdx = chronological.findIndex((e) => e.Id === clickedEp.Id);
-    const nextEp = chronoIdx >= 0 ? chronological[chronoIdx + 1] : undefined;
+    const nav = resolveEpisodeNavigation(clickedEp.Id, chronological);
 
     // Next episode must be Ep 3, NOT Ep 1!
-    expect(nextEp?.IndexNumber).toBe(3);
-    expect(nextEp?.Name).toBe('第 3 集 决战之夜');
+    expect(nav.nextEpisode?.IndexNumber).toBe(3);
+    expect(nav.nextEpisode?.Name).toBe('第 3 集 决战之夜');
   });
 
   it('should correctly locate the next unplayed episode for main play button', () => {
-    const chronological = [...sampleEpisodes].sort(
-      (a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0)
-    );
+    const chronological = sortEpisodes(sampleEpisodes, false);
+    const result = findNextUnplayedEpisode(chronological);
 
-    // Ep 1 & 2 are played, Ep 3 is unplayed (in progress)
-    const targetIdx = chronological.findIndex((ep) => !ep.UserData?.Played);
-    expect(targetIdx).toBe(2);
-
-    const targetEp = chronological[targetIdx];
-    const nextEp = chronological[targetIdx + 1];
-
-    expect(targetEp.IndexNumber).toBe(3);
-    expect(nextEp?.IndexNumber).toBe(4);
+    expect(result.targetIndex).toBe(2);
+    expect(result.targetEpisode?.IndexNumber).toBe(3);
+    expect(result.nextEpisode?.IndexNumber).toBe(4);
   });
 
-  it('should support viewMode toggle between grid and list', () => {
-    let viewMode: 'grid' | 'list' = 'grid';
-    expect(viewMode).toBe('grid');
-
-    viewMode = viewMode === 'grid' ? 'list' : 'grid';
-    expect(viewMode).toBe('list');
-
-    viewMode = viewMode === 'grid' ? 'list' : 'grid';
-    expect(viewMode).toBe('grid');
-  });
-
-  it('should calculate playback progress percentage accurately', () => {
+  it('should calculate playback progress percentage accurately and clamp to [0, 100]', () => {
     const ep3 = sampleEpisodes[2];
-    const playedTicks = ep3.UserData?.PlaybackPositionTicks || 0;
-    const runTimeTicks = ep3.RunTimeTicks || 0;
-
-    const progressPercent = Math.min(100, Math.max(0, (playedTicks / runTimeTicks) * 100));
-    expect(progressPercent).toBe(50);
+    expect(calculateEpisodeProgressPercent(ep3)).toBe(50);
+    expect(calculateEpisodeProgressPercent({ Id: 'empty', Name: 'Empty', Type: 'Episode' })).toBe(0);
   });
 
   describe('Previous & Next Episode Navigation Controls in Player', () => {
-    const resolveEpisodeNavigation = (
-      currentId: string,
-      episodes: JellyfinItem[]
-    ) => {
-      const idx = episodes.findIndex((e) => e.Id === currentId);
-      const isSeries = Boolean(episodes && episodes.length > 0);
-      const prevEpisode = idx > 0 ? episodes[idx - 1] : undefined;
-      const nextEpisode = idx >= 0 && idx + 1 < episodes.length ? episodes[idx + 1] : undefined;
-      return {
-        isSeries,
-        currentIndex: idx,
-        hasPreviousEpisode: Boolean(prevEpisode),
-        hasNextEpisode: Boolean(nextEpisode),
-        prevEpisode,
-        nextEpisode,
-      };
-    };
-
     it('should disable "上一集" and enable "下一集" when playing the first episode', () => {
       const nav = resolveEpisodeNavigation('ep_1', sampleEpisodes);
       expect(nav.isSeries).toBe(true);
@@ -167,11 +116,9 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
     it('should correctly transition playback state when clicking "下一集"', () => {
       let activeEp = sampleEpisodes[1]; // Ep 2
       let nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
-
       expect(activeEp.IndexNumber).toBe(2);
       expect(nav.nextEpisode?.IndexNumber).toBe(3);
 
-      // User clicks "下一集"
       if (nav.hasNextEpisode && nav.nextEpisode) {
         activeEp = nav.nextEpisode;
       }
@@ -185,11 +132,9 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
     it('should correctly transition playback state when clicking "上一集"', () => {
       let activeEp = sampleEpisodes[2]; // Ep 3
       let nav = resolveEpisodeNavigation(activeEp.Id, sampleEpisodes);
-
       expect(activeEp.IndexNumber).toBe(3);
       expect(nav.prevEpisode?.IndexNumber).toBe(2);
 
-      // User clicks "上一集"
       if (nav.hasPreviousEpisode && nav.prevEpisode) {
         activeEp = nav.prevEpisode;
       }
@@ -201,11 +146,9 @@ describe('Series Episode Selection (倒序、网格/列表排列、无预览图)
     });
 
     it('should allow arbitrary episode selection from in-player episode drawer', () => {
-      // User is currently watching Ep 1
       let activeEp = sampleEpisodes[0];
       expect(activeEp.IndexNumber).toBe(1);
 
-      // User opens drawer and taps Ep 4 directly
       const targetEp = sampleEpisodes.find((e) => e.IndexNumber === 4);
       expect(targetEp).toBeDefined();
       activeEp = targetEp!;

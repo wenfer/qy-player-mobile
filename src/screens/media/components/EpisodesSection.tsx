@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { JellyfinItem } from '../../../services/api/jellyfin-client';
+import { buildEpisodeRanges } from '../../../core/utils/media-navigation-helpers';
 import { useDownloadStore } from '../../../services/storage/download-store';
 import { ThemeColors, useAppTheme } from '../../../theme';
 
@@ -62,6 +63,24 @@ export const EpisodesSection: React.FC<EpisodesSectionProps> = ({
   const { colors, isDark } = useAppTheme();
   const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const getItemDownload = useDownloadStore((s) => s.getItemDownload);
+
+  const ranges = React.useMemo(
+    () => buildEpisodeRanges(displayedEpisodes, 50, 60),
+    [displayedEpisodes]
+  );
+  const [activeRangeIndex, setActiveRangeIndex] = React.useState(0);
+  const rangeResetKey = `${selectedSeasonId ?? ''}|${isDescending}`;
+  const [prevRangeResetKey, setPrevRangeResetKey] = React.useState(rangeResetKey);
+  if (prevRangeResetKey !== rangeResetKey) {
+    setPrevRangeResetKey(rangeResetKey);
+    setActiveRangeIndex(0);
+  }
+  const safeRangeIndex =
+    ranges.length > 0 ? Math.min(activeRangeIndex, ranges.length - 1) : 0;
+  const activeRange = ranges.length > 0 ? ranges[safeRangeIndex] : null;
+  const visibleEpisodes = activeRange
+    ? displayedEpisodes.slice(activeRange.startIndex, activeRange.endIndex)
+    : displayedEpisodes;
 
   return (
     <View style={[styles.seriesSection, isWideSplit && styles.seriesSectionSplitCard]}>
@@ -192,6 +211,36 @@ export const EpisodesSection: React.FC<EpisodesSectionProps> = ({
         </ScrollView>
       )}
 
+      {/* Episode range pills for large series (>60 episodes) */}
+      {ranges.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.seasonsScroll}
+        >
+          {ranges.map((bucket, idx) => {
+            const isSelected = idx === safeRangeIndex;
+            return (
+              <TouchableOpacity
+                key={bucket.label}
+                style={[styles.seasonPill, isSelected && styles.seasonPillActive]}
+                onPress={() => setActiveRangeIndex(idx)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.seasonPillText,
+                    isSelected && styles.seasonPillTextActive,
+                  ]}
+                >
+                  {bucket.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+
       {/* Episode list */}
       {isLoadingEpisodes ? (
         <View style={styles.episodesLoading}>
@@ -209,7 +258,7 @@ export const EpisodesSection: React.FC<EpisodesSectionProps> = ({
         </View>
       ) : viewMode === 'grid' ? (
         <View style={[styles.episodesGridContainer, { gap: gridGap }]}>
-          {displayedEpisodes.map((ep, idx) => {
+          {visibleEpisodes.map((ep, idx) => {
             const isWatched = Boolean(ep.UserData?.Played);
             const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
             const runTimeTicks = ep.RunTimeTicks || 0;
@@ -242,7 +291,7 @@ export const EpisodesSection: React.FC<EpisodesSectionProps> = ({
                     ]}
                     numberOfLines={1}
                   >
-                    {ep.IndexNumber ?? idx + 1}
+                    {ep.IndexNumber ?? (activeRange ? activeRange.startIndex + idx + 1 : idx + 1)}
                   </Text>
 
                   {showSub ? (
@@ -284,7 +333,7 @@ export const EpisodesSection: React.FC<EpisodesSectionProps> = ({
         </View>
       ) : (
         <View style={styles.episodesListContainer}>
-          {displayedEpisodes.map((ep, idx) => {
+          {visibleEpisodes.map((ep, idx) => {
             const isWatched = Boolean(ep.UserData?.Played);
             const playbackTicks = ep.UserData?.PlaybackPositionTicks || 0;
             const runTimeTicks = ep.RunTimeTicks || 0;

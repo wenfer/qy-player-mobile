@@ -9,7 +9,7 @@
  *
  * CHROME_PATH env var overrides the browser binary.
  */
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -18,9 +18,23 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_PNG = path.join(ROOT, 'assets/brand');
 const OUT_SVG = path.join(OUT_PNG, 'svg');
 const TMP = path.join(ROOT, '.tmp-export');
-const CHROME =
-  process.env.CHROME_PATH ||
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+function resolveChromeBinary() {
+  if (process.env.CHROME_PATH) {
+    return process.env.CHROME_PATH;
+  }
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  ];
+  return candidates.find((p) => existsSync(p)) || candidates[0];
+}
+
+const CHROME = resolveChromeBinary();
 
 const r = (n) => Math.round(n * 100) / 100;
 

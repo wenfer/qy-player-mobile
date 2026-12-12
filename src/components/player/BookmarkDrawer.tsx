@@ -16,7 +16,7 @@ import {
   formatBookmarkTime,
 } from '../../services/storage/bookmark-store';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { darkColors as colors } from '../../theme';
 
 interface BookmarkDrawerProps {
   visible: boolean;

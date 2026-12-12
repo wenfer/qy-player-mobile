@@ -248,7 +248,7 @@ export class Pan115Client {
           onTimeout: () => controller.abort(),
         }
       );
-      if (res.data?.state === true || res.data?.data) {
+      if (res.data?.state === true) {
         return true;
       }
       return false;
@@ -268,18 +268,27 @@ export class Pan115Client {
       throw new Error('115 网盘未登录，请先登录');
     }
 
-    const res = await this.axiosClient.get('https://webapi.115.com/files', {
-      params: {
-        aid: 1,
-        cid,
-        o: 'user_ptime',
-        asc: 0,
-        offset,
-        show_dir: 1,
-        limit,
-        format: 'json',
-      },
-    });
+    const controller = new AbortController();
+    const res = await withTimeout(
+      this.axiosClient.get('https://webapi.115.com/files', {
+        params: {
+          aid: 1,
+          cid,
+          o: 'user_ptime',
+          asc: 0,
+          offset,
+          show_dir: 1,
+          limit,
+          format: 'json',
+        },
+        signal: controller.signal,
+      }),
+      15000,
+      {
+        onTimeout: () => controller.abort(),
+        message: '加载 115 目录超时，请检查网络连接',
+      }
+    );
 
     if (res.data?.state === false) {
       throw new Error(res.data?.error || res.data?.msg || '加载 115 目录失败');
@@ -327,9 +336,18 @@ export class Pan115Client {
       throw new Error('115 网盘未登录');
     }
 
-    const res = await this.axiosClient.get('https://webapi.115.com/files/download', {
-      params: { pickcode },
-    });
+    const controller = new AbortController();
+    const res = await withTimeout(
+      this.axiosClient.get('https://webapi.115.com/files/download', {
+        params: { pickcode },
+        signal: controller.signal,
+      }),
+      15000,
+      {
+        onTimeout: () => controller.abort(),
+        message: '获取 115 直链超时，请检查网络连接',
+      }
+    );
 
     const fileUrl = res.data?.file_url;
     if (!fileUrl) {
@@ -339,7 +357,7 @@ export class Pan115Client {
     return {
       downloadUrl: fileUrl,
       headers: {
-        'User-Agent': '115disk',
+        'User-Agent': DEFAULT_UA,
         Cookie: this.cookies,
       },
     };
@@ -350,11 +368,19 @@ export class Pan115Client {
    */
   public async fetchNfoContent(pickcode: string): Promise<string> {
     const { downloadUrl, headers } = await this.getFileDownloadUrl(pickcode);
-    const res = await axios.get<string>(downloadUrl, {
-      responseType: 'text',
-      timeout: 10000,
-      headers,
-    });
+    const controller = new AbortController();
+    const res = await withTimeout(
+      axios.get<string>(downloadUrl, {
+        responseType: 'text',
+        timeout: 10000,
+        headers,
+        signal: controller.signal,
+      }),
+      10000,
+      {
+        onTimeout: () => controller.abort(),
+      }
+    );
     return res.data;
   }
 
@@ -388,6 +414,9 @@ export class Pan115Client {
     });
 
     const results: Pan115MediaItem[] = [];
+    const nfoSettings = NfoSettingsStorageService.getSettings();
+    const nfoCache = new Map<string, NfoMetadata | undefined>();
+    const MAX_DISTINCT_NFO_FETCHES = 15;
 
     for (const video of videoFiles) {
       const baseName = video.name.substring(0, video.name.lastIndexOf('.')) || video.name;
@@ -409,14 +438,19 @@ export class Pan115Client {
       });
       const targetPoster = specificPoster || globalPoster;
 
-      const nfoSettings = NfoSettingsStorageService.getSettings();
       let nfoMetadata: NfoMetadata | undefined;
       if (targetNfo && nfoSettings.enableNfoScraping) {
-        try {
-          const xml = await this.fetchNfoContent(targetNfo.pickcode);
-          nfoMetadata = parseNfo(xml);
-        } catch {
-          // Fallback if NFO fetch fails
+        if (nfoCache.has(targetNfo.pickcode)) {
+          nfoMetadata = nfoCache.get(targetNfo.pickcode);
+        } else if (nfoCache.size < MAX_DISTINCT_NFO_FETCHES) {
+          try {
+            const xml = await this.fetchNfoContent(targetNfo.pickcode);
+            nfoMetadata = parseNfo(xml);
+          } catch {
+            // Fallback if NFO fetch fails
+            nfoMetadata = undefined;
+          }
+          nfoCache.set(targetNfo.pickcode, nfoMetadata);
         }
       }
 

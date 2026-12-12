@@ -13,11 +13,14 @@ describe('OpenListClient', () => {
 
     expect(client.getToken()).toBe('test_token_123');
 
-    // Mock getFileDetail failure to test fallback to /d direct URL
+    // Mock getFileDetail failure to test fallback to /d direct URL without leaking JWT as ?sign=
     (globalThis as any).fetch = jest.fn().mockRejectedValue(new Error('Network error'));
 
     const streamUrl = await client.getStreamUrl('/movies/Inception.mp4');
-    expect(streamUrl).toBe('https://alist.test/d/movies/Inception.mp4?sign=test_token_123');
+    expect(streamUrl).toBe('https://alist.test/d/movies/Inception.mp4');
+
+    const encodedUrl = await client.getStreamUrl('/电影/肖申克 #1.mkv');
+    expect(encodedUrl).toBe('https://alist.test/d/%E7%94%B5%E5%BD%B1/%E8%82%96%E7%94%B3%E5%85%8B%20%231.mkv');
   });
 
   it('lists directory files and converts to OpenListFileItem', async () => {

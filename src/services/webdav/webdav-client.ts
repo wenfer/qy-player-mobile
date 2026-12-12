@@ -29,8 +29,11 @@ const AUDIO_EXTENSIONS = new Set(['mp3', 'flac', 'wav', 'aac', 'm4a', 'ogg', 'op
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']);
 
 function toBase64(input: string): string {
+  const utf8Binary = encodeURIComponent(input).replace(/%([0-9A-F]{2})/g, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16))
+  );
   if (typeof btoa === 'function') {
-    return btoa(input);
+    return btoa(utf8Binary);
   }
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
   let output = '';
@@ -38,11 +41,12 @@ function toBase64(input: string): string {
   let charCode: number;
   let map = chars;
 
-  for (let i = 0; input.charAt(i | 0) || (map = '=', i % 1); output += map.charAt(63 & block >> 8 - (i % 1) * 8)) {
-    charCode = input.charCodeAt((i += 3 / 4));
-    if (charCode > 0xff) {
-      throw new Error('Invalid character for base64');
-    }
+  for (
+    let i = 0;
+    utf8Binary.charAt(i | 0) || ((map = '='), i % 1);
+    output += map.charAt(63 & (block >> (8 - (i % 1) * 8)))
+  ) {
+    charCode = utf8Binary.charCodeAt((i += 3 / 4));
     block = (block << 8) | charCode;
   }
   return output;
@@ -77,9 +81,42 @@ export class WebDavClient {
     return headers;
   }
 
+  private getBasePath(): string {
+    const match = this.baseUrl.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+(\/[^?#]*)/);
+    return (match?.[1] || '').replace(/\/+$/, '');
+  }
+
+  private encodePathSegments(path: string): string {
+    const hasTrailingSlash = path.length > 1 && path.endsWith('/');
+    const encoded = path
+      .split('/')
+      .filter((seg) => seg.length > 0)
+      .map((seg) => {
+        let decoded = seg;
+        try {
+          decoded = decodeURIComponent(seg);
+        } catch {
+          // Keep raw segment if malformed percent encoding
+        }
+        return encodeURIComponent(decoded);
+      })
+      .join('/');
+    if (!encoded) return '/';
+    return `/${encoded}${hasTrailingSlash ? '/' : ''}`;
+  }
+
   public buildStreamUrl(path: string): string {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    return `${this.baseUrl}${normalizedPath}`;
+    const basePath = this.getBasePath();
+    let relativePath = normalizedPath;
+    if (basePath) {
+      if (normalizedPath === basePath || normalizedPath === `${basePath}/`) {
+        relativePath = '/';
+      } else if (normalizedPath.startsWith(`${basePath}/`)) {
+        relativePath = normalizedPath.slice(basePath.length);
+      }
+    }
+    return `${this.baseUrl}${this.encodePathSegments(relativePath)}`;
   }
 
   /**
@@ -188,43 +225,66 @@ export class WebDavClient {
    */
   public parseMultiStatus(xml: string, requestedPath: string): WebDavItem[] {
     const items: WebDavItem[] = [];
-    const responseBlocks = xml.split(/<\/?(?:D:|d:)?response[\s>]/i);
+    const responseBlocks = xml.split(/<\/?(?:[a-zA-Z0-9_-]+:)?response[\s>]/i);
 
-    const normalizedReq = requestedPath.replace(/\/+$/, '').toLowerCase();
+    const basePath = this.getBasePath();
+    const reqPathClean = (requestedPath.startsWith('/') ? requestedPath : `/${requestedPath}`)
+      .replace(/\/+$/, '')
+      .toLowerCase();
+    const baseLower = basePath.toLowerCase();
+    const fullReqClean = baseLower
+      ? reqPathClean === baseLower || reqPathClean.startsWith(`${baseLower}/`)
+        ? reqPathClean
+        : `${baseLower}${reqPathClean}`
+      : reqPathClean;
 
     for (const block of responseBlocks) {
       if (!block.includes('propstat') && !block.includes('href')) continue;
 
-      const hrefMatch = block.match(/<(?:D:|d:)?href[^>]*>([^<]+)<\/(?:D:|d:)?href>/i);
+      const hrefMatch = block.match(/<(?:[a-zA-Z0-9_-]+:)?href[^>]*>([^<]+)<\/(?:[a-zA-Z0-9_-]+:)?href>/i);
       if (!hrefMatch) continue;
 
-      const rawHref = decodeURIComponent(hrefMatch[1].trim());
-      // Skip the requested directory itself
-      const checkPath = rawHref.replace(/\/+$/, '').toLowerCase();
-      if (checkPath === normalizedReq || checkPath === `${normalizedReq}/` || checkPath === '') {
-        // Only skip if requestedPath is non-empty and matches
-        if (normalizedReq !== '' && (checkPath.endsWith(normalizedReq) || normalizedReq.endsWith(checkPath))) {
-          // If this block is the root container itself, skip
-          const isExactSelf = checkPath === normalizedReq || checkPath === `${normalizedReq}`;
-          if (isExactSelf && responseBlocks.length > 2) {
-            continue;
-          }
-        }
+      let rawHrefText = hrefMatch[1].trim();
+      const absMatch = rawHrefText.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+(\/[^?#]*)?/);
+      if (absMatch) {
+        rawHrefText = absMatch[1] || '/';
+      }
+      let rawHref = rawHrefText;
+      try {
+        rawHref = decodeURIComponent(rawHrefText);
+      } catch {
+        rawHref = rawHrefText;
       }
 
-      const isDirectory = /<(?:D:|d:)?resourcetype[^>]*>[\s\S]*?<(?:D:|d:)?collection[\s\/>]/i.test(block);
+      // Skip the requested directory itself (supports root '/' and subpaths)
+      const checkPath = rawHref.replace(/\/+$/, '').toLowerCase();
+      if ((checkPath === reqPathClean || checkPath === fullReqClean) && responseBlocks.length > 2) {
+        continue;
+      }
 
-      const lengthMatch = block.match(/<(?:D:|d:)?getcontentlength[^>]*>([^<]+)<\/(?:D:|d:)?getcontentlength>/i);
+      const isDirectory = /<(?:[a-zA-Z0-9_-]+:)?resourcetype[^>]*>[\s\S]*?<(?:[a-zA-Z0-9_-]+:)?collection[\s\/>]/i.test(
+        block
+      );
+
+      const lengthMatch = block.match(
+        /<(?:[a-zA-Z0-9_-]+:)?getcontentlength[^>]*>([^<]+)<\/(?:[a-zA-Z0-9_-]+:)?getcontentlength>/i
+      );
       const sizeBytes = lengthMatch ? parseInt(lengthMatch[1], 10) : 0;
 
-      const lastModMatch = block.match(/<(?:D:|d:)?getlastmodified[^>]*>([^<]+)<\/(?:D:|d:)?getlastmodified>/i);
+      const lastModMatch = block.match(
+        /<(?:[a-zA-Z0-9_-]+:)?getlastmodified[^>]*>([^<]+)<\/(?:[a-zA-Z0-9_-]+:)?getlastmodified>/i
+      );
       const lastModified = lastModMatch ? lastModMatch[1].trim() : undefined;
 
-      const mimeMatch = block.match(/<(?:D:|d:)?getcontenttype[^>]*>([^<]+)<\/(?:D:|d:)?getcontenttype>/i);
+      const mimeMatch = block.match(
+        /<(?:[a-zA-Z0-9_-]+:)?getcontenttype[^>]*>([^<]+)<\/(?:[a-zA-Z0-9_-]+:)?getcontenttype>/i
+      );
       const contentType = mimeMatch ? mimeMatch[1].trim() : undefined;
 
       // Extract file name from href or displayname
-      const nameMatch = block.match(/<(?:D:|d:)?displayname[^>]*>([^<]+)<\/(?:D:|d:)?displayname>/i);
+      const nameMatch = block.match(
+        /<(?:[a-zA-Z0-9_-]+:)?displayname[^>]*>([^<]+)<\/(?:[a-zA-Z0-9_-]+:)?displayname>/i
+      );
       let name = nameMatch ? nameMatch[1].trim() : '';
 
       if (!name) {

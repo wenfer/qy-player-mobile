@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as FileSystem from 'expo-file-system/legacy';
 import { storageService } from './storage-service';
 import { JellyfinItem } from '../api/jellyfin-client';
+import { formatByteSize } from '../../core/utils/formatters';
 
 export type DownloadStatus = 'idle' | 'downloading' | 'paused' | 'completed' | 'failed';
 
@@ -25,12 +26,43 @@ export interface DownloadItem {
 const DOWNLOADS_KEY = 'offline_downloads';
 const DOWNLOAD_DIR = `${FileSystem.documentDirectory || ''}offline_media/`;
 
-export function formatBytes(bytes: number): string {
-  if (!bytes || isNaN(bytes) || bytes <= 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i] || 'B'}`;
+export const formatBytes = formatByteSize;
+
+const SENSITIVE_DOWNLOAD_QUERY_KEYS = new Set([
+  'api_key',
+  'sign',
+  'token',
+  'auth',
+  'p',
+  't',
+  's',
+  'password',
+  'key',
+]);
+
+export function sanitizeDownloadForStorage(item: DownloadItem): DownloadItem {
+  if (item.status !== 'completed' || !item.localUri || !item.videoUrl) {
+    return item;
+  }
+  try {
+    const parsed = new URL(item.videoUrl);
+    const keysToDelete: string[] = [];
+    parsed.searchParams.forEach((_, paramKey) => {
+      if (SENSITIVE_DOWNLOAD_QUERY_KEYS.has(paramKey.toLowerCase())) {
+        keysToDelete.push(paramKey);
+      }
+    });
+    if (keysToDelete.length === 0) return item;
+    for (const k of keysToDelete) {
+      parsed.searchParams.delete(k);
+    }
+    return {
+      ...item,
+      videoUrl: parsed.toString(),
+    };
+  } catch {
+    return item;
+  }
 }
 
 export class DownloadStorageService {
@@ -45,7 +77,8 @@ export class DownloadStorageService {
   }
 
   static saveDownloads(items: DownloadItem[]): void {
-    storageService.preferences.setString(DOWNLOADS_KEY, JSON.stringify(items));
+    const sanitized = items.map(sanitizeDownloadForStorage);
+    storageService.preferences.setString(DOWNLOADS_KEY, JSON.stringify(sanitized));
   }
 }
 

@@ -1,4 +1,8 @@
 import { JellyfinItem } from '../services/api/jellyfin-client';
+import {
+  sortBoxSetItems,
+  resolveNextCollectionItem,
+} from '../core/utils/media-navigation-helpers';
 
 describe('BoxSet / Film Collection Resolution', () => {
   const mockCollectionFilms: JellyfinItem[] = [
@@ -26,9 +30,7 @@ describe('BoxSet / Film Collection Resolution', () => {
   ];
 
   it('should sort franchise collection films chronologically by ProductionYear', () => {
-    const sorted = [...mockCollectionFilms].sort(
-      (a, b) => (a.ProductionYear ?? 0) - (b.ProductionYear ?? 0)
-    );
+    const sorted = sortBoxSetItems(mockCollectionFilms);
 
     expect(sorted[0].Name).toBe('阿凡达');
     expect(sorted[1].Name).toBe('阿凡达：水之道');
@@ -36,15 +38,10 @@ describe('BoxSet / Film Collection Resolution', () => {
   });
 
   it('should identify next film in franchise for continuous playback', () => {
-    const sorted = [...mockCollectionFilms].sort(
-      (a, b) => (a.ProductionYear ?? 0) - (b.ProductionYear ?? 0)
-    );
-
-    const currentFilm = sorted[0];
-    const currentIndex = sorted.findIndex((f) => f.Id === currentFilm.Id);
-    const nextFilm = currentIndex >= 0 ? sorted[currentIndex + 1] : undefined;
-
+    const nextFilm = resolveNextCollectionItem('film_1', mockCollectionFilms);
     expect(nextFilm).toBeDefined();
     expect(nextFilm?.Name).toBe('阿凡达：水之道');
+
+    expect(resolveNextCollectionItem('film_3', mockCollectionFilms)).toBeUndefined();
   });
 });

@@ -1,4 +1,7 @@
-import TrackPlayer, { Event } from 'react-native-track-player';
+import TrackPlayer, { Event, State } from 'react-native-track-player';
+import { useMusicStore } from '../../stores/music-player-store';
+
+let wasPlayingBeforeDuck = false;
 
 export async function playbackService(): Promise<void> {
   TrackPlayer.addEventListener(Event.RemotePlay, () => {
@@ -10,11 +13,21 @@ export async function playbackService(): Promise<void> {
   });
 
   TrackPlayer.addEventListener(Event.RemoteNext, () => {
-    TrackPlayer.skipToNext();
+    const store = useMusicStore.getState();
+    if (store.playlist.length > 0) {
+      void store.next().catch(() => {});
+    } else {
+      TrackPlayer.skipToNext();
+    }
   });
 
   TrackPlayer.addEventListener(Event.RemotePrevious, () => {
-    TrackPlayer.skipToPrevious();
+    const store = useMusicStore.getState();
+    if (store.playlist.length > 0) {
+      void store.previous().catch(() => {});
+    } else {
+      TrackPlayer.skipToPrevious();
+    }
   });
 
   TrackPlayer.addEventListener(Event.RemoteSeek, (event) => {
@@ -28,10 +41,18 @@ export async function playbackService(): Promise<void> {
   // AC-AUDIO-02: 耳机拔出 / 电话接入自动暂停
   TrackPlayer.addEventListener(Event.RemoteDuck, async (event) => {
     if (event.permanent) {
+      wasPlayingBeforeDuck = false;
       await TrackPlayer.stop();
     } else if (event.paused) {
+      try {
+        const playbackState = await TrackPlayer.getPlaybackState();
+        wasPlayingBeforeDuck = playbackState.state === State.Playing;
+      } catch {
+        wasPlayingBeforeDuck = false;
+      }
       await TrackPlayer.pause();
-    } else {
+    } else if (wasPlayingBeforeDuck) {
+      wasPlayingBeforeDuck = false;
       await TrackPlayer.play();
     }
   });

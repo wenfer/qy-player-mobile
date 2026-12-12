@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -13,26 +14,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
-import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import {
-  useAudioSettingsStore,
-  AudioLanguagePreference,
-} from '../../services/storage/audio-settings';
-import {
-  usePlaybackSettingsStore,
-  SmartVersionPreference,
-} from '../../services/storage/playback-settings';
-import {
-  LOCAL_MUSIC_MIN_SIZE_OPTIONS,
-  formatMinFileSizeLabel,
-  useLocalMusicScanSettingsStore,
-} from '../../services/storage/local-music-scan-settings';
-import { useLibraryLayoutStore, PosterGridColumns } from '../../services/storage/library-layout-store';
-import { useWatchHistoryStore } from '../../services/storage/watch-history-store';
-import { AuthStorageService } from '../../services/storage/storage-service';
+  appDomain,
+  libraryDomain,
+  playbackDomain,
+  sourceDomain,
+} from '../../stores';
+import { JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
+import { DownloadItem } from '../../services/storage/download-store';
+import { LocalVideoFile } from '../../services/playback/local-video-helper';
 import { networkService } from '../../services/network/network-service';
-import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import {
   debugLogger,
@@ -44,15 +36,40 @@ import {
 } from '../../components/common/SelectDropdownModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, ThemeMode, useAppTheme } from '../../theme';
+import { useTabContentBottomPadding } from '../../theme/useTabContentBottomPadding';
 import { BRAND_ASSETS } from '../../theme/brand-assets';
 import { APP_VERSION, APP_SDK_INFO } from '../../core/constants/version';
-import { useLicenseStore } from '../../stores/license-store';
+import { SettingsPersonalHubSection } from './components/SettingsPersonalHubSection';
 
 import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
 export { SETTINGS_TABS, SettingsTabKey };
 
-export const SettingsScreen: React.FC = () => {
+type SmartVersionPreference = playbackDomain.SmartVersionPreference;
+type AudioLanguagePreference = playbackDomain.AudioLanguagePreference;
+type PosterGridColumns = libraryDomain.PosterGridColumns;
+
+export interface SettingsScreenProps {
+  onSelectMedia?: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
+  onPlayMedia?: (item: JellyfinItem) => void;
+  onPlayOffline?: (item: DownloadItem) => void;
+  onPlayLocalVideo?: (video: LocalVideoFile) => void;
+  onOpenSourceCenter?: () => void;
+}
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+  onSelectMedia,
+  onSelectUnifiedMedia,
+  onPlayMedia,
+  onPlayOffline,
+  onPlayLocalVideo,
+  onOpenSourceCenter,
+}) => {
   const { colors, isDark, themeMode, setThemeMode } = useAppTheme();
+  const tabBottomPadding = useTabContentBottomPadding(100);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState<SettingsTabKey>('storage');
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -62,13 +79,13 @@ export const SettingsScreen: React.FC = () => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const licenseStatus = useLicenseStore((s) => s.status);
+  const licenseStatus = appDomain.useLicenseStore((s) => s.status);
   const {
     enableNfoScraping,
     preferNfoPoster,
     setEnableNfoScraping,
     setPreferNfoPoster,
-  } = useNfoSettingsStore();
+  } = libraryDomain.useNfoSettingsStore();
   const {
     autoLoadSubtitles,
     preferChinese,
@@ -76,18 +93,18 @@ export const SettingsScreen: React.FC = () => {
     setAutoLoadSubtitles,
     setPreferChinese,
     setPreferBilingual,
-  } = useSubtitleSettingsStore();
+  } = playbackDomain.useSubtitleSettingsStore();
   const {
     preferAudioLanguage,
     setPreferAudioLanguage,
-  } = useAudioSettingsStore();
+  } = playbackDomain.useAudioSettingsStore();
   const {
     excludeCallRecordings,
     minFileSizeKB,
     setExcludeCallRecordings,
     setMinFileSizeKB,
-  } = useLocalMusicScanSettingsStore();
-  const { smartVersionPreference, setSmartVersionPreference } = usePlaybackSettingsStore();
+  } = appDomain.useLocalMusicScanSettingsStore();
+  const { smartVersionPreference, setSmartVersionPreference } = playbackDomain.usePlaybackSettingsStore();
   const {
     posterColumns,
     setPosterColumns,
@@ -97,7 +114,7 @@ export const SettingsScreen: React.FC = () => {
     setShowRatingBadge,
     showYear,
     setShowYear,
-  } = useLibraryLayoutStore();
+  } = libraryDomain.useLibraryLayoutStore();
 
   const [isExportingLogs, setIsExportingLogs] = useState(false);
   const [debugSummary, setDebugSummary] = useState<DebugDiagnosticsSummary>({
@@ -157,7 +174,7 @@ export const SettingsScreen: React.FC = () => {
     val: T
   ) => opts.find((o) => o.value === val)?.label || String(val);
 
-  const watchHistoryRecords = useWatchHistoryStore((s) => s.records);
+  const watchHistoryRecords = playbackDomain.useWatchHistoryStore((s) => s.records);
 
   const handleClearHistory = () => {
     Alert.alert('清空观看历史', '确定要删除所有历史播放进度与记录吗？', [
@@ -166,7 +183,7 @@ export const SettingsScreen: React.FC = () => {
         text: '确定清空',
         style: 'destructive',
         onPress: () => {
-          useWatchHistoryStore.getState().clearAll();
+          playbackDomain.useWatchHistoryStore.getState().clearAll();
           showSuccess('已清空观看历史');
         },
       },
@@ -175,21 +192,26 @@ export const SettingsScreen: React.FC = () => {
   const { showSuccess, showInfo, showError } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
-    AuthStorageService.getAutoReconnect()
+    sourceDomain.AuthStorageService.getAutoReconnect()
   );
   const [warnOnCellular, setWarnOnCellular] = useState(
     networkService.isWarnOnCellularEnabled()
   );
 
-  const capabilities = useMemo(
-    () => PlaybackStrategyEngine.getDeviceCapabilities(),
-    []
+  const [metricsRefreshTick, setMetricsRefreshTick] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setMetricsRefreshTick((t) => t + 1);
+    }, [])
   );
-  const metricsSummary = useMemo(() => playbackMetrics.getSummary(), []);
+  const metricsSummary = useMemo(() => {
+    void metricsRefreshTick;
+    return playbackMetrics.getSummary();
+  }, [metricsRefreshTick]);
 
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
-    AuthStorageService.setAutoReconnect(val);
+    sourceDomain.AuthStorageService.setAutoReconnect(val);
   };
 
   const handleToggleWarnOnCellular = (val: boolean) => {
@@ -248,7 +270,7 @@ export const SettingsScreen: React.FC = () => {
 
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
         {activeTab === 'playback' && (
@@ -318,7 +340,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={autoLoadSubtitles}
               onValueChange={setAutoLoadSubtitles}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -334,7 +356,7 @@ export const SettingsScreen: React.FC = () => {
               value={preferChinese}
               onValueChange={setPreferChinese}
               disabled={!autoLoadSubtitles}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -350,7 +372,7 @@ export const SettingsScreen: React.FC = () => {
               value={preferBilingual}
               onValueChange={setPreferBilingual}
               disabled={!autoLoadSubtitles}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -395,7 +417,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={enableNfoScraping}
               onValueChange={setEnableNfoScraping}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -414,7 +436,7 @@ export const SettingsScreen: React.FC = () => {
               value={preferNfoPoster}
               onValueChange={setPreferNfoPoster}
               disabled={!enableNfoScraping}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -473,7 +495,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={showResolutionBadge}
               onValueChange={setShowResolutionBadge}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -489,7 +511,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={showRatingBadge}
               onValueChange={setShowRatingBadge}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -505,7 +527,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={showYear}
               onValueChange={setShowYear}
-              trackColor={{ false: '#E5E7EB', true: colors.primary }}
+              trackColor={{ false: colors.borderOpaque, true: colors.primary }}
               thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
             />
           </View>
@@ -515,6 +537,15 @@ export const SettingsScreen: React.FC = () => {
 
         {activeTab === 'storage' && (
           <>
+            <SettingsPersonalHubSection
+              onSelectMedia={onSelectMedia}
+              onSelectUnifiedMedia={onSelectUnifiedMedia}
+              onPlayMedia={onPlayMedia}
+              onPlayOffline={onPlayOffline}
+              onPlayLocalVideo={onPlayLocalVideo}
+              onOpenSourceCenter={onOpenSourceCenter}
+            />
+
             {/* 7. Storage & Cache Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>存储与缓存</Text>
@@ -584,7 +615,7 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <View style={styles.dropdownPill}>
               <Text style={styles.dropdownPillText}>
-                {formatMinFileSizeLabel(minFileSizeKB)}
+                {appDomain.formatMinFileSizeLabel(minFileSizeKB)}
               </Text>
               <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
             </View>
@@ -704,83 +735,13 @@ export const SettingsScreen: React.FC = () => {
 
         {activeTab === 'about' && (
           <>
-            {/* 8. Dedicated Bottom Capabilities Card */}
+            {/* QoS Playback Diagnostics */}
         <View style={styles.capabilitiesCard}>
           <View style={styles.capCardHeader}>
-            <MaterialCommunityIcons name="tune-vertical" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
-            <Text style={styles.capCardTitle}>设备解码能力</Text>
+            <MaterialCommunityIcons name="chart-timeline-variant" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
+            <Text style={styles.capCardTitle}>播放统计 (QoS)</Text>
           </View>
 
-          {/* Section 1: Video Hardware Decoding */}
-          <Text style={styles.capSectionTitle}>视频解码</Text>
-          <View style={styles.capGrid}>
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>HEVC 10-bit 硬解</Text>
-              <Text style={[styles.capValText, capabilities.supportsHevc10Bit && styles.capValTextActive]}>
-                {capabilities.supportsHevc10Bit ? '硬件支持' : '软件兼容'}
-              </Text>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>AVC / H.264 4K</Text>
-              <Text style={[styles.capValText, styles.capValTextActive]}>硬件直解</Text>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>AV1 编码</Text>
-              <Text style={[styles.capValText, capabilities.supportsAv1 && styles.capValTextActive]}>
-                {capabilities.supportsAv1 ? '硬件支持' : '软解兼容'}
-              </Text>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>VP9 / WebM</Text>
-              <Text style={[styles.capValText, styles.capValTextActive]}>硬件支持</Text>
-            </View>
-          </View>
-
-          <View style={styles.capDivider} />
-
-          {/* Section 2: HDR & Color */}
-          <Text style={styles.capSectionTitle}>高动态范围与色彩标准</Text>
-          <View style={styles.capGrid}>
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>HDR10 / HLG</Text>
-              <Text style={[styles.capValText, capabilities.supportsHdr10 && styles.capValTextActive]}>
-                {capabilities.supportsHdr10 ? '支持 HDR' : 'SDR 映射'}
-              </Text>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>杜比视界 Dolby Vision</Text>
-              <Text style={[styles.capValText, capabilities.supportsDolbyVision && styles.capValTextActive]}>
-                {capabilities.supportsDolbyVision ? '支持杜比' : 'SDR 映射'}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.capDivider} />
-
-          {/* Section 3: Audio & Surround */}
-          <Text style={styles.capSectionTitle}>音频系统</Text>
-          <View style={styles.capGrid}>
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>Dolby Atmos 杜比全景声</Text>
-              <Text style={[styles.capValText, capabilities.supportsDolbyAtmos && styles.capValTextActive]}>
-                {capabilities.supportsDolbyAtmos ? '支持全景声' : '立体声'}
-              </Text>
-            </View>
-
-            <View style={styles.capGridItem}>
-              <Text style={styles.capLabel}>多声道透传</Text>
-              <Text style={[styles.capValText, styles.capValTextActive]}>5.1 / 7.1</Text>
-            </View>
-          </View>
-
-          <View style={styles.capDivider} />
-
-          {/* Section 5: QoS Playback Diagnostics */}
-          <Text style={styles.capSectionTitle}>播放统计 (QoS)</Text>
           <View style={styles.metricsRow}>
             <View style={styles.metricCol}>
               <Text style={styles.metricVal}>
@@ -859,7 +820,7 @@ export const SettingsScreen: React.FC = () => {
       <SelectDropdownModal
         visible={activeDropdown === 'localMusicMinSize'}
         title="本地音乐最小文件大小"
-        options={LOCAL_MUSIC_MIN_SIZE_OPTIONS}
+        options={appDomain.LOCAL_MUSIC_MIN_SIZE_OPTIONS}
         selectedValue={minFileSizeKB}
         onSelect={(val) => setMinFileSizeKB(val)}
         onClose={() => setActiveDropdown(null)}
@@ -966,7 +927,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(0, 0, 0, 0.06)',
+    backgroundColor: colors.border,
     marginLeft: 32,
     marginVertical: 4,
   },
@@ -1012,7 +973,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0, 0, 0, 0.06)',
+    borderBottomColor: colors.border,
   },
   aboutLabel: {
     color: colors.textSecondary,
@@ -1040,41 +1001,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '700',
-  },
-  capSectionTitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 8,
-    marginTop: 2,
-  },
-  capDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginVertical: 12,
-  },
-  capGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  capGridItem: {
-    width: '47%',
-    paddingVertical: 2,
-  },
-  capLabel: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-    marginBottom: 3,
-  },
-  capValText: {
-    color: colors.textMuted,
-    fontSize: 12.5,
-    fontWeight: '500',
-  },
-  capValTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
   },
   metricsRow: {
     flexDirection: 'row',

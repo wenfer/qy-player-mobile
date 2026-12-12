@@ -5,10 +5,12 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   ActivityIndicator,
   StatusBar,
   useWindowDimensions,
   Alert,
+  BackHandler,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
@@ -21,29 +23,31 @@ import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115
 import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { useTabContentBottomPadding } from '../../theme/useTabContentBottomPadding';
+import type { Pan115PlayPayload } from '../../services/playback/playable-media';
+import type { UnifiedMediaItem } from '../../services/media-source/types';
+import { pan115MediaItemToUnified } from '../../services/media-source/providers/pan115-provider';
 
-export interface Pan115PlayPayload {
-  name: string;
-  streamUrl: string;
-  headers: Record<string, string>;
-  overview?: string;
-  year?: number;
-  posterUrl?: string;
-  pickcode: string;
-}
+export type { Pan115PlayPayload };
 
 interface Pan115ScreenProps {
   onPlayVideo: (payload: Pan115PlayPayload) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
   embedded?: boolean;
   isFocused?: boolean;
 }
 
 export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   onPlayVideo,
+  onSelectUnifiedMedia,
   embedded = false,
   isFocused = true,
 }) => {
   const { colors, isDark } = useAppTheme();
+  const tabBottomPadding = useTabContentBottomPadding(110);
   const { width: windowWidth } = useWindowDimensions();
   const styles = React.useMemo(() => createStyles(colors, windowWidth), [colors, windowWidth]);
   const { showError } = useToast();
@@ -122,11 +126,29 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
     init();
   }, [init]);
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isFocusedRef.current && directoryStack.length > 1) {
+        navigateBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [directoryStack.length, navigateBack]);
+
   const handlePlayMedia = async (item: Pan115MediaItem) => {
     if (!guardProFeature('remote-mounts')) return;
     const pickcode = item.videoFile.pickcode;
     if (!pickcode) {
       showError('无法获取该视频的提取码 (pickcode)');
+      return;
+    }
+
+    if (onSelectUnifiedMedia) {
+      const unifiedItem = pan115MediaItemToUnified(item);
+      const siblingUnifiedItems = mediaItems.map((m) => pan115MediaItemToUnified(m));
+      onSelectUnifiedMedia(unifiedItem, siblingUnifiedItems);
       return;
     }
 
@@ -273,8 +295,15 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
               <ScrollView
                 ref={scrollViewRef}
                 style={styles.scrollArea}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBottomPadding }]}
                 showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isLoadingFiles}
+                    onRefresh={refreshCurrentFolder}
+                    tintColor={colors.primary}
+                  />
+                }
                 onScroll={handleScroll}
                 scrollEventThrottle={16}
               >
@@ -325,8 +354,10 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
                               {item.posterUrl ? (
                                 <Image
                                   source={{ uri: item.posterUrl }}
+                                  recyclingKey={item.posterUrl}
                                   style={styles.posterImage}
                                   contentFit="cover"
+                                  cachePolicy="memory-disk"
                                   transition={300}
                                 />
                               ) : (
@@ -422,7 +453,13 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors, windowWidth: number) => StyleSheet.create({
+const createStyles = (colors: ThemeColors, windowWidth: number) => {
+  const folderCols = windowWidth >= 768 ? 5 : 3;
+  const folderCardWidth = Math.floor((windowWidth - 32 - 10 * (folderCols - 1)) / folderCols);
+  const mediaCols = windowWidth >= 768 ? 4 : 2;
+  const mediaCardWidth = Math.floor((windowWidth - 32 - 12 * (mediaCols - 1)) / mediaCols);
+
+  return StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -616,7 +653,7 @@ const createStyles = (colors: ThemeColors, windowWidth: number) => StyleSheet.cr
     gap: 10,
   },
   folderCard: {
-    width: (windowWidth - 52) / 3,
+    width: folderCardWidth,
     backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 10,
@@ -638,11 +675,10 @@ const createStyles = (colors: ThemeColors, windowWidth: number) => StyleSheet.cr
   mediaGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
     gap: 12,
   },
   mediaCard: {
-    width: (windowWidth - 44) / 2,
+    width: mediaCardWidth,
     backgroundColor: colors.surface,
     borderRadius: 10,
     overflow: 'hidden',
@@ -733,4 +769,5 @@ const createStyles = (colors: ThemeColors, windowWidth: number) => StyleSheet.cr
     fontSize: 13,
     marginTop: 10,
   },
-});
+  });
+};

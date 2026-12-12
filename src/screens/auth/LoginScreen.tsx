@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -39,6 +39,8 @@ export const LoginScreen: React.FC = () => {
   const [serverType, setServerType] = useState<ServerType | 'auto'>('auto');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const usernameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // Modals state
   const [showQRScanner, setShowQRScanner] = useState(false);
@@ -183,6 +185,8 @@ export const LoginScreen: React.FC = () => {
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
+                  returnKeyType="next"
+                  onSubmitEditing={() => usernameInputRef.current?.focus()}
                 />
                 {url.length > 0 && (
                   <TouchableOpacity
@@ -235,6 +239,7 @@ export const LoginScreen: React.FC = () => {
                   style={styles.inputIcon}
                 />
                 <TextInput
+                  ref={usernameInputRef}
                   style={styles.input}
                   placeholder="输入用户名"
                   placeholderTextColor={colors.textMuted}
@@ -242,6 +247,10 @@ export const LoginScreen: React.FC = () => {
                   onChangeText={setUsername}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  textContentType="username"
+                  autoComplete="username"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
                 />
               </View>
             </View>
@@ -257,6 +266,7 @@ export const LoginScreen: React.FC = () => {
                   style={styles.inputIcon}
                 />
                 <TextInput
+                  ref={passwordInputRef}
                   style={styles.input}
                   placeholder="输入密码（可留空）"
                   placeholderTextColor={colors.textMuted}
@@ -265,6 +275,10 @@ export const LoginScreen: React.FC = () => {
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  textContentType="password"
+                  autoComplete="password"
+                  returnKeyType="done"
+                  onSubmitEditing={handleLogin}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword((prev) => !prev)}
@@ -383,6 +397,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 36,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
   },
   brandingBox: {
     alignItems: 'center',
@@ -423,7 +440,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -449,7 +466,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderColor: colors.border,
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -504,7 +521,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surfaceSub,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.1)',
+    borderColor: colors.border,
     borderRadius: 11,
     paddingHorizontal: 12,
     height: 46,
@@ -607,7 +624,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 14,
     marginBottom: 8,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,

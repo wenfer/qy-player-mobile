@@ -461,7 +461,13 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <>
+      <Modal
+        visible={visible && !showPan115LoginModal}
+        animationType="slide"
+        transparent
+        onRequestClose={onClose}
+      >
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -1180,17 +1186,18 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           )}
         </SafeAreaView>
       </KeyboardAvoidingView>
-
-      <Pan115LoginModal
-        visible={showPan115LoginModal}
-        onClose={() => setShowPan115LoginModal(false)}
-        onSuccess={() => {
-          setShowPan115LoginModal(false);
-          setIs115LoggedIn(true);
-          setActiveTab('sources');
-        }}
-      />
     </Modal>
+
+    <Pan115LoginModal
+      visible={visible && showPan115LoginModal}
+      onClose={() => setShowPan115LoginModal(false)}
+      onSuccess={() => {
+        setShowPan115LoginModal(false);
+        setIs115LoggedIn(true);
+        setActiveTab('sources');
+      }}
+    />
+  </>
   );
 };
 

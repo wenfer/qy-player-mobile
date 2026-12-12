@@ -47,13 +47,45 @@ export interface LicenseServiceOptions {
   onChange?: (status: LicenseStatus) => void;
 }
 
-function normalizeServerUrl(raw: unknown): string {
-  if (typeof raw !== 'string') return '';
+const MAX_LICENSE_FILE_BYTES = 64 * 1024;
+
+function isPrivateLanHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower === '127.0.0.1' || lower === '[::1]' || lower === '::1') {
+    return true;
+  }
+  const match = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!match) return false;
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+  const c = Number(match[3]);
+  const d = Number(match[4]);
+  if (a > 255 || b > 255 || c > 255 || d > 255) return false;
+  if (a === 10) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
+}
+
+export function isAllowedLicenseServerUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
   const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
+  if (!trimmed) return false;
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    if (parsed.protocol === 'https:') return true;
+    if (parsed.protocol === 'http:') return isPrivateLanHost(parsed.hostname);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeServerUrl(raw: unknown): string {
+  if (!isAllowedLicenseServerUrl(raw)) return '';
+  const trimmed = (raw as string).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
     return parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname);
   } catch {
     return '';
@@ -286,12 +318,20 @@ export class LicenseService {
         return errResult('VALIDATION_FAILED', '无法读取所选授权文件');
       }
 
+      if (typeof asset.size === 'number' && asset.size > MAX_LICENSE_FILE_BYTES) {
+        return errResult('VALIDATION_FAILED', '授权文件过大，最大支持 64KB');
+      }
+
       let content = '';
       try {
         content = await FileSystem.readAsStringAsync(asset.uri);
       } catch {
         const resp = await fetch(asset.uri);
         content = await resp.text();
+      }
+
+      if (content.length > MAX_LICENSE_FILE_BYTES) {
+        return errResult('VALIDATION_FAILED', '授权文件过大，最大支持 64KB');
       }
 
       if (!content || !content.trim()) {
@@ -319,7 +359,10 @@ export class LicenseService {
     if (typeof serverUrlOverride === 'string' && serverUrlOverride.trim()) {
       const normalized = normalizeServerUrl(serverUrlOverride);
       if (!normalized) {
-        return errResult('VALIDATION_FAILED', '激活服务器地址格式无效，需以 http:// 或 https:// 开头');
+        return errResult(
+          'VALIDATION_FAILED',
+          '激活服务器地址无效：公网需使用 https://，仅局域网或本机允许 http://'
+        );
       }
       this.storage.setString(LICENSE_SERVER_URL_CONFIG_KEY, normalized);
     }
@@ -343,16 +386,22 @@ export class LicenseService {
     if (!res.ok) return res;
 
     const nowSec = Math.floor(this.now() / 1000);
+    const prevClock = this.storage.getNumber(LAST_CLOCK_SEEN_KEY);
     const verified = verifyLicenseToken(res.data.token, {
       machineId: this.machineId,
       productId: this.productId,
       publicKeyPem: this.publicKeyPem,
       nowSec,
+      lastClockSeenSec: typeof prevClock === 'number' ? prevClock : undefined,
     });
     if (!verified.valid) {
       return errResult('INVALID_RESPONSE', `服务器签发的授权凭证验签失败：${verified.message}`);
     }
 
+    this.storage.setNumber(
+      LAST_CLOCK_SEEN_KEY,
+      Math.max(nowSec, typeof prevClock === 'number' ? prevClock : 0)
+    );
     this.storage.setString(TOKEN_KEY, res.data.token.replace(/\s+/g, ''));
     this.storage.setString(SOURCE_KEY, 'online');
     this.storage.setNumber(LAST_CHECKED_AT_KEY, this.now());

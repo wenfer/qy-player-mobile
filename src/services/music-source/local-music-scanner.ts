@@ -326,7 +326,7 @@ export function evaluateLocalAudioFilter(
 }
 
 export async function probeLocalAudioFileSize(uri: string): Promise<number | undefined> {
-  if (!uri || !uri.startsWith('file://')) {
+  if (!uri || (!uri.startsWith('file://') && !uri.startsWith('content://'))) {
     return undefined;
   }
   try {
@@ -627,6 +627,7 @@ export async function pickLocalAudioFiles(): Promise<{
 export async function scanDeviceMusicDirectory(options?: {
   maxDepth?: number;
   maxFiles?: number;
+  includeNonMusic?: boolean;
 }): Promise<{
   canceled: boolean;
   files: ScannedLocalAudio[];
@@ -634,6 +635,7 @@ export async function scanDeviceMusicDirectory(options?: {
 }> {
   const maxDepth = options?.maxDepth ?? 3;
   const maxFiles = options?.maxFiles ?? 500;
+  const includeNonMusic = options?.includeNonMusic ?? false;
 
   if (Platform.OS !== 'android' || !FileSystem.StorageAccessFramework?.requestDirectoryPermissionsAsync) {
     const picked = await pickLocalAudioFiles();
@@ -665,6 +667,9 @@ export async function scanDeviceMusicDirectory(options?: {
       if (files.length >= maxFiles) break;
       const name = extractFileNameFromUri(childUri);
       if (isSupportedAudioFile(name)) {
+        if (!includeNonMusic && detectNonMusicAudioFeature(childUri, name)) {
+          continue;
+        }
         files.push(buildScannedLocalAudio(childUri, name));
         continue;
       }

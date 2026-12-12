@@ -42,3 +42,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# test coverage & temp asset exports
+coverage/
+.tmp-export/
+assets/brand.zip

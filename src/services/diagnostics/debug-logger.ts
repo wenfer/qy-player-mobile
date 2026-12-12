@@ -93,16 +93,29 @@ export function sanitizeLogString(input: string): string {
   if (!input) return '';
   let out = input;
 
-  // Query or whitespace-delimited parameters like ?api_key=xxx, &token=xxx, or api_key=xxx
+  // Embedded user:pass@ credentials in URLs
   out = out.replace(
-    /(^|[?&\s,])((?:api_key|apiKey|X-Emby-Token|token|access_token|accessToken|password|pwd|secret|cookie|sign)=)([^&\s'"`,;]+)/gi,
+    /(https?:\/\/)([^:@\s]+):([^@\s]+)@/gi,
+    (_m, scheme: string, user: string, pass: string) =>
+      `${scheme}${maskCredential(user)}:${maskCredential(pass)}@`
+  );
+
+  // Query or whitespace-delimited parameters like ?api_key=xxx, &token=xxx, &p=xxx, or api_key=xxx
+  out = out.replace(
+    /(^|[?&\s,])((?:api_key|apiKey|X-Emby-Token|token|access_token|accessToken|password|pwd|secret|cookie|sign|p|t)=)([^&\s'"`,;]+)/gi,
     (_m, lead: string, keyEq: string, val: string) =>
       `${lead}${keyEq}${maskCredential(val)}`
   );
 
-  // Header-like lines: Authorization / X-Emby-Token / Cookie / Set-Cookie
+  // Raw 115 cookie pairs (UID=, CID=, SEID=, KID=)
   out = out.replace(
-    /\b(Authorization|X-Emby-Token|Cookie|Set-Cookie)\s*[:=]\s*([^\r\n;]+)/gi,
+    /\b(UID|CID|SEID|KID)=([^;\s'"`,&]+)/g,
+    (_m, key: string, val: string) => `${key}=${maskCredential(val)}`
+  );
+
+  // Header-like lines: Authorization / X-Emby-Authorization / X-Emby-Token / Cookie / Set-Cookie
+  out = out.replace(
+    /\b(Authorization|X-Emby-Authorization|X-Emby-Token|Cookie|Set-Cookie)\s*[:=]\s*([^\r\n;]+)/gi,
     (_m, key: string, val: string) => `${key}: ${maskCredential(val.trim())}`
   );
 
@@ -130,7 +143,11 @@ function safeSerializeArg(arg: unknown): string {
   if (typeof arg === 'object') {
     try {
       const data = Array.isArray(arg)
-        ? arg
+        ? arg.map((item) =>
+            item && typeof item === 'object' && !Array.isArray(item)
+              ? sanitizeLogData(item as Record<string, unknown>)
+              : item
+          )
         : sanitizeLogData(arg as Record<string, unknown>);
       return sanitizeLogString(JSON.stringify(data));
     } catch {
@@ -164,6 +181,7 @@ class DebugLoggerService {
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private originalConsole: Partial<Record<'log' | 'info' | 'warn' | 'error', (...args: unknown[]) => void>> = {};
   private runtimeSnapshotProvider: (() => Partial<RuntimeDiagnosticsSnapshot>) | null = null;
+  private exportedLogFiles: Set<string> = new Set();
 
   private ensureLoaded(): void {
     if (this.loadedFromStorage) return;
@@ -483,6 +501,7 @@ class DebugLoggerService {
       try {
         const candidatePath = `${baseDir}qy-player-debug-${stamp}.txt`;
         await FileSystem.writeAsStringAsync(candidatePath, reportResult.report);
+        this.exportedLogFiles.add(candidatePath);
         filePath = candidatePath;
       } catch {
         filePath = null;
@@ -533,6 +552,37 @@ class DebugLoggerService {
         await mod.clearNativeLogs();
       } catch {
         // ignore
+      }
+    }
+
+    const targets = new Set<string>(this.exportedLogFiles);
+    this.exportedLogFiles.clear();
+
+    const dirs = [FileSystem.documentDirectory, FileSystem.cacheDirectory].filter(
+      (d): d is string => Boolean(d)
+    );
+    for (const dir of dirs) {
+      try {
+        if (typeof FileSystem.readDirectoryAsync === 'function') {
+          const files = await FileSystem.readDirectoryAsync(dir);
+          for (const name of files) {
+            if (name.startsWith('qy-player-debug-') && name.endsWith('.txt')) {
+              targets.add(`${dir}${name}`);
+            }
+          }
+        }
+      } catch {
+        // ignore scan failures
+      }
+    }
+
+    for (const fileUri of targets) {
+      try {
+        if (typeof FileSystem.deleteAsync === 'function') {
+          await FileSystem.deleteAsync(fileUri, { idempotent: true });
+        }
+      } catch {
+        // ignore delete failures
       }
     }
   }

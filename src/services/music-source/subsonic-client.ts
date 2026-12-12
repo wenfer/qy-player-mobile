@@ -1,5 +1,6 @@
 import { MusicTrackItem, SubsonicSourceConfig } from './types';
 import { fetchWithTimeout } from '../network/timeout-helper';
+import { md5Hex } from './lx-crypto-utils';
 
 interface SubsonicResponseWrapper<T> {
   'subsonic-response': {
@@ -61,9 +62,12 @@ export class SubsonicClient {
   }
 
   private buildQueryParams(extra?: Record<string, string | number | undefined>): string {
+    const salt = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    const token = md5Hex(`${this.password}${salt}`);
     const params = new URLSearchParams();
     params.set('u', this.username);
-    params.set('p', this.password);
+    params.set('t', token);
+    params.set('s', salt);
     params.set('v', SUBSONIC_API_VERSION);
     params.set('c', SUBSONIC_CLIENT_NAME);
     params.set('f', 'json');

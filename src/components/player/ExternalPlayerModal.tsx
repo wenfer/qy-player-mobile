@@ -17,7 +17,7 @@ import {
   ExternalPlayerApp,
 } from '../../services/playback/external-player-helper';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { darkColors as colors } from '../../theme';
 
 export interface ExternalPlayerModalProps {
   visible: boolean;

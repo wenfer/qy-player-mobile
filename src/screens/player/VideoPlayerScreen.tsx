@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  AppState,
   View,
   Text,
   StyleSheet,
   StatusBar,
-  BackHandler,
   TouchableOpacity,
-  useWindowDimensions,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -26,36 +23,28 @@ import {
   PlaybackStreamMode,
 } from '../../services/playback/video-playback-service';
 import {
+  buildWatchHistoryEntry,
+  resolveFallbackDecision,
+  resolveMediaDisplayMeta,
+  resolvePlaybackStreamConfig,
+} from '../../services/playback/playback-session-controller';
+import { usePlaybackLifecycle } from './usePlaybackLifecycle';
+import { usePlaybackTracks } from './usePlaybackTracks';
+import { usePlayerGestures } from './usePlayerGestures';
+import {
   resolveInitialPlaybackTarget,
   evaluateInitialSeekProgressWithTimestamp,
 } from '../../services/playback/resume-seek-helper';
 import { JellyfinItem, JellyfinMediaSource } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
-import { PlaybackStrategyEngine } from '../../services/playback/playback-strategy';
 import { playbackMetrics } from '../../services/metrics/playback-metrics';
 import { clientManager } from '../../services/api/client-manager';
 import {
   PlayerControls,
   PlayerControlsRef,
-  SubtitleTrackOption,
 } from '../../components/player/PlayerControls';
-import {
-  extractSubtitlesFromMediaItem,
-  mergeTextTracks,
-} from '../../services/playback/subtitle-helper';
-import {
-  extractAudioTracksFromMediaItem,
-  AudioTrackOption,
-} from '../../services/playback/audio-helper';
-import {
-  resolveSmartAudioTrack,
-  resolveSmartSubtitleTrack,
-} from '../../services/playback/track-matcher';
-import { useTrackMemoryStore } from '../../services/storage/track-memory-store';
-import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import { useSkipSettingsStore } from '../../services/storage/skip-settings';
 import { useAudioSettingsStore } from '../../services/storage/audio-settings';
-import { useGestureSettingsStore } from '../../services/storage/gesture-settings';
 import {
   useWatchHistoryStore,
   setRecentPlaybackProgress,
@@ -64,20 +53,15 @@ import {
 import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
 import { SleepTimerService } from '../../services/storage/sleep-timer-store';
 import { GestureOverlay } from '../../components/player/GestureOverlay';
-import { DanmakuOverlay } from '../../components/player/DanmakuOverlay';
 import { DualSubtitleOverlay } from '../../components/player/DualSubtitleOverlay';
-import { SubtitleCue, parseSubtitleCues } from '../../services/playback/srt-parser';
 import { resolveScrubPreview, ScrubPreviewResult } from '../../services/playback/trickplay-helper';
 import { OnlineSubtitleModal } from '../../components/player/OnlineSubtitleModal';
-import { CastModal } from '../../components/player/CastModal';
 import { ExternalPlayerModal } from '../../components/player/ExternalPlayerModal';
 import { StatsForNerdsModal, StatsForNerdsData } from '../../components/player/StatsForNerdsModal';
 import { BookmarkDrawer } from '../../components/player/BookmarkDrawer';
 import { useBookmarkStore } from '../../services/storage/bookmark-store';
 import { extractMediaSpecs, formatSourceLabel } from '../../services/playback/media-spec-helper';
 import { QualityPreset, getQualityPresetById } from '../../services/playback/quality-preset-helper';
-import { DanmakuComment } from '../../services/danmaku/danmaku-types';
-import { fetchOnlineDanmaku, useDanmakuSettingsStore } from '../../services/danmaku/danmaku-service';
 import { AutoNextOverlay } from '../../components/player/AutoNextOverlay';
 import {
   ChapterOption,
@@ -90,18 +74,6 @@ import { useToast } from '../../components/common/Toast';
 import { debugLogger } from '../../services/diagnostics/debug-logger';
 import { traktService } from '../../services/sync/trakt-service';
 import { guardProFeature, useLicenseStore } from '../../stores/license-store';
-import {
-  ABRepeatState,
-  INITIAL_AB_REPEAT_STATE,
-  setPointA,
-  setPointB,
-  clearABRepeat,
-  adjustPointA,
-  adjustPointB,
-  shouldLoopBack,
-  formatABTime,
-} from '../../services/playback/ab-repeat-helper';
-import { pickLocalSubtitleFile, readLocalSubtitleContent } from '../../services/playback/local-subtitle-helper';
 import {
   useBufferSettingsStore,
   BUFFER_PRESET_OPTIONS,
@@ -170,63 +142,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [duration, setDuration] = useState(0);
   const initialSpeed = rememberSpeed ? (lastSpeed || 1.0) : (defaultSpeed || 1.0);
   const [playbackRate, setPlaybackRate] = useState(initialSpeed);
-  const normalRateRef = useRef(initialSpeed);
   const [volume, setVolume] = useState(1.0);
   const [brightness, setBrightness] = useState(0.5);
   const [bufferedSeconds, setBufferedSeconds] = useState(0);
   const [showStatsModal, setShowStatsModal] = useState(defaultShowStats);
   const [isFullScreen, setIsFullScreen] = useState(true);
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-
-  // Danmaku comments fetched from online API
-  const [danmakuComments, setDanmakuComments] = useState<DanmakuComment[]>([]);
-  const { enabled: danmakuEnabled, timeOffset: danmakuTimeOffset } = useDanmakuSettingsStore();
-
-  useEffect(() => {
-    if (!danmakuEnabled) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const isJellyfin = 'Id' in item;
-    const seriesName = isJellyfin ? item.SeriesName : undefined;
-    const seasonNumber = isJellyfin ? item.ParentIndexNumber : undefined;
-    const episodeNumber = isJellyfin ? item.IndexNumber : undefined;
-    const mediaTitle = isJellyfin ? item.Name : item.title;
-    const mediaPath = isJellyfin ? item.MediaSources?.[0]?.Path : undefined;
-
-    fetchOnlineDanmaku(
-      {
-        title: mediaTitle,
-        seriesName,
-        seasonNumber,
-        episodeNumber,
-        path: mediaPath,
-      },
-      { signal: controller.signal }
-    )
-      .then((comments) => {
-        if (!controller.signal.aborted) {
-          setDanmakuComments(comments);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setDanmakuComments([]);
-        }
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [item, danmakuEnabled]);
   const [resizeMode, setResizeMode] = useState<'contain' | 'cover' | 'stretch'>('contain');
   const [repeatMode, setRepeatMode] = useState<'off' | 'one' | 'all'>('off');
   const [isMirrored, setIsMirrored] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
-
-  // A-B Repeat state
-  const [abRepeat, setAbRepeat] = useState<ABRepeatState>(INITIAL_AB_REPEAT_STATE);
 
   const [isInPiP, setIsInPiP] = useState(false);
 
@@ -244,9 +168,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     autoPlayCountdownSeconds,
   } = useSkipSettingsStore();
 
-  const { audioBoost, nightMode, audioDelay } = useAudioSettingsStore();
+  const { audioBoost } = useAudioSettingsStore();
 
-  const itemId = 'Id' in item ? item.Id : item.id;
+  const mediaMeta = useMemo(
+    () => resolveMediaDisplayMeta(item, client),
+    [item, client]
+  );
+  const itemId = mediaMeta.itemId;
+  const titleText = mediaMeta.title;
+  const subtitleText = mediaMeta.subtitle;
 
   // Multi-version media source resolution
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
@@ -387,30 +317,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     return undefined;
   }, [item]);
 
-  // Gesture HUD states
+  // Controls ref
   const controlsRef = useRef<PlayerControlsRef>(null);
-  const brightnessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const volumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [brightnessHud, setBrightnessHud] = useState<number | null>(null);
-  const [volumeHud, setVolumeHud] = useState<number | null>(null);
-  const [seekHud, setSeekHud] = useState<{ targetTime: number; delta: number } | null>(null);
-  const [isFastForwarding, setIsFastForwarding] = useState(false);
-
-  // Gesture settings and double-tap visual feedback
-  const {
-    doubleTapSeekSeconds,
-    longPressRate,
-    enableEdgeGestures,
-    invertEdgeGestures,
-    enableSwipeSeek,
-    seekSensitivity,
-    enableDoubleTapSeek,
-    enableLongPressSpeed,
-  } = useGestureSettingsStore();
-  const [doubleTapFeedback, setDoubleTapFeedback] = useState<'rewind' | 'forward' | null>(null);
-  const doubleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // AutoNext state (AC-VIDEO-04)
   const [autoNextActiveForId, setAutoNextActiveForId] = useState<string | null>(null);
@@ -420,84 +328,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   // Stable deterministic playSessionId per item
   const playSessionId = `qy_session_${itemId}`;
 
-  // Subtitle settings & auto-selection (T-16 & Default Subtitle)
-  const {
-    autoLoadSubtitles,
-    preferChinese,
-    preferBilingual,
-    fontSize: subtitleFontSize,
-    bottomPadding: subtitleBottomPadding,
-    opacity: subtitleOpacity,
-    subtitlesFollowVideo,
-  } = useSubtitleSettingsStore();
-  const subtitleSettings = useMemo(
-    () => ({ autoLoadSubtitles, preferChinese, preferBilingual }),
-    [autoLoadSubtitles, preferChinese, preferBilingual]
-  );
-
-  const subtitleStyle = useMemo(
-    () => ({
-      fontSize: subtitleFontSize,
-      paddingBottom: subtitleBottomPadding,
-      opacity: subtitleOpacity,
-      subtitlesFollowVideo,
-    }),
-    [subtitleFontSize, subtitleBottomPadding, subtitleOpacity, subtitlesFollowVideo]
-  );
-
-  // Subtitle track extraction from item metadata
-  const itemSubtitles: SubtitleTrackOption[] = useMemo(() => {
-    return extractSubtitlesFromMediaItem(item);
-  }, [item]);
-
-  // Dynamic text tracks reported by player engine (e.g. embedded container tracks)
-  const [dynamicTextTracks, setDynamicTextTracks] = useState<SubtitleTrackOption[]>([]);
-
-  // Effective available subtitles
-  const subtitles: SubtitleTrackOption[] = useMemo(() => {
-    return dynamicTextTracks.length > 0 ? dynamicTextTracks : itemSubtitles;
-  }, [dynamicTextTracks, itemSubtitles]);
-
-  // Default subtitle track index resolution
-  const userSelectedSubtitleRef = useRef(false);
-  const lastItemIdRef = useRef(itemId);
-
-  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState<number>(() => {
-    const seriesPref = seriesKey
-      ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-      : undefined;
-    return resolveSmartSubtitleTrack(itemSubtitles, {
-      seriesPref,
-      subtitleSettings,
-    });
-  });
-
-  const handleSelectSubtitle = useCallback(
-    (index: number) => {
-      userSelectedSubtitleRef.current = true;
-      setSelectedSubtitleIndex(index);
-      if (seriesKey) {
-        if (index < 0) {
-          useTrackMemoryStore.getState().saveSeriesSubtitlePreference(seriesKey, {
-            isDisabled: true,
-          });
-        } else {
-          const selectedTrack = subtitles.find((t) => t.index === index);
-          if (selectedTrack) {
-            useTrackMemoryStore.getState().saveSeriesSubtitlePreference(seriesKey, {
-              language: selectedTrack.language,
-              title: selectedTrack.title,
-              isDisabled: false,
-            });
-          }
-        }
-      }
-    },
-    [seriesKey, subtitles]
-  );
+  const hasAttemptedTranscodeFallbackRef = useRef(false);
+  const lastFallbackResetItemIdRef = useRef(itemId);
 
   const [showOnlineSubtitleModal, setShowOnlineSubtitleModal] = useState(false);
-  const [showCastModal, setShowCastModal] = useState(false);
   const [showExternalPlayerModal, setShowExternalPlayerModal] = useState(false);
   const [showBookmarkDrawer, setShowBookmarkDrawer] = useState(false);
   const [isAudioOnly, setIsAudioOnly] = useState(false);
@@ -519,21 +353,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   const { bookmarks: allBookmarks } = useBookmarkStore();
   const activeBookmarks = useMemo(() => allBookmarks[itemId] || [], [allBookmarks, itemId]);
-  const primaryUrl = client ? client.getImageUrl(itemId, 'Primary', 400) : undefined;
-
-  const handleApplyOnlineSubtitle = useCallback((track: SubtitleTrackOption) => {
-    setDynamicTextTracks((prev) => {
-      const exists = prev.some((t) => t.index === track.index);
-      return exists ? prev : [...prev, track];
-    });
-    setSelectedSubtitleIndex(track.index);
-    userSelectedSubtitleRef.current = true;
-  }, []);
-
-  // Audio track support
-  const itemAudioTracks: AudioTrackOption[] = useMemo(() => {
-    return extractAudioTracksFromMediaItem(item);
-  }, [item]);
+  const primaryUrl =
+    'posterUrl' in item && item.posterUrl
+      ? item.posterUrl
+      : client
+        ? client.getImageUrl(itemId, 'Primary', 400)
+        : undefined;
 
   // Chapters support
   const chapters: ChapterOption[] = useMemo(() => {
@@ -544,56 +369,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     return findCurrentChapter(chapters, currentTime);
   }, [chapters, currentTime]);
 
-  const [dynamicAudioTracks, setDynamicAudioTracks] = useState<AudioTrackOption[]>([]);
-
-  const audioTracks: AudioTrackOption[] = useMemo(() => {
-    return dynamicAudioTracks.length > 0 ? dynamicAudioTracks : itemAudioTracks;
-  }, [dynamicAudioTracks, itemAudioTracks]);
-
-  const [selectedAudioTrackIndex, setSelectedAudioTrackIndex] = useState<number>(() => {
-    const seriesPref = seriesKey
-      ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-      : undefined;
-    const { preferAudioLanguage } = useAudioSettingsStore.getState();
-    return resolveSmartAudioTrack(itemAudioTracks, {
-      seriesPref,
-      globalPref: preferAudioLanguage,
-    });
-  });
-
-  const handleSelectAudioTrack = useCallback(
-    (index: number) => {
-      setSelectedAudioTrackIndex(index);
-      showInfo('已切换音轨');
-      if (seriesKey) {
-        const selectedTrack = audioTracks.find((t) => t.index === index);
-        if (selectedTrack) {
-          useTrackMemoryStore.getState().saveSeriesAudioPreference(seriesKey, {
-            language: selectedTrack.language,
-            title: selectedTrack.title,
-          });
-        }
-      }
-    },
-    [showInfo, seriesKey, audioTracks]
-  );
-
   // Screen lock state
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const handleToggleScreenLock = useCallback(() => {
     setIsScreenLocked((prev) => {
       const next = !prev;
       showInfo(next ? '屏幕手势已锁定' : '屏幕手势已解锁');
-      return next;
-    });
-  }, [showInfo]);
-
-  // Subtitle delay offset
-  const [subtitleDelay, setSubtitleDelay] = useState(0);
-  const handleAdjustSubtitleDelay = useCallback((delta: number) => {
-    setSubtitleDelay((prev) => {
-      const next = Math.round((prev + delta) * 10) / 10;
-      showInfo(`字幕同步: ${next > 0 ? '+' : ''}${next.toFixed(1)}s`);
       return next;
     });
   }, [showInfo]);
@@ -610,33 +391,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     return () => clearInterval(timer);
   }, [showInfo]);
 
-  // Re-resolve default subtitle & audio track when active media item changes (e.g. next episode)
   useEffect(() => {
-    if (lastItemIdRef.current !== itemId) {
-      lastItemIdRef.current = itemId;
-      userSelectedSubtitleRef.current = false;
-      setDynamicTextTracks([]);
-      setDynamicAudioTracks([]);
-      setSubtitleDelay(0);
-
-      const seriesPref = seriesKey
-        ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-        : undefined;
-      const { preferAudioLanguage } = useAudioSettingsStore.getState();
-
-      const defaultIdx = resolveSmartSubtitleTrack(itemSubtitles, {
-        seriesPref,
-        subtitleSettings,
-      });
-      setSelectedSubtitleIndex(defaultIdx);
-
-      const smartAudio = resolveSmartAudioTrack(itemAudioTracks, {
-        seriesPref,
-        globalPref: preferAudioLanguage,
-      });
-      setSelectedAudioTrackIndex(smartAudio);
+    if (lastFallbackResetItemIdRef.current !== itemId) {
+      lastFallbackResetItemIdRef.current = itemId;
+      hasAttemptedTranscodeFallbackRef.current = false;
     }
-  }, [itemId, itemSubtitles, subtitleSettings, itemAudioTracks, seriesKey]);
+  }, [itemId]);
 
   const initialSeekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialSeekVerifyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -651,29 +411,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       const isCompleted = markFinished || (effectiveDur > 0 && exitPos >= effectiveDur * 0.95);
       if (exitPos > 0 || markFinished) {
         setRecentPlaybackProgress(itemId, exitPos, effectiveDur, isCompleted);
-        const exitTitle =
-          'SeriesName' in item && item.SeriesName
-            ? item.SeriesName
-            : 'Name' in item
-              ? item.Name
-              : item.title;
-        const exitSubtitle =
-          'SeriesName' in item && item.SeriesName
-            ? `S${item.ParentIndexNumber ?? 1} E${item.IndexNumber ?? 1} · ${item.Name}`
-            : 'overview' in item
-              ? item.overview
-              : undefined;
-        useWatchHistoryStore.getState().addOrUpdateRecord({
-          itemId,
-          title: exitTitle,
-          subtitle: exitSubtitle,
-          posterUrl: client && 'Id' in item ? client.getImageUrl(item.Id, 'Primary', 300) : undefined,
-          type: 'Type' in item ? item.Type : 'Video',
-          positionSeconds: Math.floor(exitPos),
-          durationSeconds: Math.floor(effectiveDur),
-          isFinished: isCompleted,
-          rawItem: item,
-        });
+        useWatchHistoryStore.getState().addOrUpdateRecord(
+          buildWatchHistoryEntry({
+            item,
+            meta: mediaMeta,
+            positionSeconds: exitPos,
+            durationSeconds: effectiveDur,
+            isFinished: isCompleted,
+          })
+        );
       }
 
       playbackMetrics.endSession(playSessionId, exitPos, markFinished);
@@ -688,81 +434,19 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         playbackServiceRef.current.destroy();
       }
     },
-    [client, duration, item, itemId, playSessionId]
+    [duration, item, itemId, mediaMeta, playSessionId]
   );
 
   useEffect(() => {
     persistCurrentProgressRef.current = persistCurrentProgress;
   }, [persistCurrentProgress]);
 
-  const handleExit = useCallback(() => {
-    if (brightnessTimerRef.current) clearTimeout(brightnessTimerRef.current);
-    if (volumeTimerRef.current) clearTimeout(volumeTimerRef.current);
-    if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
-    if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
-    if (initialSeekVerifyTimerRef.current) clearTimeout(initialSeekVerifyTimerRef.current);
-
-    persistCurrentProgress(false);
-    VideoPlaybackService.lockPortrait();
-    onClose();
-  }, [onClose, persistCurrentProgress]);
-
-  const handleExitRef = useRef(handleExit);
-  const isScreenLockedRef = useRef(isScreenLocked);
-  const isAudioOnlyRef = useRef(isAudioOnly);
-  const isInPiPRef = useRef(isInPiP);
-  const showInfoRef = useRef(showInfo);
   useEffect(() => {
-    handleExitRef.current = handleExit;
-    isScreenLockedRef.current = isScreenLocked;
-    isAudioOnlyRef.current = isAudioOnly;
-    isInPiPRef.current = isInPiP;
-    showInfoRef.current = showInfo;
-  }, [handleExit, isScreenLocked, isAudioOnly, isInPiP, showInfo]);
-
-  // Dedicated Orientation Lock Effect (runs strictly on mount & unmount)
-  // Prevents repeated landscape/portrait flapping during playback
-  useEffect(() => {
-    VideoPlaybackService.lockLandscape();
     return () => {
-      VideoPlaybackService.lockPortrait();
+      if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
+      if (initialSeekVerifyTimerRef.current) clearTimeout(initialSeekVerifyTimerRef.current);
     };
   }, []);
-
-  // Hardware back button handler on Android
-  useEffect(() => {
-    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (isScreenLockedRef.current) {
-        showInfoRef.current('屏幕已锁定，请先解锁');
-        return true;
-      }
-      handleExitRef.current();
-      return true;
-    });
-    return () => {
-      backSubscription.remove();
-    };
-  }, []);
-
-  // Pause video and save progress when backgrounded unless in audio-only, PiP, or auto system PiP mode
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (
-        nextState === 'background' &&
-        !isAudioOnlyRef.current &&
-        !isInPiPRef.current &&
-        !usePiPStore.getState().autoEnterSystemPiP
-      ) {
-        setIsPlaying(false);
-        if (currentTimeRef.current > 0) {
-          setRecentPlaybackProgress(itemId, currentTimeRef.current, duration);
-        }
-      }
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [itemId, duration]);
 
   // Capture initial resume/skip-intro target once per itemId so source stays stable
   const initialPlaybackTarget = useMemo(() => {
@@ -820,75 +504,155 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     showSuccess('已从头开始播放');
   }, [markInitialSeekSettled, showSuccess]);
 
-  // 2. Initialize Playback Service & KeepAwake
-  useEffect(() => {
-    hasPersistedExitRef.current = false;
-    if (
-      currentTimeRef.current === 0 &&
-      initialStartPositionSec > 0 &&
-      !initialSeekSettledRef.current
-    ) {
-      currentTimeRef.current = initialStartPositionSec;
-    }
-    // Start QoS session
-    playbackMetrics.startSession(playSessionId, itemId, streamMode === 'direct');
-    debugLogger.info('player', 'Enter VideoPlayerScreen', {
-      itemId,
-      streamMode,
-      hasCustomUrl: Boolean(customStreamUrl),
-    });
+  const handlePrepareReloadResume = useCallback((resumeAt: number) => {
+    pendingQualitySeekRef.current = resumeAt;
+    pendingInitialSeekTargetRef.current = resumeAt;
+    initialSeekSettledRef.current = false;
+    setQualityResumeSec(resumeAt);
+  }, []);
 
-    // Query initial brightness
-    VideoPlaybackService.getBrightness().then(setBrightness);
-
-    if (client && !customStreamUrl && 'MediaSources' in item) {
-      // Pick media source ID (or fallback to item.Id)
-      const mediaSourceId = effectiveMediaSourceId;
-
-      const service = new VideoPlaybackService({
-        client,
-        item: item as JellyfinItem,
-        mediaSourceId,
-        initialPositionSeconds: initialStartPositionSec,
-        mode: streamMode,
-        playSessionId,
-      });
-
-      playbackServiceRef.current = service;
-      service.initialize();
-
-      return () => {
-        if (!hasPersistedExitRef.current && currentTimeRef.current > 0) {
-          setRecentPlaybackProgress(itemId, currentTimeRef.current, durationRef.current);
-        }
-        service.destroy();
-        playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
-      };
-    }
-
-    return () => {
-      if (!hasPersistedExitRef.current && currentTimeRef.current > 0) {
-        setRecentPlaybackProgress(itemId, currentTimeRef.current, durationRef.current);
-      }
-      playbackMetrics.endSession(playSessionId, currentTimeRef.current, false);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, itemId, streamMode, playSessionId, customStreamUrl]);
-
-  const resolvedCustomUrl = customStreamUrl || ('streamInfo' in item ? item.streamInfo?.url : undefined);
-  const resolvedCustomHeaders = customHeaders || ('streamInfo' in item ? item.streamInfo?.headers : undefined);
-
-  // Video stream source URL
   const mediaSourceId = effectiveMediaSourceId;
-  const streamUrl = resolvedCustomUrl || (client && 'Id' in item
-    ? client.getStreamingUrl(
-        item.Id,
+  const {
+    subtitleStyle,
+    subtitleFontSize,
+    subtitleBottomPadding,
+    subtitleOpacity,
+    subtitles,
+    selectedSubtitleIndex,
+    handleSelectSubtitle,
+    externalTextTracks,
+    subtitleDelay,
+    setSubtitleDelay,
+    handleAdjustSubtitleDelay,
+    audioTracks,
+    selectedAudioTrackIndex,
+    handleSelectAudioTrack,
+    selectedSecondarySubtitleIndex,
+    secondarySubtitleCues,
+    secondarySubtitleLabel,
+    syncEngineTracksOnLoad,
+    handleApplyOnlineSubtitle,
+    handleImportLocalSubtitle,
+    handleSelectSecondarySubtitle,
+    handleImportLocalSecondarySubtitle,
+  } = usePlaybackTracks({
+    item,
+    itemId,
+    seriesKey,
+    client,
+    effectiveMediaSourceId: mediaSourceId,
+    currentTimeRef,
+    onPrepareReloadResume: handlePrepareReloadResume,
+    showInfo,
+    showSuccess,
+    showError,
+  });
+
+  const streamConfig = useMemo(
+    () =>
+      resolvePlaybackStreamConfig({
+        item,
+        client,
         mediaSourceId,
-        currentQualityPreset.mode,
+        qualityPreset: currentQualityPreset,
         playSessionId,
-        currentQualityPreset.maxBitrate
-      )
-    : '');
+        customStreamUrl,
+        customHeaders,
+      }),
+    [
+      item,
+      client,
+      mediaSourceId,
+      currentQualityPreset,
+      playSessionId,
+      customStreamUrl,
+      customHeaders,
+    ]
+  );
+
+  const resolvedCustomUrl = streamConfig.customStreamUrl;
+  const resolvedCustomHeaders = streamConfig.customHeaders;
+  const streamUrl = streamConfig.streamUrl;
+
+  const handleSeekCommit = useCallback((targetTime: number) => {
+    markInitialSeekSettled();
+    if (videoRef.current) {
+      videoRef.current.seek(targetTime);
+      setCurrentTime(targetTime);
+      currentTimeRef.current = targetTime;
+    }
+  }, [markInitialSeekSettled]);
+
+  const handleSeekRelative = useCallback((delta: number) => {
+    const target = Math.max(0, Math.min(duration, currentTime + delta));
+    handleSeekCommit(target);
+  }, [duration, currentTime, handleSeekCommit]);
+
+  const {
+    doubleTapSeekSeconds,
+    longPressRate,
+    invertEdgeGestures,
+    enableSwipeSeek,
+    seekSensitivity,
+    brightnessHud,
+    volumeHud,
+    seekHud,
+    isFastForwarding,
+    doubleTapFeedback,
+    clearGestureTimers,
+    setNormalRate,
+    handleBrightnessChange,
+    handleVolumeChange,
+    handleSeekPreview,
+    handleDoubleTapRewind,
+    handleDoubleTapForward,
+    handleLongPressStart,
+    handleLongPressEnd,
+  } = usePlayerGestures({
+    playbackRate,
+    setPlaybackRate,
+    setBrightness,
+    setVolume,
+    handleSeekRelative,
+  });
+
+  const handleExit = useCallback(() => {
+    clearGestureTimers();
+    if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
+    if (initialSeekVerifyTimerRef.current) clearTimeout(initialSeekVerifyTimerRef.current);
+
+    persistCurrentProgress(false);
+    VideoPlaybackService.lockPortrait();
+    onClose();
+  }, [clearGestureTimers, onClose, persistCurrentProgress]);
+
+  const handlePauseFromLifecycle = useCallback(() => {
+    setIsPlaying(false);
+  }, []);
+
+  usePlaybackLifecycle({
+    client,
+    item,
+    itemId,
+    mediaSourceId,
+    initialStartPositionSec,
+    streamMode,
+    playSessionId,
+    hasCustomStreamUrl: Boolean(customStreamUrl),
+    duration,
+    isScreenLocked,
+    isAudioOnly,
+    isInPiP,
+    currentTimeRef,
+    durationRef,
+    hasPersistedExitRef,
+    initialSeekSettledRef,
+    playbackServiceRef,
+    onExit: handleExit,
+    onPause: handlePauseFromLifecycle,
+    onShowInfo: showInfo,
+    onBrightnessLoaded: setBrightness,
+  });
 
   const videoSource = useMemo(() => {
     if (!streamUrl) return null;
@@ -898,11 +662,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         'X-Emby-Token': client.accessToken,
       } : undefined),
       bufferConfig,
+      ...(externalTextTracks ? { textTracks: externalTextTracks } : {}),
       ...(effectiveStartPositionSec > 0
         ? { startPosition: Math.round(effectiveStartPositionSec * 1000) }
         : {}),
     };
-  }, [streamUrl, resolvedCustomHeaders, client?.accessToken, bufferConfig, effectiveStartPositionSec]);
+  }, [streamUrl, resolvedCustomHeaders, client?.accessToken, bufferConfig, externalTextTracks, effectiveStartPositionSec]);
 
   // Player callbacks
   const handleLoad = (data: OnLoadData) => {
@@ -911,46 +676,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     setIsBuffering(false);
     playbackMetrics.recordFirstFrame(playSessionId);
 
-    // Auto-discover embedded text tracks from playback engine if available
-    if (data.textTracks && data.textTracks.length > 0) {
-      const merged = mergeTextTracks(data.textTracks, itemSubtitles);
-      setDynamicTextTracks(merged);
-      if (!userSelectedSubtitleRef.current) {
-        const seriesPref = seriesKey
-          ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-          : undefined;
-        const bestIdx = resolveSmartSubtitleTrack(merged, {
-          seriesPref,
-          subtitleSettings,
-        });
-        if (bestIdx >= 0) {
-          setSelectedSubtitleIndex(bestIdx);
-        }
-      }
-    }
-
-    // Auto-discover embedded audio tracks from playback engine if available
-    if (data.audioTracks && data.audioTracks.length > 0) {
-      const dynamicAudios: AudioTrackOption[] = data.audioTracks.map((t) => ({
-        index: t.index,
-        title: t.title || t.language || `音频轨 #${t.index + 1}`,
-        language: t.language,
-        codec: t.type,
-      }));
-      setDynamicAudioTracks(dynamicAudios);
-
-      const seriesPref = seriesKey
-        ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-        : undefined;
-      const { preferAudioLanguage } = useAudioSettingsStore.getState();
-      const bestAudioIdx = resolveSmartAudioTrack(dynamicAudios, {
-        seriesPref,
-        globalPref: preferAudioLanguage,
-      });
-      if (bestAudioIdx >= 0) {
-        setSelectedAudioTrackIndex(bestAudioIdx);
-      }
-    }
+    // Auto-discover embedded text & audio tracks from playback engine if available
+    syncEngineTracksOnLoad(data);
 
     // Preserve current position across quality/mode switch or apply initial resume target
     const qualitySeekTarget = pendingQualitySeekRef.current;
@@ -1051,12 +778,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       }
     }
 
-    // A-B Repeat loop check
-    if (shouldLoopBack(abRepeat, data.currentTime) && videoRef.current && abRepeat.pointA !== null) {
-      videoRef.current.seek(abRepeat.pointA);
-      return;
-    }
-
     currentTimeRef.current = data.currentTime;
     setCurrentTime(data.currentTime);
     setBufferedSeconds(Math.max(0, (data.playableDuration || 0) - data.currentTime));
@@ -1068,17 +789,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     // Record to local Watch History Store (throttled every 5s)
     if (Math.abs(data.currentTime - lastHistoryRecordedRef.current) >= 5) {
       lastHistoryRecordedRef.current = data.currentTime;
-      useWatchHistoryStore.getState().addOrUpdateRecord({
-        itemId,
-        title: titleText,
-        subtitle: subtitleText,
-        posterUrl: client && 'Id' in item ? client.getImageUrl(item.Id, 'Primary', 300) : undefined,
-        type: 'Type' in item ? item.Type : 'Video',
-        positionSeconds: Math.floor(data.currentTime),
-        durationSeconds: Math.floor(totalDuration),
-        isFinished: false,
-        rawItem: item,
-      });
+      useWatchHistoryStore.getState().addOrUpdateRecord(
+        buildWatchHistoryEntry({
+          item,
+          meta: mediaMeta,
+          positionSeconds: data.currentTime,
+          durationSeconds: totalDuration,
+          isFinished: false,
+        })
+      );
     }
 
     if (playbackServiceRef.current) {
@@ -1135,17 +854,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         traktService.scrobbleStop(item as JellyfinItem, 100);
       }
     }
-    useWatchHistoryStore.getState().addOrUpdateRecord({
-      itemId,
-      title: titleText,
-      subtitle: subtitleText,
-      posterUrl: client && 'Id' in item ? client.getImageUrl(item.Id, 'Primary', 300) : undefined,
-      type: 'Type' in item ? item.Type : 'Video',
-      positionSeconds: Math.floor(currentTimeRef.current),
-      durationSeconds: Math.floor(duration),
-      isFinished: true,
-      rawItem: item,
-    });
+    useWatchHistoryStore.getState().addOrUpdateRecord(
+      buildWatchHistoryEntry({
+        item,
+        meta: mediaMeta,
+        positionSeconds: currentTimeRef.current,
+        durationSeconds: duration,
+        isFinished: true,
+      })
+    );
     if (playbackServiceRef.current) {
       playbackServiceRef.current.handlePlaybackFinished();
     }
@@ -1183,91 +900,39 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       streamMode,
       error: error.error,
     });
-    const isDecodeError =
-      errorMsg.toLowerCase().includes('decode') ||
-      errorMsg.toLowerCase().includes('codec') ||
-      errorMsg.toLowerCase().includes('unsupport');
 
-    if (isDecodeError) {
-      PlaybackStrategyEngine.recordDecodeFailure('video/h265');
-    }
+    const decision = resolveFallbackDecision({
+      streamMode,
+      hasClient: Boolean(client),
+      hasMediaSources: 'MediaSources' in item,
+      hasCustomStreamUrl: Boolean(resolvedCustomUrl),
+      hasAttemptedFallback: hasAttemptedTranscodeFallbackRef.current,
+      currentTimeSeconds: currentTimeRef.current,
+    });
 
-    if (streamMode === 'direct' && client && 'MediaSources' in item) {
+    if (decision.action === 'fallback_transcode') {
+      hasAttemptedTranscodeFallbackRef.current = true;
+      const fallbackPreset = decision.preset;
+      const resumeAt = decision.resumeAtSeconds;
+      if (resumeAt > 0) {
+        pendingQualitySeekRef.current = resumeAt;
+        pendingInitialSeekTargetRef.current = resumeAt;
+        initialSeekSettledRef.current = false;
+        initialSeekAttemptsRef.current = 0;
+        lastInitialSeekAttemptAtRef.current = 0;
+        setQualityResumeSec(resumeAt);
+      }
       showInfo('正在切换兼容播放模式...');
-      setStreamMode('transcode');
+      setQualityPresetId(fallbackPreset.id);
+      setStreamMode(fallbackPreset.mode);
       if (playbackServiceRef.current) {
-        playbackServiceRef.current.setMode('transcode');
+        playbackServiceRef.current.setQuality(fallbackPreset.mode, fallbackPreset.maxBitrate);
       }
     } else {
       showError(errorMsg || '视频暂时无法播放，请稍后重试');
       setIsPlaying(false);
     }
   };
-
-  // Gesture handlers
-  const handleBrightnessChange = useCallback((val: number | null) => {
-    if (!enableEdgeGestures) return;
-    if (brightnessTimerRef.current) {
-      clearTimeout(brightnessTimerRef.current);
-      brightnessTimerRef.current = null;
-    }
-    if (val !== null) {
-      setBrightnessHud(val);
-      setBrightness(val);
-      VideoPlaybackService.setBrightness(val);
-    } else {
-      // Retain HUD for 500ms after release for feedback
-      brightnessTimerRef.current = setTimeout(() => {
-        setBrightnessHud(null);
-      }, 500);
-    }
-  }, [enableEdgeGestures]);
-
-  const handleVolumeChange = useCallback((val: number | null) => {
-    if (!enableEdgeGestures) return;
-    if (volumeTimerRef.current) {
-      clearTimeout(volumeTimerRef.current);
-      volumeTimerRef.current = null;
-    }
-    if (val !== null) {
-      setVolumeHud(val);
-      setVolume(val);
-    } else {
-      // Retain HUD for 500ms after release for feedback
-      volumeTimerRef.current = setTimeout(() => {
-        setVolumeHud(null);
-      }, 500);
-    }
-  }, [enableEdgeGestures]);
-
-  const handleSeekPreview = useCallback((data: { targetTime: number; delta: number } | null) => {
-    if (seekTimerRef.current) {
-      clearTimeout(seekTimerRef.current);
-      seekTimerRef.current = null;
-    }
-    if (data !== null) {
-      setSeekHud(data);
-    } else {
-      // Retain Seek HUD for 400ms after release for feedback
-      seekTimerRef.current = setTimeout(() => {
-        setSeekHud(null);
-      }, 400);
-    }
-  }, []);
-
-  const handleSeekCommit = useCallback((targetTime: number) => {
-    markInitialSeekSettled();
-    if (videoRef.current) {
-      videoRef.current.seek(targetTime);
-      setCurrentTime(targetTime);
-      currentTimeRef.current = targetTime;
-    }
-  }, [markInitialSeekSettled]);
-
-  const handleSeekRelative = useCallback((delta: number) => {
-    const target = Math.max(0, Math.min(duration, currentTime + delta));
-    handleSeekCommit(target);
-  }, [duration, currentTime, handleSeekCommit]);
 
   const handleResolveScrubPreview = useCallback(
     (timeSeconds: number): ScrubPreviewResult | null => {
@@ -1302,40 +967,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       handleSelectChapter(prev);
     }
   }, [chapters, currentTime, handleSelectChapter]);
-
-  const handleDoubleTapRewind = useCallback(() => {
-    if (!enableDoubleTapSeek) return;
-    handleSeekRelative(-doubleTapSeekSeconds);
-    setDoubleTapFeedback('rewind');
-    if (doubleTapTimerRef.current) clearTimeout(doubleTapTimerRef.current);
-    doubleTapTimerRef.current = setTimeout(() => {
-      setDoubleTapFeedback(null);
-    }, 600);
-  }, [enableDoubleTapSeek, doubleTapSeekSeconds, handleSeekRelative]);
-
-  const handleDoubleTapForward = useCallback(() => {
-    if (!enableDoubleTapSeek) return;
-    handleSeekRelative(doubleTapSeekSeconds);
-    setDoubleTapFeedback('forward');
-    if (doubleTapTimerRef.current) clearTimeout(doubleTapTimerRef.current);
-    doubleTapTimerRef.current = setTimeout(() => {
-      setDoubleTapFeedback(null);
-    }, 600);
-  }, [enableDoubleTapSeek, doubleTapSeekSeconds, handleSeekRelative]);
-
-  // Long press configurable playback speed
-  const handleLongPressStart = () => {
-    if (!enableLongPressSpeed) return;
-    normalRateRef.current = playbackRate;
-    setIsFastForwarding(true);
-    setPlaybackRate(longPressRate);
-  };
-
-  const handleLongPressEnd = () => {
-    if (!enableLongPressSpeed) return;
-    setIsFastForwarding(false);
-    setPlaybackRate(normalRateRef.current);
-  };
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => {
@@ -1453,31 +1084,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       showError('当前播放地址不可用');
       return;
     }
-    if (brightnessTimerRef.current) clearTimeout(brightnessTimerRef.current);
-    if (volumeTimerRef.current) clearTimeout(volumeTimerRef.current);
-    if (seekTimerRef.current) clearTimeout(seekTimerRef.current);
+    clearGestureTimers();
     if (initialSeekTimerRef.current) clearTimeout(initialSeekTimerRef.current);
-
-    const pipHeaders =
-      resolvedCustomHeaders ||
-      (client?.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined);
 
     if (playbackServiceRef.current) {
       playbackServiceRef.current.destroy();
     }
-
-    const pipTitle =
-      'SeriesName' in item && item.SeriesName
-        ? item.SeriesName
-        : 'Name' in item
-          ? item.Name
-          : item.title;
-    const pipSubtitle =
-      'SeriesName' in item && item.SeriesName
-        ? `S${item.ParentIndexNumber ?? 1} E${item.IndexNumber ?? 1} · ${item.Name}`
-        : 'overview' in item
-          ? item.overview
-          : undefined;
 
     usePiPStore.getState().startPiP({
       item,
@@ -1486,11 +1098,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       nextEpisode,
       seriesEpisodes,
       streamUrl,
-      headers: pipHeaders,
+      headers: streamConfig.headers,
       customStreamUrl: resolvedCustomUrl || customStreamUrl,
       customHeaders: resolvedCustomHeaders,
-      title: pipTitle,
-      subtitle: pipSubtitle,
+      title: titleText,
+      subtitle: subtitleText,
       positionSeconds: Math.max(0, currentTimeRef.current),
       durationSeconds: duration,
       playbackRate,
@@ -1500,7 +1112,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     VideoPlaybackService.lockPortrait();
     onClose();
   }, [
-    client?.accessToken,
+    clearGestureTimers,
     customStreamUrl,
     duration,
     isPlaying,
@@ -1513,139 +1125,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     resolvedCustomUrl,
     seriesEpisodes,
     showError,
+    streamConfig.headers,
     streamUrl,
+    subtitleText,
+    titleText,
   ]);
-
-  const handleSetPointA = useCallback(() => {
-    setAbRepeat((prev) => {
-      const next = setPointA(prev, currentTimeRef.current);
-      showInfo(`已设定 A 点: ${formatABTime(next.pointA)}，请在目标处设定 B 点`);
-      return next;
-    });
-  }, [showInfo]);
-
-  const handleSetPointB = useCallback(() => {
-    setAbRepeat((prev) => {
-      const next = setPointB(prev, currentTimeRef.current);
-      showSuccess(`已开启 A-B 循环 (${formatABTime(next.pointA)} ~ ${formatABTime(next.pointB)})`);
-      return next;
-    });
-  }, [showSuccess]);
-
-  const handleClearABRepeat = useCallback(() => {
-    setAbRepeat(clearABRepeat());
-    showInfo('已清除 A-B 复读循环');
-  }, [showInfo]);
-
-  const handleAdjustPointA = useCallback((delta: number) => {
-    setAbRepeat((prev) => adjustPointA(prev, delta, duration));
-  }, [duration]);
-
-  const handleAdjustPointB = useCallback((delta: number) => {
-    setAbRepeat((prev) => adjustPointB(prev, delta, duration));
-  }, [duration]);
-
-  const handleImportLocalSubtitle = useCallback(async () => {
-    try {
-      const file = await pickLocalSubtitleFile();
-      if (!file) return;
-      const newIndex = dynamicTextTracks.length;
-      const newOption: SubtitleTrackOption = {
-        index: newIndex,
-        title: `[本地] ${file.name}`,
-        language: 'chi',
-        isDefault: false,
-        isForced: false,
-      };
-      setDynamicTextTracks((prev) => [...prev, newOption]);
-      setSelectedSubtitleIndex(newIndex);
-      userSelectedSubtitleRef.current = true;
-      showSuccess(`已载入本地字幕: ${file.name}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '选择字幕失败';
-      showError(msg);
-    }
-  }, [dynamicTextTracks.length, showError, showSuccess]);
-
-  // Dual Subtitles (Secondary Subtitle Overlay) state & handlers
-  const [selectedSecondarySubtitleIndex, setSelectedSecondarySubtitleIndex] = useState<number>(-1);
-  const [secondarySubtitleCues, setSecondarySubtitleCues] = useState<SubtitleCue[]>([]);
-  const [secondarySubtitleLabel, setSecondarySubtitleLabel] = useState<string | undefined>(undefined);
-
-  const handleSelectSecondarySubtitle = useCallback(
-    async (index: number) => {
-      if (index < 0) {
-        setSelectedSecondarySubtitleIndex(-1);
-        setSecondarySubtitleCues([]);
-        setSecondarySubtitleLabel(undefined);
-        showInfo('已关闭双语副字幕');
-        return;
-      }
-      if (!guardProFeature('dual-subtitles')) return;
-
-      const targetTrack = subtitles.find((t) => t.index === index);
-      if (!targetTrack || targetTrack.streamIndex === undefined || !client) {
-        showError('该字幕轨不支持提取，请导入本地文件');
-        return;
-      }
-
-      try {
-        const subUrl = client.getSubtitleStreamUrl(
-          itemId,
-          effectiveMediaSourceId,
-          targetTrack.streamIndex,
-          'srt'
-        );
-        const resp = await fetch(subUrl, {
-          headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-        });
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
-        }
-        const rawText = await resp.text();
-        const parsedCues = parseSubtitleCues(rawText, targetTrack.codec || 'srt');
-        if (parsedCues.length === 0) {
-          showError('未能解析字幕文本（可能为图形字幕）');
-          return;
-        }
-        setSelectedSecondarySubtitleIndex(index);
-        setSecondarySubtitleCues(parsedCues);
-        setSecondarySubtitleLabel(targetTrack.title || targetTrack.language || `字幕轨 #${index + 1}`);
-        showSuccess(`已开启双语副字幕: ${targetTrack.title} (${parsedCues.length} 条)`);
-      } catch {
-        showError('加载服务器副字幕文本失败');
-      }
-    },
-    [subtitles, client, itemId, effectiveMediaSourceId, showError, showInfo, showSuccess]
-  );
-
-  const handleImportLocalSecondarySubtitle = useCallback(async () => {
-    if (!guardProFeature('dual-subtitles')) return;
-    try {
-      const file = await pickLocalSubtitleFile();
-      if (!file) return;
-      const content = await readLocalSubtitleContent(file.uri);
-      const parsedCues = parseSubtitleCues(content, file.name);
-      if (parsedCues.length === 0) {
-        showError('未能从本地字幕文件中解析出有效时间轴对白');
-        return;
-      }
-      setSelectedSecondarySubtitleIndex(9999);
-      setSecondarySubtitleCues(parsedCues);
-      setSecondarySubtitleLabel(`[本地] ${file.name}`);
-      showSuccess(`已开启双语副字幕: ${file.name} (${parsedCues.length} 条)`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '载入副字幕失败';
-      showError(msg);
-    }
-  }, [showError, showSuccess]);
-
-  const titleText = 'SeriesName' in item && item.SeriesName
-    ? item.SeriesName
-    : ('Name' in item ? item.Name : item.title);
-  const subtitleText = 'SeriesName' in item && item.SeriesName
-    ? `S${item.ParentIndexNumber ?? 1} E${item.IndexNumber ?? 1} · ${item.Name}`
-    : ('overview' in item ? item.overview : undefined);
 
   const mediaSpecs = useMemo(() => {
     return 'Id' in item ? extractMediaSpecs(item as JellyfinItem) : {};
@@ -1665,8 +1149,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       audioCodec: mediaSpecs.audioCodec,
       audioChannels: mediaSpecs.audioChannels,
       audioBoost,
-      nightMode,
-      audioDelay,
       bufferStrategy:
         BUFFER_PRESET_OPTIONS.find((o) => o.id === bufferMode)?.title || '均衡模式',
       playSessionId,
@@ -1677,7 +1159,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       totalDurationSeconds: duration,
       playbackRate,
       subtitleDelaySeconds: subtitleDelay,
-      danmakuOffsetSeconds: danmakuTimeOffset,
       isMirrored,
     };
   }, [
@@ -1686,15 +1167,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     currentQualityPreset,
     mediaSpecs,
     audioBoost,
-    nightMode,
-    audioDelay,
     playSessionId,
     bufferedSeconds,
     currentTime,
     duration,
     playbackRate,
     subtitleDelay,
-    danmakuTimeOffset,
     isMirrored,
     bufferMode,
   ]);
@@ -1799,18 +1277,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         </View>
       )}
 
-      {/* Danmaku Layer (Hidden when in PiP) */}
-      {!isInPiP && (
-        <DanmakuOverlay
-          comments={danmakuComments}
-          currentTime={currentTime}
-          width={windowWidth}
-          height={windowHeight}
-          isPlaying={isPlaying}
-          playbackRate={playbackRate}
-        />
-      )}
-
       {/* Gesture Detection Layer & Controls (Hidden when in PiP) */}
       {!isInPiP && (
         <>
@@ -1905,6 +1371,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             volumeHud={volumeHud}
             seekHud={seekHud}
             isFastForwarding={isFastForwarding}
+            fastForwardSpeed={longPressRate}
             onResolveScrubPreview={handleResolveScrubPreview}
             onTogglePlay={handleTogglePlay}
             onSeek={handleSeekCommit}
@@ -1920,25 +1387,15 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onToggleMirror={handleToggleMirror}
             isPortrait={isPortrait}
             onToggleOrientation={handleToggleOrientation}
-            abRepeatState={abRepeat}
-            onSetPointA={handleSetPointA}
-            onSetPointB={handleSetPointB}
-            onClearABRepeat={handleClearABRepeat}
-            onAdjustPointA={handleAdjustPointA}
-            onAdjustPointB={handleAdjustPointB}
             onImportLocalSubtitle={handleImportLocalSubtitle}
             onSelectRate={(r) => {
               setLastSpeed(r);
-              normalRateRef.current = r;
+              setNormalRate(r);
               setPlaybackRate(r);
             }}
             onToggleStats={() => setShowStatsModal((s) => !s)}
             onEnterPictureInPicture={handleEnterPiP}
             onEnterInAppPiP={handleEnterInAppPiP}
-            onCast={() => {
-              if (!guardProFeature('dlna-cast')) return;
-              setShowCastModal(true);
-            }}
             onOpenExternalPlayer={() => {
               setIsPlaying(false);
               setShowExternalPlayerModal(true);
@@ -2047,14 +1504,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         mediaTitle={titleText}
         onClose={() => setShowOnlineSubtitleModal(false)}
         onApplySubtitle={handleApplyOnlineSubtitle}
-      />
-
-      {/* Wireless Cast (AirPlay / DLNA) Modal */}
-      <CastModal
-        visible={showCastModal}
-        mediaTitle={titleText}
-        streamUrl={streamUrl}
-        onClose={() => setShowCastModal(false)}
       />
 
       {/* External Player Launcher Modal */}

@@ -117,6 +117,7 @@ export interface VerifyLicenseOptions {
   publicKeyPem?: string;
   nowSec?: number;
   lastClockSeenSec?: number;
+  allowWildcardMid?: boolean;
 }
 
 export function verifyLicenseToken(rawToken: string, opts: VerifyLicenseOptions): VerifyResult {
@@ -152,6 +153,16 @@ export function verifyLicenseToken(rawToken: string, opts: VerifyLicenseOptions)
       valid: false,
       reason: 'PRODUCT_MISMATCH',
       message: '该授权凭证不属于当前软件产品',
+    };
+  }
+
+  const allowWildcardMid =
+    opts.allowWildcardMid ?? (typeof __DEV__ === 'boolean' ? __DEV__ : true);
+  if (payload.mid === '' && !allowWildcardMid) {
+    return {
+      valid: false,
+      reason: 'MACHINE_MISMATCH',
+      message: '生产环境禁止使用未绑定设备机器码的通配授权凭证',
     };
   }
 

@@ -5,14 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastProvider } from './src/components/common/Toast';
 import { RootNavigator } from './src/navigation';
-import { useAppTheme } from './src/theme';
+import { getCurrentThemeColors, useAppTheme } from './src/theme';
 import { debugLogger, installDebugLogger } from './src/services/diagnostics/debug-logger';
 import { APP_SDK_INFO, APP_VERSION } from './src/core/constants/version';
-import { useAuthStore } from './src/stores/auth-store';
-import { useLicenseStore } from './src/stores/license-store';
-import { usePlaybackSettingsStore } from './src/services/storage/playback-settings';
-import { CustomSourceStorageService } from './src/services/storage/storage-service';
-import { useMusicSourceStore } from './src/services/music-source/music-source-store';
+import {
+  appDomain,
+  playbackDomain,
+  sourceDomain,
+} from './src/stores';
 import { LxScriptSandboxWebView } from './src/components/music/LxScriptSandboxWebView';
 
 installDebugLogger();
@@ -61,15 +61,18 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   render() {
     if (this.state.hasError) {
+      const themeColors = getCurrentThemeColors();
       return (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorTitle}>应用加载遇到问题</Text>
-          <Text style={styles.errorMessage}>
+        <View style={[styles.errorContainer, { backgroundColor: themeColors.background }]}>
+          <Text style={[styles.errorTitle, { color: themeColors.textPrimary }]}>
+            应用加载遇到问题
+          </Text>
+          <Text style={[styles.errorMessage, { color: themeColors.textSecondary }]}>
             {this.state.error?.message || '发生未知异常'}
           </Text>
           <View style={styles.errorActionsRow}>
             <TouchableOpacity
-              style={styles.retryButton}
+              style={[styles.retryButton, { backgroundColor: themeColors.primary }]}
               onPress={this.handleRetry}
               accessibilityRole="button"
               accessibilityLabel="重试加载"
@@ -77,12 +80,14 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               <Text style={styles.retryText}>重试加载</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.exportCrashButton}
+              style={[styles.exportCrashButton, { backgroundColor: themeColors.surfaceSub }]}
               onPress={this.handleExportCrashLog}
               accessibilityRole="button"
               accessibilityLabel="导出崩溃日志"
             >
-              <Text style={styles.exportCrashText}>导出崩溃日志</Text>
+              <Text style={[styles.exportCrashText, { color: themeColors.textPrimary }]}>
+                导出崩溃日志
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -97,11 +102,11 @@ export default function App() {
 
   useEffect(() => {
     debugLogger.setRuntimeSnapshotProvider(() => {
-      const { activeServer, servers } = useAuthStore.getState();
-      const licenseStatus = useLicenseStore.getState().status;
-      const playback = usePlaybackSettingsStore.getState();
-      const customSources = CustomSourceStorageService.getCustomSources();
-      const musicSources = useMusicSourceStore.getState().sources;
+      const { activeServer, servers } = sourceDomain.useAuthStore.getState();
+      const licenseStatus = appDomain.useLicenseStore.getState().status;
+      const playback = playbackDomain.getPlaybackPreferencesSnapshot();
+      const customSources = sourceDomain.CustomSourceStorageService.getCustomSources();
+      const musicSources = sourceDomain.useMusicSourceStore.getState().sources;
       const { width, height } = Dimensions.get('window');
 
       return {

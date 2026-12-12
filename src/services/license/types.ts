@@ -37,14 +37,10 @@ export type FeatureId =
   | 'remote-mounts'
   | 'dual-subtitles'
   | 'online-subtitles'
-  | 'danmaku'
   | 'audio-only'
   | 'quality-switch'
-  | 'dlna-cast'
   | 'trakt-sync'
-  | 'audio-fx'
-  | 'music-spectrum'
-  | 'subsonic-and-custom-music'
+  | 'lx-music-source'
   | 'offline-downloads';
 
 export interface FeatureMeta {
@@ -79,12 +75,6 @@ export const PRO_FEATURES: Record<FeatureId, FeatureMeta> = {
     description: '在播放器中一键检索并挂载远程在线字幕。',
     category: 'video',
   },
-  danmaku: {
-    id: 'danmaku',
-    name: '实时弹幕',
-    description: '支持匹配在线弹幕与导入本地 XML/JSON 弹幕渲染。',
-    category: 'video',
-  },
   'audio-only': {
     id: 'audio-only',
     name: '纯听剧省电模式',
@@ -97,34 +87,16 @@ export const PRO_FEATURES: Record<FeatureId, FeatureMeta> = {
     description: '播放过程中无缝切换直连原画与多档转码清晰度。',
     category: 'video',
   },
-  'dlna-cast': {
-    id: 'dlna-cast',
-    name: '投屏与流转发',
-    description: '发现并投送媒体到电视/盒子等设备。',
-    category: 'video',
-  },
   'trakt-sync': {
     id: 'trakt-sync',
     name: 'Trakt 观影同步',
     description: '自动同步播放状态与已看记录到 Trakt 账号。',
     category: 'video',
   },
-  'audio-fx': {
-    id: 'audio-fx',
-    name: '参量均衡器与声场音效',
-    description: '解锁低音增强、空间音频与音频直通等高级音效。',
-    category: 'music',
-  },
-  'music-spectrum': {
-    id: 'music-spectrum',
-    name: '高帧率音频频谱',
-    description: '解锁完整拾音器动效与频谱可视化体验。',
-    category: 'music',
-  },
-  'subsonic-and-custom-music': {
-    id: 'subsonic-and-custom-music',
-    name: 'Subsonic 与自定义音源',
-    description: '连接 Navidrome / Subsonic 服务器及自定义扩展音源。',
+  'lx-music-source': {
+    id: 'lx-music-source',
+    name: '洛雪扩展音源 (LX)',
+    description: '解锁洛雪（LX）音乐脚本源导入、检索与播放流解析。',
     category: 'music',
   },
   'offline-downloads': {

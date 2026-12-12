@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { storageService } from './storage-service';
+import { trimRawMediaItem } from './storage-trim-helper';
 import { JellyfinItem } from '../api/jellyfin-client';
 import { UnifiedMediaItem } from '../media-source/types';
 
@@ -34,9 +35,13 @@ export class WatchHistoryStorageService {
   }
 
   static saveRecords(records: WatchHistoryRecord[]): void {
+    const slim = records.slice(0, MAX_HISTORY_ITEMS).map((r) => ({
+      ...r,
+      rawItem: trimRawMediaItem(r.rawItem),
+    }));
     storageService.preferences.setString(
       WATCH_HISTORY_STORAGE_KEY,
-      JSON.stringify(records.slice(0, MAX_HISTORY_ITEMS))
+      JSON.stringify(slim)
     );
   }
 }

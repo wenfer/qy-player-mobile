@@ -17,10 +17,7 @@ describe('PlaybackMetricsCollector', () => {
     playbackMetrics.recordStrategy('session_1', {
       useHardwareDecode: true,
       effectiveHdr: 'hdr10',
-      needsToneMappingToSdr: false,
       audioHandling: 'passthrough',
-      effectiveAudioCodec: 'eac3',
-      isDegraded: false,
     });
 
     playbackMetrics.recordBufferStart('session_1');

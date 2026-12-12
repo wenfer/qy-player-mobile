@@ -52,6 +52,10 @@ function calculateNextVersion(currentVerStr, explicitSeq) {
     seq = current.seq + 1;
   }
 
+  if (!Number.isInteger(seq) || seq < 1 || seq > 99) {
+    throw new Error(`Invalid weekly release sequence: ${seq}. Expected integer between 1 and 99.`);
+  }
+
   const yy = String(year).padStart(2, '0');
   const ww = String(week).padStart(2, '0');
   const nn = String(seq).padStart(2, '0');
@@ -61,6 +65,17 @@ function calculateNextVersion(currentVerStr, explicitSeq) {
   const buildNumber = `${yy}${ww}${nn}`;
 
   return { version, versionCode, buildNumber, year: yy, week: ww, seq: nn };
+}
+
+function resolveExpoSdkInfo(pkgJson) {
+  const rawExpoRange = pkgJson && pkgJson.dependencies && pkgJson.dependencies.expo;
+  if (typeof rawExpoRange === 'string') {
+    const match = rawExpoRange.match(/(\d+)/);
+    if (match) {
+      return `Expo SDK ${match[1]}`;
+    }
+  }
+  return 'Expo SDK 58';
 }
 
 function run() {
@@ -116,6 +131,7 @@ function run() {
   console.log(`Updated ${path.relative(ROOT_DIR, PACKAGE_JSON_PATH)}`);
 
   // 3. Update version.ts
+  const sdkInfo = resolveExpoSdkInfo(pkgJson);
   const versionTsContent = `/**
  * Application versioning constants.
  * Follows the project rule: YY.WW.NN (Year 2-digit, ISO Week 2-digit, Increment 2-digit).
@@ -125,7 +141,7 @@ export const APP_VERSION = '${version}';
 export const APP_BUILD_NUMBER = ${versionCode};
 export const APP_NAME = 'QY Player';
 export const APP_CLIENT_ID = 'QY-Player-Mobile';
-export const APP_SDK_INFO = 'Expo SDK 58';
+export const APP_SDK_INFO = '${sdkInfo}';
 `;
   fs.writeFileSync(VERSION_TS_PATH, versionTsContent, 'utf8');
   console.log(`Updated ${path.relative(ROOT_DIR, VERSION_TS_PATH)}`);
@@ -133,4 +149,13 @@ export const APP_SDK_INFO = 'Expo SDK 58';
   console.log(`\nSuccessfully bumped to ${version} (Build: ${versionCode}, Year: 20${year}, Week: ${week}, Seq: ${seq})`);
 }
 
-run();
+if (require.main === module) {
+  run();
+}
+
+module.exports = {
+  getIsoWeekAndYear,
+  parseVersionString,
+  calculateNextVersion,
+  resolveExpoSdkInfo,
+};

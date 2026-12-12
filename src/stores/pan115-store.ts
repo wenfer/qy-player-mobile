@@ -5,6 +5,7 @@ import {
   Pan115File,
   Pan115MediaItem,
 } from '../services/pan115/pan115-client';
+import { mediaSourceManager } from '../services/media-source/media-source-manager';
 
 export interface DirectoryBreadcrumb {
   cid: string;
@@ -48,6 +49,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
 
   init: async () => {
     if (!pan115Client.isLoggedIn()) {
+      mediaSourceManager.syncPan115Provider(false);
       set({ isLoggedIn: false, user: null });
       return;
     }
@@ -56,6 +58,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
     try {
       const isValid = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
       if (isValid) {
+        mediaSourceManager.syncPan115Provider(true);
         set({
           isLoggedIn: true,
           user: pan115Client.getCurrentUser(),
@@ -64,6 +67,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
         get().refreshCurrentFolder();
       } else {
         pan115Client.logout();
+        mediaSourceManager.syncPan115Provider(false);
         set({ isLoggedIn: false, user: null, isCheckingLogin: false });
       }
     } catch {
@@ -77,6 +81,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
     try {
       const isValid = await pan115Client.checkLoginStatus({ throwOnTimeout: true });
       if (isValid) {
+        mediaSourceManager.syncPan115Provider(true);
         const dummyUser: Pan115User = {
           userId: '115_user',
           userName: '115 网盘用户',
@@ -92,6 +97,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
         return true;
       } else {
         pan115Client.logout();
+        mediaSourceManager.syncPan115Provider(false);
         set({
           isLoggedIn: false,
           isCheckingLogin: false,
@@ -100,9 +106,12 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
         return false;
       }
     } catch (err: unknown) {
+      pan115Client.logout();
+      mediaSourceManager.syncPan115Provider(false);
       const msg = err instanceof Error ? err.message : '登录校验失败';
       set({
         isLoggedIn: false,
+        user: null,
         isCheckingLogin: false,
         errorMessage: msg,
       });
@@ -111,6 +120,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
   },
 
   setLoggedInUser: (user: Pan115User) => {
+    mediaSourceManager.syncPan115Provider(true);
     set({
       isLoggedIn: true,
       user,
@@ -122,6 +132,7 @@ export const usePan115Store = create<Pan115State>((set, get) => ({
 
   logout: () => {
     pan115Client.logout();
+    mediaSourceManager.syncPan115Provider(false);
     set({
       isLoggedIn: false,
       user: null,

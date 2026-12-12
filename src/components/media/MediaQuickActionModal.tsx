@@ -6,6 +6,7 @@ import {
   Modal,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -339,7 +340,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 10,
-    paddingBottom: 28,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 24,
     paddingHorizontal: 20,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -6 },

@@ -1,45 +1,40 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  FlatList,
   RefreshControl,
   ActivityIndicator,
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAuthStore } from '../../stores/auth-store';
-import { clientManager } from '../../services/api/client-manager';
 import {
   JellyfinLibrary,
   JellyfinItem,
 } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
-import { MediaCard } from '../../components/media/MediaCard';
+import { MemoMediaCard } from '../../components/media/MediaCard';
 import { MediaQuickActionModal } from '../../components/media/MediaQuickActionModal';
 import { GlobalSearchModal } from '../../components/media/GlobalSearchModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
 import { LocalMediaModal } from '../../components/media/LocalMediaModal';
-import { useCustomSources } from '../../services/storage/use-custom-sources';
-import { usePan115Store } from '../../stores/pan115-store';
-import { useDownloadStore, DownloadItem } from '../../services/storage/download-store';
-import { useLocalMediaStore } from '../../services/storage/local-media-store';
+import { DownloadItem } from '../../services/storage/download-store';
 import { LocalVideoFile, formatFileSize } from '../../services/playback/local-video-helper';
-import { deduplicateNextUpEpisodes } from '../../services/api/library-filter-helper';
-import {
-  getRecentPlaybackProgress,
-  clearRecentPlaybackProgress,
-} from '../../services/storage/watch-history-store';
-import { mergeRecentProgressIntoItem } from '../../services/playback/resume-seek-helper';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
+import { useTabContentBottomPadding } from '../../theme/useTabContentBottomPadding';
+import { useHomeFeed } from './useHomeFeed';
 
 interface HomeScreenProps {
   onSelectMedia: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
   onPlayMedia?: (item: JellyfinItem) => void;
   onOpenLibraries?: (library?: JellyfinLibrary) => void;
   onOpenLibrariesMode?: (mode: 'server' | 'custom' | 'pan115') => void;
@@ -58,6 +53,7 @@ interface HomeScreenProps {
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectMedia,
+  onSelectUnifiedMedia,
   onPlayMedia,
   onOpenLibraries,
   onOpenLibrariesMode,
@@ -66,296 +62,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onPlayLocalVideo,
 }) => {
   const { colors, isDark } = useAppTheme();
+  const tabBottomPadding = useTabContentBottomPadding(110);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const { activeServer, reconnect, reconnectStatus, isReconnecting } =
-    useAuthStore();
   const { showSuccess, showError, showInfo } = useToast();
 
-  const [librarySections, setLibrarySections] = useState<
-    { library: JellyfinLibrary; items: JellyfinItem[] }[]
-  >([]);
-  const [continueWatching, setContinueWatching] = useState<JellyfinItem[]>([]);
-  const [nextUpItems, setNextUpItems] = useState<JellyfinItem[]>([]);
-  const [latestItems, setLatestItems] = useState<JellyfinItem[]>([]);
-  const [collections, setCollections] = useState<JellyfinItem[]>([]);
-  const [isLoading, setIsLoading] = useState(Boolean(activeServer));
-  const [refreshing, setRefreshing] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showLocalMediaModal, setShowLocalMediaModal] = useState(false);
 
-  const localVideos = useLocalMediaStore((s) => s.items);
-  const { isLoggedIn: isPan115LoggedIn, user: pan115User } = usePan115Store();
-  const customSources = useCustomSources();
-  const hasAnyFallbackSource = customSources.length > 0 || isPan115LoggedIn;
-  const [playlistTargetItem, setPlaylistTargetItem] = useState<JellyfinItem | null>(null);
-  const [quickActionItem, setQuickActionItem] = useState<JellyfinItem | null>(null);
-
-  const handleCardLongPress = useCallback((item: JellyfinItem) => {
-    setQuickActionItem(item);
-  }, []);
-
-  const updateItemUserData = useCallback(
-    (itemId: string, patch: Partial<NonNullable<JellyfinItem['UserData']>>) => {
-      const patchList = (list: JellyfinItem[]) =>
-        list.map((it) =>
-          it.Id === itemId ? { ...it, UserData: { ...it.UserData, ...patch } } : it
-        );
-      setLatestItems(patchList);
-      setCollections(patchList);
-      setLibrarySections((prev) =>
-        prev.map((sec) => ({ ...sec, items: patchList(sec.items) }))
-      );
-    },
-    []
-  );
-
-  const handleTogglePlayedFromQuickAction = useCallback(
-    async (targetItem: JellyfinItem) => {
-      const client = clientManager.getActiveClient();
-      if (!client) return;
-      const wasPlayed = Boolean(targetItem.UserData?.Played);
-      const next = !wasPlayed;
-
-      updateItemUserData(targetItem.Id, { Played: next });
-
-      try {
-        if (next) {
-          await client.markPlayed(targetItem.Id);
-          showSuccess(`《${targetItem.Name}》已标记为已看`);
-        } else {
-          await client.unmarkPlayed(targetItem.Id);
-          showInfo(`《${targetItem.Name}》已标记为未看`);
-        }
-      } catch {
-        updateItemUserData(targetItem.Id, { Played: wasPlayed });
-        showError('同步观看状态失败');
-      }
-    },
-    [updateItemUserData, showSuccess, showInfo, showError]
-  );
-
-  const handleToggleFavoriteFromQuickAction = useCallback(
-    async (targetItem: JellyfinItem) => {
-      const client = clientManager.getActiveClient();
-      if (!client) return;
-      const wasFav = Boolean(targetItem.UserData?.IsFavorite);
-      const next = !wasFav;
-
-      updateItemUserData(targetItem.Id, { IsFavorite: next });
-
-      try {
-        if (next) {
-          await client.markFavorite(targetItem.Id);
-          showSuccess(`已将《${targetItem.Name}》加入收藏`);
-        } else {
-          await client.unmarkFavorite(targetItem.Id);
-          showInfo(`已将《${targetItem.Name}》移出收藏`);
-        }
-      } catch {
-        updateItemUserData(targetItem.Id, { IsFavorite: wasFav });
-        showError('同步收藏状态失败');
-      }
-    },
-    [updateItemUserData, showSuccess, showInfo, showError]
-  );
-
-  const fetchHomePayload = useCallback(async () => {
-    const client = clientManager.getActiveClient();
-    if (!client) return null;
-
-    const [viewsResult, continueResult, nextUpResult, latestResult, collectionsResult] =
-      await Promise.allSettled([
-        client.getViews(),
-        client.getContinueWatching(),
-        typeof client.getNextUpEpisodes === 'function'
-          ? client.getNextUpEpisodes(16)
-          : Promise.resolve([]),
-        client.getLatestMedia(undefined, 16),
-        client.getCollections(),
-      ]);
-
-    const resolvedContinue =
-      continueResult.status === 'fulfilled' ? continueResult.value : undefined;
-    const resolvedNextUp =
-      nextUpResult.status === 'fulfilled'
-        ? deduplicateNextUpEpisodes(nextUpResult.value, resolvedContinue ?? [])
-        : undefined;
-    const resolvedLatest =
-      latestResult.status === 'fulfilled' ? latestResult.value : undefined;
-    const resolvedCollections =
-      collectionsResult.status === 'fulfilled' ? collectionsResult.value : undefined;
-
-    let resolvedSections: { library: JellyfinLibrary; items: JellyfinItem[] }[] | undefined;
-    if (viewsResult.status === 'fulfilled') {
-      const excludedTypes = new Set(['music', 'audio', 'boxsets', 'playlists']);
-      const mediaLibraries = viewsResult.value.filter(
-        (lib) => !excludedTypes.has((lib.CollectionType || '').toLowerCase())
-      );
-      const sectionResults = await Promise.allSettled(
-        mediaLibraries.map(async (lib) => ({
-          library: lib,
-          items: await client.getLatestMedia(lib.Id, 12),
-        }))
-      );
-      resolvedSections = sectionResults
-        .filter(
-          (res): res is PromiseFulfilledResult<{ library: JellyfinLibrary; items: JellyfinItem[] }> =>
-            res.status === 'fulfilled' && res.value.items.length > 0
-        )
-        .map((res) => res.value);
-    }
-
-    return {
-      continueWatching: resolvedContinue,
-      nextUpItems: resolvedNextUp,
-      latestItems: resolvedLatest,
-      collections: resolvedCollections,
-      librarySections: resolvedSections,
-    };
-  }, []);
-
-  const applyHomePayload = useCallback(
-    (payload: Awaited<ReturnType<typeof fetchHomePayload>>) => {
-      if (!payload) return;
-      const withRecent = (items: JellyfinItem[]) =>
-        items.map((it) =>
-          mergeRecentProgressIntoItem(it, getRecentPlaybackProgress(it.Id, 120000))
-        );
-      if (payload.continueWatching) setContinueWatching(withRecent(payload.continueWatching));
-      if (payload.nextUpItems) setNextUpItems(withRecent(payload.nextUpItems));
-      if (payload.latestItems) setLatestItems(withRecent(payload.latestItems));
-      if (payload.collections) setCollections(payload.collections);
-      if (payload.librarySections) {
-        setLibrarySections(
-          payload.librarySections.map((sec) => ({
-            ...sec,
-            items: withRecent(sec.items),
-          }))
-        );
-      }
-    },
-    []
-  );
-
-  const fetchHomeContent = useCallback(async () => {
-    try {
-      const payload = await fetchHomePayload();
-      applyHomePayload(payload);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '加载首页数据失败';
-      showError(msg);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
-    }
-  }, [fetchHomePayload, applyHomePayload, showError]);
-
-  // Load home data on active server change
-  const activeServerKey = activeServer
-    ? `${activeServer.id}|${activeServer.url}|${activeServer.serverType}`
-    : null;
-  const hasMountedFocusRef = useRef(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    Promise.resolve().then(() => {
-      if (!isMounted) return;
-      setContinueWatching([]);
-      setNextUpItems([]);
-      setLatestItems([]);
-      setCollections([]);
-      setLibrarySections([]);
-
-      if (activeServerKey) {
-        setIsLoading(true);
-        fetchHomePayload()
-          .then((payload) => {
-            if (isMounted) {
-              applyHomePayload(payload);
-              setIsLoading(false);
-            }
-          })
-          .catch(() => {
-            if (isMounted) {
-              setIsLoading(false);
-            }
-          });
-      } else {
-        setIsLoading(false);
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [activeServerKey, fetchHomePayload, applyHomePayload]);
-
-  // Silently refresh home continue watching / next-up when returning from player or detail
-  useFocusEffect(
-    useCallback(() => {
-      if (!hasMountedFocusRef.current) {
-        hasMountedFocusRef.current = true;
-        return;
-      }
-      if (!activeServerKey) return;
-      let isActive = true;
-      fetchHomePayload()
-        .then((payload) => {
-          if (isActive) {
-            applyHomePayload(payload);
-          }
-        })
-        .catch(() => {});
-      return () => {
-        isActive = false;
-      };
-    }, [activeServerKey, fetchHomePayload, applyHomePayload])
-  );
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchHomeContent();
-  }, [fetchHomeContent]);
-
-  const handleContinueWatchingLongPress = useCallback(
-    (item: JellyfinItem) => {
-      setQuickActionItem(item);
-    },
-    []
-  );
-
-  const handleClearContinueProgress = useCallback(
-    async (item: JellyfinItem) => {
-      const client = clientManager.getActiveClient();
-      if (!client) return;
-      try {
-        await client.clearPlaybackProgress(item.Id);
-        clearRecentPlaybackProgress(item.Id);
-        setContinueWatching((prev) => prev.filter((i) => i.Id !== item.Id));
-        showSuccess('已从继续观看中移除');
-      } catch {
-        showError('移除失败，请稍后重试');
-      }
-    },
-    [showSuccess, showError]
-  );
-
-  const handleManualReconnect = async () => {
-    showInfo('正在重新连接服务器...');
-    const ok = await reconnect();
-    if (ok) {
-      showSuccess('重新连接成功');
-      fetchHomeContent();
-    } else {
-      showError('重连失败，请检查网络');
-    }
-  };
+  const {
+    activeServer,
+    reconnectStatus,
+    isReconnecting,
+    librarySections,
+    continueWatching,
+    nextUpItems,
+    latestItems,
+    collections,
+    isLoading,
+    loadError,
+    refreshing,
+    localVideos,
+    isPan115LoggedIn,
+    pan115User,
+    customSources,
+    hasAnyFallbackSource,
+    playlistTargetItem,
+    setPlaylistTargetItem,
+    quickActionItem,
+    setQuickActionItem,
+    onRefresh,
+    fetchHomeContent,
+    handleCardLongPress,
+    handleContinueWatchingLongPress,
+    handleTogglePlayedFromQuickAction,
+    handleToggleFavoriteFromQuickAction,
+    handleClearContinueProgress,
+    handleManualReconnect,
+    handleQuickActionDownload,
+    getPosterUrl,
+  } = useHomeFeed({ showSuccess, showError, showInfo });
 
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBottomPadding }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -382,6 +134,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               style={styles.headerSearchBtn}
               onPress={() => setShowSearch(true)}
               activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
               accessibilityLabel="搜索"
             >
               <MaterialCommunityIcons name="magnify" size={20} color={colors.textPrimary} />
@@ -537,21 +291,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <Text style={styles.sectionTitle}>继续观看</Text>
                 </View>
 
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={continueWatching}
+                  keyExtractor={(item) => item.Id}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalScroll}
-                >
-                  {continueWatching.map((item) => (
-                    <MediaCard
-                      key={item.Id}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  renderItem={({ item }) => (
+                    <MemoMediaCard
                       item={item}
                       variant="backdrop"
                       onPress={onSelectMedia}
                       onLongPress={handleContinueWatchingLongPress}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             )}
 
@@ -565,21 +322,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                 </View>
 
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={nextUpItems}
+                  keyExtractor={(item) => `nextup_${item.Id}`}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalScroll}
-                >
-                  {nextUpItems.map((item) => (
-                    <MediaCard
-                      key={`nextup_${item.Id}`}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  renderItem={({ item }) => (
+                    <MemoMediaCard
                       item={item}
                       variant="backdrop"
                       onPress={onSelectMedia}
                       onLongPress={handleCardLongPress}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             )}
 
@@ -594,27 +354,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={styles.loadingText}>加载中...</Text>
                 </View>
+              ) : latestItems.length === 0 && loadError ? (
+                <View style={styles.emptyBox}>
+                  <MaterialCommunityIcons name="alert-circle-outline" size={32} color={colors.error} />
+                  <Text style={styles.emptyTitle}>{loadError}</Text>
+                  <TouchableOpacity
+                    style={styles.retryInlineBtn}
+                    onPress={fetchHomeContent}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="重试加载"
+                  >
+                    <Text style={styles.retryInlineBtnText}>重试</Text>
+                  </TouchableOpacity>
+                </View>
               ) : latestItems.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <MaterialCommunityIcons name="filmstrip" size={32} color="#7a8296" />
                   <Text style={styles.emptyTitle}>暂无最新媒体</Text>
                 </View>
               ) : (
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={latestItems}
+                  keyExtractor={(item) => item.Id}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalScroll}
-                >
-                  {latestItems.map((item) => (
-                    <MediaCard
-                      key={item.Id}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  renderItem={({ item }) => (
+                    <MemoMediaCard
                       item={item}
                       variant="poster"
                       onPress={onSelectMedia}
                       onLongPress={handleCardLongPress}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               )}
             </View>
 
@@ -628,21 +405,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                 </View>
 
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={collections}
+                  keyExtractor={(item) => item.Id}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalScroll}
-                >
-                  {collections.map((item) => (
-                    <MediaCard
-                      key={item.Id}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  renderItem={({ item }) => (
+                    <MemoMediaCard
                       item={item}
                       variant="poster"
                       onPress={onSelectMedia}
                       onLongPress={handleCardLongPress}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             )}
 
@@ -660,21 +440,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={items}
+                  keyExtractor={(item) => `${library.Id}_${item.Id}`}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.horizontalScroll}
-                >
-                  {items.map((item) => (
-                    <MediaCard
-                      key={`${library.Id}_${item.Id}`}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  renderItem={({ item }) => (
+                    <MemoMediaCard
                       item={item}
                       variant="poster"
                       onPress={onSelectMedia}
                       onLongPress={handleCardLongPress}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             ))}
           </>
@@ -686,6 +469,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         visible={showSearch}
         onClose={() => setShowSearch(false)}
         onSelectMedia={onSelectMedia}
+        onSelectUnifiedMedia={onSelectUnifiedMedia}
         onPlayUnifiedMedia={onPlayUnifiedMedia}
       />
 
@@ -706,23 +490,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onToggleFavorite={handleToggleFavoriteFromQuickAction}
         onAddToPlaylist={(item) => setPlaylistTargetItem(item)}
         onClearProgress={handleClearContinueProgress}
-        onDownload={async (item) => {
-          const client = clientManager.getActiveClient();
-          if (!client) return;
-          try {
-            showInfo(`正在建立「${item.Name}」离线下载任务...`);
-            const mediaSourceId = item.MediaSources?.[0]?.Id || item.Id;
-            const streamUrl = client.getStreamingUrl(item.Id, mediaSourceId, 'direct');
-            const posterUrl = client.getImageUrl(item.Id, 'Primary', 400);
-            await useDownloadStore.getState().addDownload(item, streamUrl, {
-              headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-              posterUrl,
-            });
-            showSuccess(`已添加「${item.Name}」至离线下载队列`);
-          } catch (err: any) {
-            showError(`下载任务创建失败: ${err?.message || '未知错误'}`);
-          }
-        }}
+        onDownload={handleQuickActionDownload}
       />
 
       {/* Local Media Library Modal */}
@@ -736,11 +504,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <AddToPlaylistModal
         visible={Boolean(playlistTargetItem)}
         item={playlistTargetItem}
-        posterUrl={
-          clientManager.getActiveClient() && playlistTargetItem?.Id
-            ? clientManager.getActiveClient()!.getImageUrl(playlistTargetItem.Id, 'Primary', 300)
-            : undefined
-        }
+        posterUrl={getPosterUrl(playlistTargetItem)}
         onClose={() => setPlaylistTargetItem(null)}
       />
     </SafeAreaView>
@@ -792,7 +556,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
@@ -808,7 +572,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
@@ -835,7 +599,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.05)',
+    borderColor: colors.border,
     borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -899,7 +663,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 10,
     marginRight: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -959,7 +723,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 28,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOpacity: 0.03,
     shadowRadius: 8,
@@ -969,6 +733,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 13,
     marginTop: 6,
     fontWeight: '500',
+    textAlign: 'center',
+  },
+  retryInlineBtn: {
+    marginTop: 12,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  retryInlineBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   welcomeSection: {
     paddingHorizontal: 18,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, useWindowDimensions, LayoutChangeEvent } from 'react-native';
 import {
   Gesture,
@@ -66,6 +66,16 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   const effectiveWidth = layoutSize.width > 0 ? layoutSize.width : windowWidth;
   const effectiveHeight = layoutSize.height > 0 ? layoutSize.height : windowHeight;
 
+  const latestBrightness = useSharedValue(currentBrightness);
+  const latestVolume = useSharedValue(currentVolume);
+  const latestTime = useSharedValue(currentTime);
+  const latestDuration = useSharedValue(duration);
+  const latestWidth = useSharedValue(effectiveWidth);
+  const latestHeight = useSharedValue(effectiveHeight);
+  const latestInvert = useSharedValue(invertEdgeGestures);
+  const latestEnableSwipe = useSharedValue(enableSwipeSeek);
+  const latestSensitivity = useSharedValue(seekSensitivity);
+
   const dragType = useSharedValue<DragType | null>(null);
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
@@ -73,9 +83,10 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   const startVolume = useSharedValue(1.0);
   const startTime = useSharedValue(0);
   const seekTarget = useSharedValue(0);
+  const panActivated = useSharedValue(false);
+  const longPressActive = useSharedValue(false);
 
   // 1. Pan Gesture for Seek (Horizontal anywhere), Brightness (Left vertical), Volume (Right vertical)
-  // Set 15px deadzone to prevent micro-jitter from canceling taps/long press
   const panGesture = Gesture.Pan()
     .enabled(!isLocked)
     .runOnJS(true)
@@ -84,14 +95,15 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
     .onBegin((e) => {
       startX.value = e.x;
       startY.value = e.y;
-      startBrightness.value = currentBrightness;
-      startVolume.value = currentVolume;
-      startTime.value = currentTime;
+      startBrightness.value = latestBrightness.value;
+      startVolume.value = latestVolume.value;
+      startTime.value = latestTime.value;
       dragType.value = null;
+      panActivated.value = false;
     })
     .onUpdate((e) => {
-      const width = effectiveWidth;
-      const height = effectiveHeight;
+      const width = latestWidth.value;
+      const height = latestHeight.value;
 
       if (!dragType.value) {
         dragType.value = resolveDragType({
@@ -99,9 +111,13 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
           screenWidth: width,
           translationX: e.translationX,
           translationY: e.translationY,
-          invertEdgeGestures,
-          enableSwipeSeek,
+          invertEdgeGestures: latestInvert.value,
+          enableSwipeSeek: latestEnableSwipe.value,
         });
+      }
+
+      if (dragType.value) {
+        panActivated.value = true;
       }
 
       if (dragType.value === 'brightness') {
@@ -110,30 +126,32 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
       } else if (dragType.value === 'volume') {
         const newV = calculateGestureValue(startVolume.value, e.translationY, height);
         onVolumeChange(newV);
-      } else if (dragType.value === 'seek' && duration > 0) {
+      } else if (dragType.value === 'seek' && latestDuration.value > 0) {
         const { targetTime, deltaSec } = calculateSeekTarget({
           currentTime: startTime.value,
-          duration,
+          duration: latestDuration.value,
           translationX: e.translationX,
           screenWidth: width,
-          sensitivity: seekSensitivity,
+          sensitivity: latestSensitivity.value,
         });
         seekTarget.value = targetTime;
         onSeekPreview({ targetTime, delta: deltaSec });
       }
     })
     .onFinalize(() => {
-      if (dragType.value === 'seek' && duration > 0) {
-        onSeekCommit(seekTarget.value);
+      if (panActivated.value) {
+        if (dragType.value === 'seek' && latestDuration.value > 0) {
+          onSeekCommit(seekTarget.value);
+        }
+        onBrightnessChange(null);
+        onVolumeChange(null);
+        onSeekPreview(null);
       }
-      onBrightnessChange(null);
-      onVolumeChange(null);
-      onSeekPreview(null);
+      panActivated.value = false;
       dragType.value = null;
     });
 
   // 2. Double Tap gesture (Left: -10s, Right: +10s, Center: play/pause)
-  // Restrict travel distance so swipe gestures cannot trigger taps
   const doubleTapGesture = Gesture.Tap()
     .enabled(!isLocked)
     .numberOfTaps(2)
@@ -141,7 +159,7 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
     .maxDistance(12)
     .runOnJS(true)
     .onEnd((e) => {
-      const action = resolveDoubleTapAction(e.x, effectiveWidth);
+      const action = resolveDoubleTapAction(e.x, latestWidth.value);
       if (action === 'rewind') {
         onDoubleTapRewind();
       } else if (action === 'forward') {
@@ -166,10 +184,14 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
     .minDuration(400)
     .runOnJS(true)
     .onStart(() => {
+      longPressActive.value = true;
       onLongPressStart();
     })
     .onFinalize(() => {
-      onLongPressEnd();
+      if (longPressActive.value) {
+        longPressActive.value = false;
+        onLongPressEnd();
+      }
     });
 
   // Compose gestures with Race so pan/long-press cancel taps, preventing swipe-seek from toggling controls
@@ -178,6 +200,37 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
     longPressGesture,
     Gesture.Exclusive(doubleTapGesture, singleTapGesture)
   );
+
+  useEffect(() => {
+    latestBrightness.value = currentBrightness;
+    latestVolume.value = currentVolume;
+    latestTime.value = currentTime;
+    latestDuration.value = duration;
+    latestWidth.value = effectiveWidth;
+    latestHeight.value = effectiveHeight;
+    latestInvert.value = invertEdgeGestures;
+    latestEnableSwipe.value = enableSwipeSeek;
+    latestSensitivity.value = seekSensitivity;
+  }, [
+    currentBrightness,
+    currentVolume,
+    currentTime,
+    duration,
+    effectiveWidth,
+    effectiveHeight,
+    invertEdgeGestures,
+    enableSwipeSeek,
+    seekSensitivity,
+    latestBrightness,
+    latestVolume,
+    latestTime,
+    latestDuration,
+    latestWidth,
+    latestHeight,
+    latestInvert,
+    latestEnableSwipe,
+    latestSensitivity,
+  ]);
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;

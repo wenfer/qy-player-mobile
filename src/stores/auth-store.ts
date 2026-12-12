@@ -8,6 +8,9 @@ import { EmbyClient } from '../services/api/emby-client';
 import { ApiError } from '../services/api/errors';
 import { normalizeServerUrl } from '../services/api/url-helper';
 import { mediaSourceManager } from '../services/media-source/media-source-manager';
+import { networkService } from '../services/network/network-service';
+
+let networkReconnectSubscribed = false;
 
 export interface LoginParams {
   url: string;
@@ -79,6 +82,15 @@ export const useAuthStore = create<AuthState>((set, get) => {
      * Rapid restore under 500ms using persisted storage
      */
     initAuth: async () => {
+      if (!networkReconnectSubscribed) {
+        networkReconnectSubscribed = true;
+        networkService.onReconnect(() => {
+          const st = get();
+          if (st.activeServer && st.reconnectStatus === 'offline' && !st.isReconnecting) {
+            void st.reconnect();
+          }
+        });
+      }
       try {
         await AuthStorageService.ensureReady();
         await CustomSourceStorageService.ensureReady();
@@ -284,6 +296,15 @@ export const useAuthStore = create<AuthState>((set, get) => {
         let resolvedUsername = trimmedUser;
 
         if (urlChanged && !userChanged && !typeChanged && !hasNewPassword && accessToken && userId) {
+          let hostChanged = true;
+          try {
+            hostChanged = new URL(existing.url).host !== new URL(finalUrl).host;
+          } catch {
+            hostChanged = true;
+          }
+          if (hostChanged) {
+            throw new ApiError('服务器主机地址已变更，请输入密码以重新验证', 'AUTH_FAILED');
+          }
           const verifyClient =
             serverType === 'emby'
               ? new EmbyClient(finalUrl, accessToken, userId)
@@ -428,6 +449,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
      */
     logout: () => {
       const { activeServerId, servers } = get();
+      void clientManager.getActiveClient()?.logoutSession();
       if (activeServerId) {
         // Clear token on current active server profile
         const updated = servers.map((s) =>
@@ -439,6 +461,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       clientManager.setActiveServer(null);
 
       set({
+        activeServer: null,
         isAuthenticated: false,
         reconnectStatus: 'idle',
         loginError: null,

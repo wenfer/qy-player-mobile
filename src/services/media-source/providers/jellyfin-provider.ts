@@ -5,6 +5,7 @@
 
 import { JellyfinClient, JellyfinItem } from '../../api/jellyfin-client';
 import {
+  DirectoryQueryOptions,
   IMediaSourceProvider,
   MediaSourceType,
   UnifiedDirectoryResult,
@@ -33,10 +34,18 @@ export class JellyfinSourceProvider implements IMediaSourceProvider {
     }
   }
 
-  public async getDirectory(parentId?: string): Promise<UnifiedDirectoryResult> {
+  public async getDirectory(
+    parentId?: string,
+    options?: DirectoryQueryOptions
+  ): Promise<UnifiedDirectoryResult> {
+    const page = Math.max(1, options?.page ?? 1);
+    const limit = options?.limit && options.limit > 0 ? options.limit : 100;
+    const startIndex = (page - 1) * limit;
     const rawItems = await this.client.getItems(parentId, {
       sortBy: 'SortName',
       sortOrder: 'Ascending',
+      limit,
+      startIndex,
     });
 
     const items: UnifiedMediaItem[] = rawItems.map((jItem) =>
@@ -47,6 +56,8 @@ export class JellyfinSourceProvider implements IMediaSourceProvider {
       currentPath: parentId || 'root',
       items,
       totalCount: items.length,
+      hasMore: rawItems.length >= limit,
+      page,
     };
   }
 

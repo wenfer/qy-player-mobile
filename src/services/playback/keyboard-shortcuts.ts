@@ -25,7 +25,6 @@ export const KEYBOARD_SHORTCUTS: ShortcutItem[] = [
 
   // 3. 极客与互动
   { key: 's', displayKey: 'S', description: '开/关 极客数据看板 (Stats for Nerds)', category: 'geek' },
-  { key: 'd', displayKey: 'D', description: '开/关 实时弹幕浮层', category: 'geek' },
   { key: 'b', displayKey: 'B', description: '快速打点添加高光书签', category: 'geek' },
 
   // 4. 电视遥控器与 D-Pad
@@ -45,7 +44,6 @@ export interface PlaybackActionHandlers {
   toggleAudioTracks?: () => void;
   toggleLock?: () => void;
   toggleStats?: () => void;
-  toggleDanmaku?: () => void;
   addBookmark?: () => void;
   onBack?: () => void;
 }
@@ -121,10 +119,6 @@ export function handlePlaybackKeyEvent(
     case 's':
       handlers.toggleStats?.();
       return { handled: true, actionName: '极客数据看板' };
-
-    case 'd':
-      handlers.toggleDanmaku?.();
-      return { handled: true, actionName: '弹幕开关' };
 
     case 'b':
       handlers.addBookmark?.();

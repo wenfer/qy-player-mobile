@@ -4,7 +4,6 @@ import { EdgeInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../../services/playback/video-playback-service';
 import { QualityPreset } from '../../../services/playback/quality-preset-helper';
-import { ABRepeatState, formatABTime } from '../../../services/playback/ab-repeat-helper';
 import { PlaybackBookmark } from '../../../services/storage/bookmark-store';
 import { playerControlsStyles as styles } from './player-controls-styles';
 
@@ -26,15 +25,10 @@ interface MoreControlsDrawerProps {
   onToggleRepeatMode?: () => void;
   sleepOption: number | null;
   sleepRemainingSecs: number | null;
-  abRepeatState?: ABRepeatState;
-  showABBar: boolean;
-  onSetPointA?: () => void;
-  onToggleABBar: () => void;
   isAudioOnly: boolean;
   onToggleAudioOnly?: () => void;
   bookmarks: PlaybackBookmark[];
   onOpenBookmarks?: () => void;
-  onCast?: () => void;
   onOpenExternalPlayer?: () => void;
   onToggleStats?: () => void;
   onOpenQualityMenu: () => void;
@@ -61,15 +55,10 @@ export const MoreControlsDrawer: React.FC<MoreControlsDrawerProps> = ({
   onToggleRepeatMode,
   sleepOption,
   sleepRemainingSecs,
-  abRepeatState,
-  showABBar,
-  onSetPointA,
-  onToggleABBar,
   isAudioOnly,
   onToggleAudioOnly,
   bookmarks,
   onOpenBookmarks,
-  onCast,
   onOpenExternalPlayer,
   onToggleStats,
   onOpenQualityMenu,
@@ -278,41 +267,6 @@ export const MoreControlsDrawer: React.FC<MoreControlsDrawerProps> = ({
           </Text>
         </TouchableOpacity>
 
-        {onSetPointA && (
-          <TouchableOpacity
-            style={[
-              styles.moreDrawerTile,
-              (abRepeatState?.isActive || abRepeatState?.pointA !== null || showABBar) &&
-                styles.moreDrawerTileActive,
-            ]}
-            onPress={() => {
-              onToggleABBar();
-              onClose();
-              resetHideTimer();
-            }}
-            activeOpacity={0.75}
-          >
-            <MaterialCommunityIcons
-              name="repeat"
-              size={18}
-              color={
-                abRepeatState?.isActive
-                  ? '#34D399'
-                  : abRepeatState?.pointA !== null
-                  ? '#FBBF24'
-                  : '#E5E7EB'
-              }
-            />
-            <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-              {abRepeatState?.isActive
-                ? 'AB循环'
-                : abRepeatState?.pointA !== null && abRepeatState?.pointA !== undefined
-                ? `A: ${formatABTime(abRepeatState.pointA)}`
-                : 'AB循环'}
-            </Text>
-          </TouchableOpacity>
-        )}
-
         {onToggleAudioOnly && (
           <TouchableOpacity
             style={[styles.moreDrawerTile, isAudioOnly && styles.moreDrawerTileActive]}
@@ -360,22 +314,6 @@ export const MoreControlsDrawer: React.FC<MoreControlsDrawerProps> = ({
 
       <Text style={styles.moreDrawerSectionTitle}>扩展工具</Text>
       <View style={styles.moreDrawerGrid}>
-        {onCast && (
-          <TouchableOpacity
-            style={styles.moreDrawerTile}
-            onPress={() => {
-              onClose();
-              onCast();
-            }}
-            activeOpacity={0.75}
-          >
-            <MaterialCommunityIcons name="share-variant-outline" size={18} color="#E5E7EB" />
-            <Text style={styles.moreDrawerTileLabel} numberOfLines={1}>
-              分享直链
-            </Text>
-          </TouchableOpacity>
-        )}
-
         {onOpenExternalPlayer && (
           <TouchableOpacity
             style={styles.moreDrawerTile}

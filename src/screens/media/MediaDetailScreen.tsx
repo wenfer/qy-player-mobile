@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,59 +8,33 @@ import {
   ActivityIndicator,
   StatusBar,
   useWindowDimensions,
-  Alert,
   Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import {
-  extractParentFolderPath,
-  JellyfinItem,
-  JellyfinPerson,
-} from '../../services/api/jellyfin-client';
-import { withTimeout } from '../../services/network/timeout-helper';
-import { useDeletedMediaStore } from '../../stores/deleted-media-store';
-import { clientManager } from '../../services/api/client-manager';
+import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { MediaCard } from '../../components/media/MediaCard';
 import { ActorFilmographyModal } from '../../components/media/ActorFilmographyModal';
 import { AddToPlaylistModal } from '../../components/media/AddToPlaylistModal';
-import { selectSeasonEpisodesForDownload } from '../../services/playback/season-download-helper';
-import {
-  useBookmarkStore,
-  formatBookmarkTime,
-} from '../../services/storage/bookmark-store';
-import { extractMediaSpecs } from '../../services/playback/media-spec-helper';
-import { evaluateAndRankVersions } from '../../services/playback/smart-version-selector';
-import { usePlaybackSettingsStore } from '../../services/storage/playback-settings';
-import { useDownloadStore } from '../../services/storage/download-store';
-import {
-  getRecentPlaybackProgress,
-  clearRecentPlaybackProgress,
-} from '../../services/storage/watch-history-store';
-import {
-  mergeRecentProgressIntoItem,
-  pickSeriesTargetEpisodeIndex,
-  resolveItemResumeSeconds,
-} from '../../services/playback/resume-seek-helper';
-import { doubanService, DoubanMovieInfo } from '../../services/sync/douban-service';
-import { traktService } from '../../services/sync/trakt-service';
-import { useSyncSettingsStore } from '../../services/storage/sync-settings';
-import { guardProFeature, useLicenseStore } from '../../stores/license-store';
+import { formatBookmarkTime } from '../../services/storage/bookmark-store';
 import { useToast } from '../../components/common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 import { extractItemStills } from '../../services/api/media-stills-helper';
+import { UnifiedMediaItem } from '../../services/media-source/types';
 import { computeHeroTopPadding, resolveDetailBackground } from './media-detail-background';
+import { useMediaDetail } from './useMediaDetail';
 import { MediaDetailInfoSections } from './components/MediaDetailInfoSections';
 import { EpisodesSection } from './components/EpisodesSection';
 import { BoxSetCollectionSection } from './components/BoxSetCollectionSection';
-import { DoubanReviewsSection } from './components/DoubanReviewsSection';
 import { StillsLightboxModal } from './components/StillsLightboxModal';
 
 interface MediaDetailScreenProps {
   itemId: string;
   initialItem?: JellyfinItem;
+  unifiedItem?: UnifiedMediaItem;
+  unifiedSeriesEpisodes?: UnifiedMediaItem[];
   onBack: () => void;
   onPlay: (
     item: JellyfinItem,
@@ -70,14 +43,24 @@ interface MediaDetailScreenProps {
     seriesEpisodes?: JellyfinItem[],
     options?: { initialStartTimeSeconds?: number }
   ) => void;
+  onPlayUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    customStreamUrl?: string,
+    customHeaders?: Record<string, string>,
+    seriesEpisodes?: UnifiedMediaItem[],
+    options?: { initialStartTimeSeconds?: number }
+  ) => void;
   onSelectMedia?: (item: JellyfinItem) => void;
 }
 
 export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   itemId,
   initialItem,
+  unifiedItem,
+  unifiedSeriesEpisodes,
   onBack,
   onPlay,
+  onPlayUnifiedMedia,
   onSelectMedia,
 }) => {
   const { colors, isDark, reduceTransparency } = useAppTheme();
@@ -85,94 +68,78 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
   const { showError, showSuccess, showInfo } = useToast();
-  const client = clientManager.getActiveClient();
-
-  const [item, setItem] = useState<JellyfinItem | undefined>(initialItem);
-  const [isLoading, setIsLoading] = useState(!initialItem);
-
-  // Series-specific state
-  const [seasons, setSeasons] = useState<JellyfinItem[]>([]);
-  const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
-  const [episodes, setEpisodes] = useState<JellyfinItem[]>([]);
-  const [loadedEpisodesKey, setLoadedEpisodesKey] = useState<string | null>(null);
-  const seriesId = item?.Type === 'Series' ? item.Id : null;
-  const expectedEpisodesKey =
-    client && seriesId && selectedSeasonId ? `${seriesId}:${selectedSeasonId}` : null;
-  const isLoadingEpisodes = Boolean(
-    expectedEpisodesKey && loadedEpisodesKey !== expectedEpisodesKey
-  );
-  const [selectedPerson, setSelectedPerson] = useState<JellyfinPerson | null>(null);
-
-  // Collection (BoxSet) specific state
-  const [collectionItems, setCollectionItems] = useState<JellyfinItem[]>([]);
-  const [fetchedBoxSetId, setFetchedBoxSetId] = useState<string | null>(null);
-  const isLoadingCollection = Boolean(item?.Type === 'BoxSet' && fetchedBoxSetId !== item.Id);
-
-  // Similar items and overview expand state
-  const [similarItems, setSimilarItems] = useState<JellyfinItem[]>([]);
-  const [backdropLoadFailed, setBackdropLoadFailed] = useState(false);
-  const [posterLoadFailed, setPosterLoadFailed] = useState(false);
-  const [failedStillUrls, setFailedStillUrls] = useState<Set<string>>(() => new Set());
-  const [previewStillIndex, setPreviewStillIndex] = useState<number | null>(null);
-  const [prevItemId, setPrevItemId] = useState(itemId);
-
-  if (prevItemId !== itemId) {
-    setPrevItemId(itemId);
-    setBackdropLoadFailed(false);
-    setPosterLoadFailed(false);
-    setFailedStillUrls(new Set());
-    setPreviewStillIndex(null);
-  }
-  const [doubanInfo, setDoubanInfo] = useState<DoubanMovieInfo | null>(null);
   const [isPlaylistModalVisible, setIsPlaylistModalVisible] = useState(false);
-  const [isDeletingMedia, setIsDeletingMedia] = useState(false);
   const [seriesDetailTab, setSeriesDetailTab] = useState<'episodes' | 'info'>('episodes');
-  const { douban: doubanConfig, trakt: traktConfig } = useSyncSettingsStore();
-  const { items: downloadQueueItems, getItemDownload, addDownload, removeDownload } = useDownloadStore();
-  const { bookmarks: allBookmarks } = useBookmarkStore();
-  const savedBookmarks = useMemo(
-    () => (item?.Id ? allBookmarks[item.Id] || [] : []),
-    [allBookmarks, item?.Id]
-  );
 
-  // Multi-version media sources
-  const [selectedMediaSourceId, setSelectedMediaSourceId] = useState<string | null>(null);
-  const availableMediaSources = useMemo(() => {
-    return item?.MediaSources || [];
-  }, [item?.MediaSources]);
-
-  // Smart version ranking and auto-selection based on user preferences
-  const smartVersionPreference = usePlaybackSettingsStore((s) => s.smartVersionPreference);
-  const { recommendedSourceId } = useMemo(() => {
-    return evaluateAndRankVersions(availableMediaSources, smartVersionPreference);
-  }, [availableMediaSources, smartVersionPreference]);
-
-  const effectiveMediaSourceId =
-    selectedMediaSourceId || recommendedSourceId || availableMediaSources[0]?.Id || null;
-
-  const handleSelectPersonWork = (selectedWork: JellyfinItem) => {
-    setSelectedPerson(null);
-    if (onSelectMedia) {
-      onSelectMedia(selectedWork);
-      return;
-    }
-    setItem(selectedWork);
-    if (client) {
-      setIsLoading(true);
-      client
-        .getItemDetails(selectedWork.Id)
-        .then((detailed) => {
-          setItem(detailed);
-        })
-        .finally(() => setIsLoading(false));
-    }
-  };
-
-  // User request: Default to reverse order (倒序), optimized layout without preview images
-  const [isDescending, setIsDescending] = useState(true);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-
-  const mediaSpecs = useMemo(() => extractMediaSpecs(item), [item]);
+  const {
+    client,
+    isUnifiedSource,
+    item,
+    isLoading,
+    loadError,
+    handleRetryLoad,
+    seasons,
+    selectedSeasonId,
+    setSelectedSeasonId,
+    episodes,
+    displayedEpisodes,
+    isDescending,
+    setIsDescending,
+    viewMode,
+    setViewMode,
+    isLoadingEpisodes,
+    isAllEpisodesWatched,
+    collectionItems,
+    isLoadingCollection,
+    similarItems,
+    selectedPerson,
+    setSelectedPerson,
+    handleSelectPersonWork,
+    backdropLoadFailed,
+    setBackdropLoadFailed,
+    posterLoadFailed,
+    setPosterLoadFailed,
+    failedStillUrls,
+    handleStillImageError,
+    previewStillIndex,
+    setPreviewStillIndex,
+    availableMediaSources,
+    effectiveMediaSourceId,
+    setSelectedMediaSourceId,
+    mediaSpecs,
+    savedBookmarks,
+    downloadInfo,
+    isDownloaded,
+    isDownloading,
+    isDeletingMedia,
+    isFavorite,
+    isPlayed,
+    resumeSeconds,
+    handleToggleFavorite,
+    handleTogglePlayed,
+    handleToggleEpisodePlayed,
+    handleToggleAllEpisodesWatched,
+    handleMainPlayPress,
+    handleRestartPlayPress,
+    handleEpisodePress,
+    handleBookmarkPress,
+    handleDownloadPress,
+    handleDownloadSingleEpisode,
+    handleBatchSeasonDownload,
+    handleMoreMenuPress,
+  } = useMediaDetail({
+    itemId,
+    initialItem,
+    unifiedItem,
+    unifiedSeriesEpisodes,
+    onBack,
+    onPlay,
+    onPlayUnifiedMedia,
+    onSelectMedia,
+    showError,
+    showSuccess,
+    showInfo,
+  });
 
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isSeries = item?.Type === 'Series';
@@ -189,409 +156,60 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     Math.floor((episodesPanelWidth - (numGridCols - 1) * gridGap) / numGridCols)
   );
 
-  const chronologicalEpisodes = useMemo(() => {
-    return [...episodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-  }, [episodes]);
-
-  const displayedEpisodes = useMemo(() => {
-    return isDescending
-      ? [...episodes].sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))
-      : [...episodes].sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-  }, [episodes, isDescending]);
-
-  const handleEpisodePress = (ep: JellyfinItem) => {
-    if (!item) return;
-    const chronoIdx = chronologicalEpisodes.findIndex((e) => e.Id === ep.Id);
-    const nextEp = chronoIdx >= 0 ? chronologicalEpisodes[chronoIdx + 1] : undefined;
-    onPlay(item, ep, nextEp, chronologicalEpisodes);
-  };
-
-  const isFavorite = Boolean(item?.UserData?.IsFavorite);
-  const isPlayed = Boolean(item?.UserData?.Played);
-
-  const handleToggleFavorite = async () => {
-    if (!client || !item) return;
-    const next = !isFavorite;
-    setItem((prev) =>
-      prev
-        ? {
-            ...prev,
-            UserData: {
-              ...prev.UserData,
-              IsFavorite: next,
-            },
-          }
-        : undefined
-    );
-
-    try {
-      if (next) {
-        await client.markFavorite(item.Id);
-        showSuccess('已加入收藏');
-      } else {
-        await client.unmarkFavorite(item.Id);
-        showInfo('已取消收藏');
-      }
-    } catch {
-      setItem((prev) =>
-        prev
-          ? {
-              ...prev,
-              UserData: {
-                ...prev.UserData,
-                IsFavorite: isFavorite,
-              },
-            }
-          : undefined
-      );
-      showError('同步收藏状态失败');
-    }
-  };
-
-  const handleTogglePlayed = async () => {
-    if (!client || !item) return;
-    const next = !isPlayed;
-    setItem((prev) =>
-      prev
-        ? {
-            ...prev,
-            UserData: {
-              ...prev.UserData,
-              Played: next,
-            },
-          }
-        : undefined
-    );
-
-    try {
-      if (next) {
-        await client.markPlayed(item.Id);
-        showSuccess('已标记为已看');
-        if (traktConfig.enabled && useLicenseStore.getState().hasFeature('trakt-sync')) {
-          traktService.syncWatchedToTrakt(item);
-        }
-        if (doubanConfig.enabled && doubanConfig.autoSyncWatched && doubanInfo?.id) {
-          doubanService.syncWatchedToDouban(doubanInfo.id);
-        }
-      } else {
-        await client.unmarkPlayed(item.Id);
-        showInfo('已标记为未看');
-      }
-    } catch {
-      setItem((prev) =>
-        prev
-          ? {
-              ...prev,
-              UserData: {
-                ...prev.UserData,
-                Played: isPlayed,
-              },
-            }
-          : undefined
-      );
-      showError('同步观看状态失败');
-    }
-  };
-
-  const handleToggleEpisodePlayed = async (ep: JellyfinItem, e: { stopPropagation?: () => void }) => {
-    e?.stopPropagation?.();
-    if (!client) return;
-    const wasPlayed = Boolean(ep.UserData?.Played);
-    const next = !wasPlayed;
-
-    setEpisodes((prev) =>
-      prev.map((item) =>
-        item.Id === ep.Id
-          ? { ...item, UserData: { ...item.UserData, Played: next } }
-          : item
-      )
-    );
-
-    try {
-      if (next) {
-        await client.markPlayed(ep.Id);
-        showSuccess(`第 ${ep.IndexNumber ?? 1} 集已标记为已看`);
-      } else {
-        await client.unmarkPlayed(ep.Id);
-        showInfo(`第 ${ep.IndexNumber ?? 1} 集已标记为未看`);
-      }
-    } catch {
-      setEpisodes((prev) =>
-        prev.map((item) =>
-          item.Id === ep.Id
-            ? { ...item, UserData: { ...item.UserData, Played: wasPlayed } }
-            : item
-        )
-      );
-      showError('更新分集状态失败');
-    }
-  };
-
-  const isAllEpisodesWatched = useMemo(() => {
-    return episodes.length > 0 && episodes.every((ep) => ep.UserData?.Played);
-  }, [episodes]);
-
-  const handleToggleAllEpisodesWatched = async () => {
-    if (!client || episodes.length === 0) return;
-    const targetStatus = !isAllEpisodesWatched;
-    const prevEpisodes = episodes;
-
-    // Optimistic update
-    setEpisodes((prev) =>
-      prev.map((ep) => ({
-        ...ep,
-        UserData: { ...ep.UserData, Played: targetStatus },
-      }))
-    );
-
-    try {
-      await Promise.all(
-        episodes.map((ep) =>
-          targetStatus ? client.markPlayed(ep.Id) : client.unmarkPlayed(ep.Id)
-        )
-      );
-      if (targetStatus) {
-        showSuccess(`本季 ${episodes.length} 集已全部标记为已看`);
-      } else {
-        showInfo(`本季 ${episodes.length} 集已全部标记为未看`);
-      }
-    } catch {
-      setEpisodes(prevEpisodes);
-      showError('同步整季观看状态失败');
-    }
-  };
-
-  // Load item details
-  useEffect(() => {
-    let isMounted = true;
-    if (client) {
-      client
-        .getItemDetails(itemId)
-        .then((detail) => {
-          if (isMounted) {
-            setItem(mergeRecentProgressIntoItem(detail, getRecentPlaybackProgress(itemId, 120000)));
-            setIsLoading(false);
-          }
-        })
-        .catch((err: unknown) => {
-          if (isMounted) {
-            setIsLoading(false);
-            const msg = err instanceof Error ? err.message : '获取详情失败';
-            showError(msg);
-          }
-        });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [client, itemId, showError]);
-
-  // Load seasons if series
-  const loadedSeasonsSeriesIdRef = useRef<string | null>(null);
-  const selectedSeasonIdRef = useRef<string | null>(selectedSeasonId);
-
-  useEffect(() => {
-    selectedSeasonIdRef.current = selectedSeasonId;
-  }, [selectedSeasonId]);
-
-  useEffect(() => {
-    let isMounted = true;
-    if (!seriesId) {
-      if (loadedSeasonsSeriesIdRef.current !== null) {
-        loadedSeasonsSeriesIdRef.current = null;
-        setSeasons([]);
-        setSelectedSeasonId(null);
-        setEpisodes([]);
-      }
-      return;
-    }
-
-    if (loadedSeasonsSeriesIdRef.current !== seriesId) {
-      loadedSeasonsSeriesIdRef.current = seriesId;
-      setSeasons([]);
-      setSelectedSeasonId(null);
-      setEpisodes([]);
-    }
-
-    if (client) {
-      client
-        .getSeasons(seriesId)
-        .then((loadedSeasons) => {
-          if (!isMounted) return;
-          if (loadedSeasons.length > 0) {
-            setSeasons(loadedSeasons);
-            setSelectedSeasonId((prev) =>
-              prev && loadedSeasons.some((s) => s.Id === prev)
-                ? prev
-                : loadedSeasons[0].Id
-            );
-          } else {
-            setSeasons([]);
-            setSelectedSeasonId(null);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [client, seriesId]);
-
-  // Load collection items if BoxSet
-  useEffect(() => {
-    let isMounted = true;
-    if (client && item?.Type === 'BoxSet') {
-      client
-        .getItems(item.Id, {
-          sortBy: 'PremiereDate,ProductionYear,SortName',
-          sortOrder: 'Ascending',
-        })
-        .then((items) => {
-          if (isMounted) {
-            setCollectionItems(items);
-            setFetchedBoxSetId(item.Id);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setCollectionItems([]);
-            setFetchedBoxSetId(item.Id);
-          }
-        });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [client, item]);
-
-  // Load episodes when season changes
-  useEffect(() => {
-    let isMounted = true;
-    if (client && seriesId && selectedSeasonId) {
-      const requestKey = `${seriesId}:${selectedSeasonId}`;
-      client
-        .getEpisodes(seriesId, selectedSeasonId)
-        .then((loadedEpisodes) => {
-          if (isMounted) {
-            setEpisodes(
-              loadedEpisodes.map((ep) =>
-                mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000))
-              )
-            );
-            setLoadedEpisodesKey(requestKey);
-          }
-        })
-        .catch((err: unknown) => {
-          if (isMounted) {
-            setLoadedEpisodesKey(requestKey);
-            const msg = err instanceof Error ? err.message : '加载分集失败';
-            showError(msg);
-          }
-        });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [client, seriesId, selectedSeasonId, showError]);
-
-  // Refresh playback progress when returning to MediaDetailScreen from player
-  const hasMountedFocusRef = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!hasMountedFocusRef.current) {
-        hasMountedFocusRef.current = true;
-        return;
-      }
-
-      // 1. Immediately apply cached exit progress so UI updates without waiting for server
-      const recentItem = getRecentPlaybackProgress(itemId, 120000);
-      if (recentItem) {
-        setItem((prev) => (prev ? mergeRecentProgressIntoItem(prev, recentItem) : prev));
-      }
-
-      setEpisodes((prev) =>
-        prev.map((ep) => mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000)))
-      );
-
-      // 2. Sync latest details & episodes from server
-      let isActive = true;
-      const activeSeasonId = selectedSeasonIdRef.current;
-      if (client) {
-        client
-          .getItemDetails(itemId)
-          .then((detail) => {
-            if (!isActive) return;
-            setItem(mergeRecentProgressIntoItem(detail, getRecentPlaybackProgress(itemId, 120000)));
-          })
-          .catch(() => {});
-
-        if (activeSeasonId) {
-          client
-            .getEpisodes(itemId, activeSeasonId)
-            .then((loadedEpisodes) => {
-              if (!isActive) return;
-              setEpisodes(
-                loadedEpisodes.map((ep) =>
-                  mergeRecentProgressIntoItem(ep, getRecentPlaybackProgress(ep.Id, 120000))
-                )
-              );
-            })
-            .catch(() => {});
-        }
-      }
-
-      return () => {
-        isActive = false;
-      };
-    }, [client, itemId])
-  );
-
-  // Load similar items
-  useEffect(() => {
-    let isMounted = true;
-    if (client && item?.Id) {
-      client
-        .getSimilarItems(item.Id, 12)
-        .then((items) => {
-          if (isMounted) {
-            setSimilarItems(items);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setSimilarItems([]);
-          }
-        });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [client, item?.Id]);
-
-  // Load Douban metadata & reviews
-  useEffect(() => {
-    let isMounted = true;
-    if (item && doubanConfig.showDoubanRating) {
-      doubanService
-        .getMovieInfo(item)
-        .then((info) => {
-          if (isMounted) {
-            setDoubanInfo(info);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [item, doubanConfig.showDoubanRating]);
-
-  if (isLoading || !item) {
+  if (isLoading && !item) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <TouchableOpacity
+          style={[styles.backButton, { top: Math.max(insets.top + 8, 24) }]}
+          onPress={onBack}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="返回"
+        >
+          <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+            <MaterialCommunityIcons name="chevron-left" size={26} color={colors.textPrimary} />
+          </View>
+        </TouchableOpacity>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>加载中...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!item) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <TouchableOpacity
+          style={[styles.backButton, { top: Math.max(insets.top + 8, 24) }]}
+          onPress={onBack}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="返回"
+        >
+          <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+            <MaterialCommunityIcons name="chevron-left" size={26} color={colors.textPrimary} />
+          </View>
+        </TouchableOpacity>
+        <MaterialCommunityIcons name="alert-circle-outline" size={44} color={colors.textMuted} />
+        <Text style={styles.errorTitleText}>{loadError || '无法加载媒体详情'}</Text>
+        <View style={styles.errorActionRow}>
+          <TouchableOpacity
+            style={styles.errorRetryBtn}
+            onPress={handleRetryLoad}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.errorRetryBtnText}>重试</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.errorBackBtn}
+            onPress={onBack}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.errorBackBtnText}>返回</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -600,13 +218,14 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const isLandscapeViewport = isWideSplit || windowWidth > windowHeight;
   const { backdropUrl, primaryUrl, pageBackgroundUri } = resolveDetailBackground({
     item,
+    unifiedItem,
     itemId,
     client,
     isLandscapeViewport,
     backdropLoadFailed,
     posterLoadFailed,
   });
-  const stills = extractItemStills(item, client, failedStillUrls);
+  const stills = extractItemStills(item, isUnifiedSource ? null : client, failedStillUrls);
 
   // Format runtime
   const formatRuntime = (ticks?: number) => {
@@ -617,12 +236,8 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     return hours > 0 ? `${hours}小时 ${mins}分钟` : `${mins}分钟`;
   };
 
-  // Playback resume calculation (consistent with resolveSingleResume 30s..90% rule)
+  // Playback resume display text
   let resumeText = '开始播放';
-  const resumeSeconds =
-    item.Type !== 'BoxSet' && item.Type !== 'Series'
-      ? resolveItemResumeSeconds(item)
-      : 0;
   const hasResume = resumeSeconds > 0;
 
   if (item.Type === 'BoxSet') {
@@ -636,164 +251,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     }
   }
 
-  const getPlayableItemWithSelectedSource = (baseItem: JellyfinItem): JellyfinItem => {
-    if (!baseItem.MediaSources || baseItem.MediaSources.length <= 1 || !effectiveMediaSourceId) {
-      return baseItem;
-    }
-    const chosenIndex = baseItem.MediaSources.findIndex((s) => s.Id === effectiveMediaSourceId);
-    if (chosenIndex <= 0) return baseItem;
-
-    const chosen = baseItem.MediaSources[chosenIndex];
-    const remaining = baseItem.MediaSources.filter((_, idx) => idx !== chosenIndex);
-    return {
-      ...baseItem,
-      MediaSources: [chosen, ...remaining],
-    };
-  };
-
-  const handleMainPlayPress = () => {
-    if (item.Type === 'Series' && chronologicalEpisodes.length > 0) {
-      const chosenIdx = pickSeriesTargetEpisodeIndex(chronologicalEpisodes);
-      const targetEp = chronologicalEpisodes[chosenIdx];
-      const nextEp = chronologicalEpisodes[chosenIdx + 1];
-      onPlay(getPlayableItemWithSelectedSource(item), targetEp, nextEp, chronologicalEpisodes);
-    } else if (item.Type === 'BoxSet' && collectionItems.length > 0) {
-      const firstMovie = collectionItems[0];
-      const nextMovie = collectionItems[1];
-      onPlay(getPlayableItemWithSelectedSource(firstMovie), undefined, nextMovie, collectionItems);
-    } else {
-      onPlay(getPlayableItemWithSelectedSource(item));
-    }
-  };
-
-  const handleRestartPlayPress = () => {
-    const baseItem = getPlayableItemWithSelectedSource(item);
-    clearRecentPlaybackProgress(baseItem.Id);
-    const restartedItem: JellyfinItem = {
-      ...baseItem,
-      UserData: baseItem.UserData
-        ? { ...baseItem.UserData, PlaybackPositionTicks: 0 }
-        : { PlaybackPositionTicks: 0, Played: false, PlayCount: 0, IsFavorite: false },
-    };
-    onPlay(restartedItem, undefined, undefined, undefined, { initialStartTimeSeconds: 0 });
-  };
-
-  const targetDownloadItem =
-    item.Type === 'Series' && chronologicalEpisodes.length > 0
-      ? (chronologicalEpisodes.find((ep) => !ep.UserData?.Played) || chronologicalEpisodes[0])
-      : item;
-
-  const downloadInfo = getItemDownload(targetDownloadItem.Id);
-  const isDownloaded = downloadInfo?.status === 'completed';
-  const isDownloading = downloadInfo?.status === 'downloading';
-
-  const handleDownloadPress = async () => {
-    if (!guardProFeature('offline-downloads')) return;
-    if (!targetDownloadItem || !client) return;
-    if (isDownloaded) {
-      showInfo('已完成离线缓存');
-      return;
-    }
-    if (isDownloading) {
-      showInfo(`当前正在下载中 (${Math.round((downloadInfo?.progress || 0) * 100)}%)`);
-      return;
-    }
-
-    try {
-      showInfo('正在加入下载队列...');
-      const chosenSource =
-        targetDownloadItem.MediaSources?.find((s) => s.Id === effectiveMediaSourceId) ||
-        targetDownloadItem.MediaSources?.[0];
-      const mediaSourceId = chosenSource?.Id || targetDownloadItem.Id;
-      const streamUrl = client.getStreamingUrl(targetDownloadItem.Id, mediaSourceId, 'direct');
-      const posterUrl = client.getImageUrl(targetDownloadItem.Id, 'Primary', 400);
-      await addDownload(targetDownloadItem, streamUrl, {
-        headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-        posterUrl,
-      });
-      showSuccess(`已加入下载队列: ${targetDownloadItem.Name}`);
-    } catch (err: any) {
-      showError(`创建下载任务失败: ${err?.message || '未知错误'}`);
-    }
-  };
-
-  const handleDownloadSingleEpisode = async (ep: JellyfinItem, e: any) => {
-    e?.stopPropagation?.();
-    if (!guardProFeature('offline-downloads')) return;
-    if (!client) return;
-    const existing = getItemDownload(ep.Id);
-    if (existing?.status === 'completed') {
-      showInfo(`第 ${ep.IndexNumber ?? ''} 集已缓存完毕`);
-      return;
-    }
-    if (existing?.status === 'downloading') {
-      showInfo(`第 ${ep.IndexNumber ?? ''} 集正在下载中 (${Math.round((existing.progress || 0) * 100)}%)`);
-      return;
-    }
-
-    try {
-      const sourceId = ep.MediaSources?.[0]?.Id || ep.Id;
-      const streamUrl = client.getStreamingUrl(ep.Id, sourceId, 'direct');
-      const posterUrl = client.getImageUrl(item?.Id || ep.Id, 'Primary', 400);
-      await addDownload(ep, streamUrl, {
-        headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-        posterUrl,
-      });
-      showSuccess(`已添加「${ep.Name || `第 ${ep.IndexNumber ?? ''} 集`}」至下载队列`);
-    } catch (err: any) {
-      showError(`创建下载失败: ${err?.message || '未知错误'}`);
-    }
-  };
-
-  const executeSeasonBatchDownload = async (mode: 'all' | 'unwatched') => {
-    if (!client || episodes.length === 0) return;
-    const plan = selectSeasonEpisodesForDownload(episodes, mode, downloadQueueItems);
-    if (plan.totalMatched === 0) {
-      showInfo(mode === 'unwatched' ? '本季剧集已全部看完' : '本季暂无可下载剧集');
-      return;
-    }
-    if (plan.toQueue.length === 0) {
-      showInfo(`所选 ${plan.totalMatched} 集已在队列或已下载`);
-      return;
-    }
-
-    showInfo(`正在批量加入 ${plan.toQueue.length} 集...`);
-    let added = 0;
-    const posterUrl = client.getImageUrl(item?.Id || plan.toQueue[0].Id, 'Primary', 400);
-    for (const ep of plan.toQueue) {
-      try {
-        const sourceId = ep.MediaSources?.[0]?.Id || ep.Id;
-        const streamUrl = client.getStreamingUrl(ep.Id, sourceId, 'direct');
-        await addDownload(ep, streamUrl, {
-          headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
-          posterUrl,
-        });
-        added++;
-      } catch {
-        // continue remaining episodes
-      }
-    }
-    const skipHint = plan.skippedCount > 0 ? `（跳过 ${plan.skippedCount} 集）` : '';
-    showSuccess(`已将 ${added} 集加入下载队列${skipHint}`);
-  };
-
-  const handleBatchSeasonDownload = () => {
-    if (!guardProFeature('offline-downloads')) return;
-    if (episodes.length === 0) return;
-    const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
-    Alert.alert('整季缓存', '选择要下载的剧集范围：', [
-      {
-        text: `缓存本季全部 (${episodes.length} 集)`,
-        onPress: () => executeSeasonBatchDownload('all'),
-      },
-      {
-        text: `仅缓存未看剧集 (${unwatchedCount} 集)`,
-        onPress: () => executeSeasonBatchDownload('unwatched'),
-      },
-      { text: '取消', style: 'cancel' },
-    ]);
-  };
-
   const topControlReserve = Math.max(insets.top, 16) + 54;
   const hasBackgroundImage = Boolean(pageBackgroundUri);
   const heroTopPadding = computeHeroTopPadding({
@@ -802,94 +259,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
     isLandscapeViewport,
     hasBackgroundImage,
   });
-
-  const executeDeleteMedia = async (targetId: string, label: string) => {
-    if (!client || !item || isDeletingMedia) return;
-    setIsDeletingMedia(true);
-    try {
-      await client.deleteMediaFolder(item, targetId);
-      await removeDownload(targetId).catch(() => {});
-      if (targetId !== item.Id) {
-        await removeDownload(item.Id).catch(() => {});
-      }
-      if (targetId === seriesId && episodes.length > 0) {
-        await Promise.all(episodes.map((ep) => removeDownload(ep.Id).catch(() => {})));
-      }
-      clearRecentPlaybackProgress(item.Id);
-      useDeletedMediaStore.getState().markDeleted(targetId);
-      useDeletedMediaStore.getState().markDeleted(item.Id);
-      showSuccess(`已从服务端删除「${label}」及相关文件夹`);
-      onBack();
-    } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : '删除服务端媒体失败');
-    } finally {
-      setIsDeletingMedia(false);
-    }
-  };
-
-  const handleDeleteMediaPress = async () => {
-    if (!client || !item || isDeletingMedia) return;
-
-    const previewTargetId = item.Type === 'Episode' && item.SeriesId ? item.SeriesId : item.Id;
-    const info = await withTimeout(client.getDeleteInfo(previewTargetId), 3000).catch(() => ({
-      paths: [] as string[],
-      folderPath: undefined,
-    }));
-    const displayPath =
-      info.paths[0] ||
-      info.folderPath ||
-      extractParentFolderPath(item.Path) ||
-      item.Path ||
-      item.Name;
-
-    if (item.Type === 'Episode' && item.SeriesId) {
-      const targetSeriesId = item.SeriesId;
-      const targetSeriesName = item.SeriesName || item.Name;
-      Alert.alert(
-        '删除服务端媒体',
-        `可选择删除当前分集或联动删除整部剧集文件夹（不可恢复）。\n\n路径：${displayPath}`,
-        [
-          {
-            text: '删除整部剧集文件夹',
-            style: 'destructive',
-            onPress: () => void executeDeleteMedia(targetSeriesId, targetSeriesName),
-          },
-          {
-            text: '仅删除当前分集',
-            style: 'destructive',
-            onPress: () => void executeDeleteMedia(item.Id, item.Name),
-          },
-          { text: '取消', style: 'cancel' },
-        ]
-      );
-      return;
-    }
-
-    Alert.alert(
-      '确认删除媒体及文件夹',
-      `将联动服务端永久删除「${item.Name}」及整个文件夹（包含视频、字幕与元数据），此操作不可恢复。\n\n路径：${displayPath}`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '确认删除',
-          style: 'destructive',
-          onPress: () => void executeDeleteMedia(item.Id, item.Name),
-        },
-      ]
-    );
-  };
-
-  const handleMoreMenuPress = () => {
-    if (!client || !item || item.CanDelete === false) return;
-    Alert.alert('更多操作', undefined, [
-      {
-        text: isDeletingMedia ? '删除中...' : '删除服务端媒体及文件夹',
-        style: 'destructive',
-        onPress: () => void handleDeleteMediaPress(),
-      },
-      { text: '取消', style: 'cancel' },
-    ]);
-  };
 
   const runtimeLabel = item.Type !== 'BoxSet' ? formatRuntime(item.RunTimeTicks) : null;
   const genresLabel =
@@ -910,7 +279,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
   const hasCommunityRating =
     typeof item.CommunityRating === 'number' && item.CommunityRating > 0;
   const hasCriticRating = typeof item.CriticRating === 'number' && item.CriticRating > 0;
-  const hasDoubanRating = Boolean(doubanInfo && doubanInfo.rating > 0);
 
   const playAndActionsNode = (
     <>
@@ -1010,14 +378,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
       stills={stills}
       onSelectPerson={setSelectedPerson}
       onOpenStillPreview={setPreviewStillIndex}
-      onStillImageError={(thumbnailUrl) => {
-        setFailedStillUrls((prev) => {
-          if (prev.has(thumbnailUrl)) return prev;
-          const next = new Set(prev);
-          next.add(thumbnailUrl);
-          return next;
-        });
-      }}
+      onStillImageError={handleStillImageError}
     />
   );
 
@@ -1093,87 +454,89 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         )}
       </TouchableOpacity>
 
-      <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
-        <TouchableOpacity
-          onPress={handleToggleFavorite}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={isFavorite ? '取消收藏' : '收藏'}
-          accessibilityState={{ selected: isFavorite }}
-        >
-          {useGlass ? (
-            <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
-              <MaterialCommunityIcons
-                name={isFavorite ? 'heart' : 'heart-outline'}
-                size={20}
-                color={isFavorite ? colors.error : colors.textPrimary}
-              />
-            </BlurView>
-          ) : (
-            <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
-              <MaterialCommunityIcons
-                name={isFavorite ? 'heart' : 'heart-outline'}
-                size={20}
-                color={isFavorite ? colors.error : colors.textPrimary}
-              />
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleTogglePlayed}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={isPlayed ? '标记为未看' : '标记为已看'}
-          accessibilityState={{ checked: isPlayed }}
-        >
-          {useGlass ? (
-            <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
-              <MaterialCommunityIcons
-                name={isPlayed ? 'check-circle' : 'check-circle-outline'}
-                size={20}
-                color={isPlayed ? colors.success : colors.textPrimary}
-              />
-            </BlurView>
-          ) : (
-            <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
-              <MaterialCommunityIcons
-                name={isPlayed ? 'check-circle' : 'check-circle-outline'}
-                size={20}
-                color={isPlayed ? colors.success : colors.textPrimary}
-              />
-            </View>
-          )}
-        </TouchableOpacity>
-
-        {Boolean(client) && item.CanDelete !== false && (
+      {!isUnifiedSource && Boolean(client) && (
+        <View style={[styles.topRightActions, { top: Math.max(insets.top, 16) + 8 }]}>
           <TouchableOpacity
-            onPress={handleMoreMenuPress}
-            disabled={isDeletingMedia}
+            onPress={handleToggleFavorite}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="更多操作"
+            accessibilityLabel={isFavorite ? '取消收藏' : '收藏'}
+            accessibilityState={{ selected: isFavorite }}
           >
             {useGlass ? (
               <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
                 <MaterialCommunityIcons
-                  name="dots-horizontal"
+                  name={isFavorite ? 'heart' : 'heart-outline'}
                   size={20}
-                  color={colors.textPrimary}
+                  color={isFavorite ? colors.error : colors.textPrimary}
                 />
               </BlurView>
             ) : (
               <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
                 <MaterialCommunityIcons
-                  name="dots-horizontal"
+                  name={isFavorite ? 'heart' : 'heart-outline'}
                   size={20}
-                  color={colors.textPrimary}
+                  color={isFavorite ? colors.error : colors.textPrimary}
                 />
               </View>
             )}
           </TouchableOpacity>
-        )}
-      </View>
+
+          <TouchableOpacity
+            onPress={handleTogglePlayed}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={isPlayed ? '标记为未看' : '标记为已看'}
+            accessibilityState={{ checked: isPlayed }}
+          >
+            {useGlass ? (
+              <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+                <MaterialCommunityIcons
+                  name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+                  size={20}
+                  color={isPlayed ? colors.success : colors.textPrimary}
+                />
+              </BlurView>
+            ) : (
+              <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+                <MaterialCommunityIcons
+                  name={isPlayed ? 'check-circle' : 'check-circle-outline'}
+                  size={20}
+                  color={isPlayed ? colors.success : colors.textPrimary}
+                />
+              </View>
+            )}
+          </TouchableOpacity>
+
+          {item.CanDelete !== false && (
+            <TouchableOpacity
+              onPress={handleMoreMenuPress}
+              disabled={isDeletingMedia}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="更多操作"
+            >
+              {useGlass ? (
+                <BlurView intensity={70} tint={isDark ? 'dark' : 'light'} style={styles.backButtonBlur}>
+                  <MaterialCommunityIcons
+                    name="dots-horizontal"
+                    size={20}
+                    color={colors.textPrimary}
+                  />
+                </BlurView>
+              ) : (
+                <View style={[styles.backButtonBlur, styles.backButtonOpaque]}>
+                  <MaterialCommunityIcons
+                    name="dots-horizontal"
+                    size={20}
+                    color={colors.textPrimary}
+                  />
+                </View>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <ScrollView
         style={styles.scrollView}
@@ -1224,7 +587,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               )
             )}
 
-            {(heroMetaParts.length > 0 || hasCommunityRating || hasCriticRating || hasDoubanRating) && (
+            {(heroMetaParts.length > 0 || hasCommunityRating || hasCriticRating) && (
               <View style={styles.heroMetaRow}>
                 {heroMetaParts.map((part, idx) => (
                   <React.Fragment key={`${part}_${idx}`}>
@@ -1258,22 +621,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                         {Math.round(item.CriticRating!)}%
                       </Text>
                     </View>
-                  </>
-                )}
-                {hasDoubanRating && doubanInfo && (
-                  <>
-                    {(heroMetaParts.length > 0 || hasCommunityRating || hasCriticRating) && (
-                      <Text style={styles.heroMetaDot}>·</Text>
-                    )}
-                    <TouchableOpacity
-                      style={styles.heroMetaInlineItem}
-                      onPress={() => doubanService.openInDouban(doubanInfo.id)}
-                      activeOpacity={0.7}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    >
-                      <Text style={[styles.doubanLogoText, { color: colors.success }]}>豆</Text>
-                      <Text style={styles.heroMetaText}>{doubanInfo.rating.toFixed(1)}</Text>
-                    </TouchableOpacity>
                   </>
                 )}
               </View>
@@ -1396,22 +743,7 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
                   <TouchableOpacity
                     key={bm.id}
                     style={styles.detailBookmarkCard}
-                    onPress={() => {
-                      const seekItem: JellyfinItem = {
-                        ...item,
-                        UserData: item.UserData
-                          ? { ...item.UserData, PlaybackPositionTicks: bm.timeSeconds * 10000000 }
-                          : {
-                              PlaybackPositionTicks: bm.timeSeconds * 10000000,
-                              Played: false,
-                              PlayCount: 0,
-                              IsFavorite: false,
-                            },
-                      };
-                      onPlay(seekItem, undefined, undefined, undefined, {
-                        initialStartTimeSeconds: bm.timeSeconds,
-                      });
-                    }}
+                    onPress={() => handleBookmarkPress(bm.timeSeconds)}
                     activeOpacity={0.8}
                   >
                     <View style={styles.detailBookmarkTimeBadge}>
@@ -1450,11 +782,6 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
               </ScrollView>
             </View>
           )}
-
-          {/* Douban Discussion & Reviews Section */}
-          {doubanInfo && doubanConfig.showDoubanReviews && (
-            <DoubanReviewsSection doubanInfo={doubanInfo} />
-          )}
         </View>
       </ScrollView>
       <ActorFilmographyModal
@@ -1463,10 +790,10 @@ export const MediaDetailScreen: React.FC<MediaDetailScreenProps> = ({
         onClose={() => setSelectedPerson(null)}
         onSelectMedia={handleSelectPersonWork}
       />
-      {item && (
+      {(unifiedItem || item) && (
         <AddToPlaylistModal
           visible={isPlaylistModalVisible}
-          item={item}
+          item={unifiedItem || item}
           posterUrl={primaryUrl}
           onClose={() => setIsPlaylistModalVisible(false)}
         />
@@ -1518,11 +845,49 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
     backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 24,
   },
   loadingText: {
     color: colors.textSecondary,
     fontSize: 13,
     marginTop: 12,
+  },
+  errorTitleText: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  errorActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 18,
+  },
+  errorRetryBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  errorRetryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  errorBackBtn: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  errorBackBtnText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '500',
   },
   scrollContent: {
     paddingBottom: 40,
@@ -1767,12 +1132,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
   },
   similarCardWrapper: {
     width: 120,
-  },
-  doubanLogoText: {
-    color: '#00B51D',
-    fontSize: 11,
-    fontWeight: '800',
-    marginRight: 2,
   },
   bookmarksSection: {
     marginTop: 20,

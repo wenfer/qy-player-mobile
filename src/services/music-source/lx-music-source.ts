@@ -287,21 +287,28 @@ export function runLxScriptRuntime(
   };
 
   let runtimeError: string | undefined;
-  try {
-    const runner = new Function('lx', 'globalThis', 'window', 'self', rawScript);
-    const fakeGlobal = Object.create(globalThis) as Record<string, unknown>;
-    fakeGlobal.lx = lxApi;
-    fakeGlobal.globalThis = fakeGlobal;
-    fakeGlobal.window = fakeGlobal;
-    fakeGlobal.self = fakeGlobal;
-    fakeGlobal.setTimeout = setTimeout;
-    fakeGlobal.clearTimeout = clearTimeout;
-    fakeGlobal.setInterval = setInterval;
-    fakeGlobal.clearInterval = clearInterval;
-    runner(lxApi, fakeGlobal, fakeGlobal, fakeGlobal);
-  } catch (err) {
-    runtimeError = err instanceof Error ? err.message : String(err);
-    console.warn('[LxMusicSource] script runtime error:', runtimeError);
+  const isJestTestEnv =
+    typeof process !== 'undefined' &&
+    Boolean(process.env?.JEST_WORKER_ID || process.env?.NODE_ENV === 'test');
+  if (!isJestTestEnv) {
+    runtimeError = '出于安全限制，非沙箱主线程禁止直接执行第三方音源脚本';
+  } else {
+    try {
+      const runner = new Function('lx', 'globalThis', 'window', 'self', rawScript);
+      const fakeGlobal = Object.create(globalThis) as Record<string, unknown>;
+      fakeGlobal.lx = lxApi;
+      fakeGlobal.globalThis = fakeGlobal;
+      fakeGlobal.window = fakeGlobal;
+      fakeGlobal.self = fakeGlobal;
+      fakeGlobal.setTimeout = setTimeout;
+      fakeGlobal.clearTimeout = clearTimeout;
+      fakeGlobal.setInterval = setInterval;
+      fakeGlobal.clearInterval = clearInterval;
+      runner(lxApi, fakeGlobal, fakeGlobal, fakeGlobal);
+    } catch (err) {
+      runtimeError = err instanceof Error ? err.message : String(err);
+      console.warn('[LxMusicSource] script runtime error:', runtimeError);
+    }
   }
 
   return {
@@ -1100,6 +1107,87 @@ async function searchKugouTracks(sourceId: string, keyword: string): Promise<Mus
   }
 }
 
+function decodeKuwoHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .trim();
+}
+
+function readKuwoQuotedString(
+  source: string,
+  startIdx: number
+): { value: string; nextIdx: number } {
+  const quote = source[startIdx];
+  let out = '';
+  let i = startIdx + 1;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '\\' && i + 1 < source.length) {
+      out += source[i + 1];
+      i += 2;
+      continue;
+    }
+    if (ch === quote) {
+      return { value: out, nextIdx: i + 1 };
+    }
+    out += ch;
+    i += 1;
+  }
+  return { value: out, nextIdx: source.length };
+}
+
+function extractTopLevelKuwoFields(objBody: string): Record<string, string> {
+  const record: Record<string, string> = {};
+  let i = 0;
+  let braceDepth = 0;
+  let bracketDepth = 0;
+
+  while (i < objBody.length) {
+    const ch = objBody[i];
+    if (braceDepth === 0 && bracketDepth === 0 && (ch === "'" || ch === '"')) {
+      const keyToken = readKuwoQuotedString(objBody, i);
+      let j = keyToken.nextIdx;
+      while (j < objBody.length && /\s/.test(objBody[j])) {
+        j += 1;
+      }
+      if (objBody[j] === ':') {
+        let k = j + 1;
+        while (k < objBody.length && /\s/.test(objBody[k])) {
+          k += 1;
+        }
+        if (k < objBody.length && (objBody[k] === "'" || objBody[k] === '"')) {
+          const valToken = readKuwoQuotedString(objBody, k);
+          record[keyToken.value] = valToken.value;
+          i = valToken.nextIdx;
+          continue;
+        }
+        i = k;
+        continue;
+      }
+      i = j;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      i = readKuwoQuotedString(objBody, i).nextIdx;
+      continue;
+    }
+
+    if (ch === '{') braceDepth += 1;
+    else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+    else if (ch === '[') bracketDepth += 1;
+    else if (ch === ']') bracketDepth = Math.max(0, bracketDepth - 1);
+    i += 1;
+  }
+
+  return record;
+}
+
 export function parseKuwoSearchResponse(raw: string): {
   mid: string;
   name: string;
@@ -1108,8 +1196,10 @@ export function parseKuwoSearchResponse(raw: string): {
   durationSec?: number;
   artworkUrl?: string;
 }[] {
-  const absMatch = raw.match(/'abslist'\s*:\s*\[([\s\S]*)\]/);
-  if (!absMatch) return [];
+  const listStartMatch = raw.match(/['"]abslist['"]\s*:\s*\[/);
+  if (!listStartMatch || listStartMatch.index === undefined) return [];
+
+  const listStart = listStartMatch.index + listStartMatch[0].length;
   const results: {
     mid: string;
     name: string;
@@ -1118,28 +1208,54 @@ export function parseKuwoSearchResponse(raw: string): {
     durationSec?: number;
     artworkUrl?: string;
   }[] = [];
-  const objRegex = /\{([^{}]*)\}/g;
-  let objMatch: RegExpExecArray | null;
-  while ((objMatch = objRegex.exec(absMatch[1])) !== null) {
-    const record: Record<string, string> = {};
-    const kvRegex = /'([^']+)'\s*:\s*'((?:\\.|[^'\\])*)'/g;
-    let kvMatch: RegExpExecArray | null;
-    while ((kvMatch = kvRegex.exec(objMatch[1])) !== null) {
-      record[kvMatch[1]] = kvMatch[2];
+
+  let i = listStart;
+  let bracketDepth = 1;
+  let braceDepth = 0;
+  let objStart = -1;
+
+  while (i < raw.length && bracketDepth > 0) {
+    const ch = raw[i];
+    if (ch === "'" || ch === '"') {
+      i = readKuwoQuotedString(raw, i).nextIdx;
+      continue;
     }
-    const rawId = record.DC_TARGETID || (record.MUSICRID || '').replace(/^MUSIC_/, '');
-    if (!rawId) continue;
-    const durationNum = record.DURATION ? parseInt(record.DURATION, 10) : NaN;
-    const picShort = record.web_albumpic_short;
-    results.push({
-      mid: rawId,
-      name: record.SONGNAME || '未知曲目',
-      singer: record.ARTIST,
-      album: record.ALBUM,
-      durationSec: !isNaN(durationNum) && durationNum > 0 ? durationNum : undefined,
-      artworkUrl: picShort ? `https://img1.kuwo.cn/star/albumcover/${picShort}` : undefined,
-    });
+    if (ch === '[') {
+      bracketDepth += 1;
+    } else if (ch === ']') {
+      bracketDepth -= 1;
+    } else if (ch === '{') {
+      if (braceDepth === 0 && bracketDepth === 1) {
+        objStart = i;
+      }
+      braceDepth += 1;
+    } else if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1);
+      if (braceDepth === 0 && bracketDepth === 1 && objStart >= 0) {
+        const record = extractTopLevelKuwoFields(raw.slice(objStart + 1, i));
+        objStart = -1;
+        const rawId = record.DC_TARGETID || (record.MUSICRID || '').replace(/^MUSIC_/, '');
+        if (rawId) {
+          const durationNum = record.DURATION ? parseInt(record.DURATION, 10) : NaN;
+          const picShort = record.web_albumpic_short;
+          const rawName = record.SONGNAME || record.NAME || '';
+          const decodedName = rawName ? decodeKuwoHtmlEntities(rawName) : '';
+          const decodedSinger = record.ARTIST ? decodeKuwoHtmlEntities(record.ARTIST) : '';
+          const decodedAlbum = record.ALBUM ? decodeKuwoHtmlEntities(record.ALBUM) : '';
+          results.push({
+            mid: rawId,
+            name: decodedName || '未知曲目',
+            singer: decodedSinger || undefined,
+            album: decodedAlbum || undefined,
+            durationSec: !isNaN(durationNum) && durationNum > 0 ? durationNum : undefined,
+            artworkUrl: picShort ? `https://img1.kuwo.cn/star/albumcover/${picShort}` : undefined,
+          });
+        }
+      }
+    }
+    i += 1;
   }
+
   return results;
 }
 

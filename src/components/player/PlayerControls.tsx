@@ -12,27 +12,20 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlaybackStreamMode } from '../../services/playback/video-playback-service';
-import { colors } from '../../theme';
+import { darkColors as colors } from '../../theme';
 import { SubtitleTrackOption } from '../../services/playback/subtitle-helper';
 import { ScrubPreviewResult } from '../../services/playback/trickplay-helper';
 import { AudioTrackOption } from '../../services/playback/audio-helper';
-import { useDanmakuSettingsStore } from '../../services/danmaku/danmaku-service';
 import { useSleepTimer } from '../../services/storage/sleep-timer-store';
 import { useGestureSettingsStore } from '../../services/storage/gesture-settings';
 import { JellyfinItem, JellyfinMediaSource } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { ChapterOption } from '../../services/playback/chapter-helper';
 import { PlaybackBookmark } from '../../services/storage/bookmark-store';
-import {
-  ABRepeatState,
-  formatABTime,
-  calculateABPercent,
-} from '../../services/playback/ab-repeat-helper';
 import { QualityPreset } from '../../services/playback/quality-preset-helper';
 import { playerControlsStyles as styles } from './controls/player-controls-styles';
 import { SubtitleMenuPanel } from './controls/SubtitleMenuPanel';
 import { AudioMenuPanel } from './controls/AudioMenuPanel';
-import { DanmakuMenuPanel } from './controls/DanmakuMenuPanel';
 import {
   VersionMenuPanel,
   SleepMenuPanel,
@@ -41,7 +34,7 @@ import {
 } from './controls/PlayerSelectionPanels';
 import { MoreControlsDrawer } from './controls/MoreControlsDrawer';
 
-export type { SubtitleTrackOption, AudioTrackOption, ChapterOption, ABRepeatState, QualityPreset };
+export type { SubtitleTrackOption, AudioTrackOption, ChapterOption, QualityPreset };
 
 export interface PlayerControlsRef {
   toggleVisibility: () => void;
@@ -83,14 +76,6 @@ export interface PlayerControlsProps {
   onSetSubtitleDelay?: (seconds: number) => void;
   onOpenOnlineSubtitles?: () => void;
   onImportLocalSubtitle?: () => void;
-
-  // A-B Repeat Looper
-  abRepeatState?: ABRepeatState;
-  onSetPointA?: () => void;
-  onSetPointB?: () => void;
-  onClearABRepeat?: () => void;
-  onAdjustPointA?: (delta: number) => void;
-  onAdjustPointB?: (delta: number) => void;
 
   // Multi-version media source support
   mediaSources?: JellyfinMediaSource[];
@@ -134,6 +119,7 @@ export interface PlayerControlsProps {
   volumeHud?: number | null; // 0..1
   seekHud?: { targetTime: number; delta: number } | null;
   isFastForwarding?: boolean;
+  fastForwardSpeed?: number;
   onResolveScrubPreview?: (timeSeconds: number) => ScrubPreviewResult | null;
 
   // Event callbacks
@@ -148,7 +134,6 @@ export interface PlayerControlsProps {
   onSelectRate: (rate: number) => void;
   onEnterPictureInPicture?: () => void;
   onEnterInAppPiP?: () => void;
-  onCast?: () => void;
   onOpenExternalPlayer?: () => void;
   bookmarks?: PlaybackBookmark[];
   onOpenBookmarks?: () => void;
@@ -188,12 +173,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   onSetSubtitleDelay,
   onOpenOnlineSubtitles,
   onImportLocalSubtitle,
-  abRepeatState,
-  onSetPointA,
-  onSetPointB,
-  onClearABRepeat,
-  onAdjustPointA,
-  onAdjustPointB,
   audioTracks,
   selectedAudioTrackIndex,
   onSelectAudioTrack,
@@ -220,6 +199,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   volumeHud,
   seekHud,
   isFastForwarding,
+  fastForwardSpeed = 2.0,
   onResolveScrubPreview,
   onTogglePlay,
   onSeek,
@@ -232,7 +212,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   onSelectRate,
   onEnterPictureInPicture,
   onEnterInAppPiP,
-  onCast,
   onOpenExternalPlayer,
   bookmarks = [],
   onOpenBookmarks,
@@ -247,7 +226,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
     | 'speed'
     | 'subtitle'
     | 'audio'
-    | 'danmaku'
     | 'sleep'
     | 'episode'
     | 'version'
@@ -257,7 +235,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
   const [activeMenu, setActiveMenu] = useState<PlayerMenuKey | null>(null);
-  const [showABBar, setShowABBar] = useState(false);
 
   const toggleMenu = useCallback((menu: PlayerMenuKey) => {
     setActiveMenu((prev) => (prev === menu ? null : menu));
@@ -267,8 +244,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
     option: sleepOption,
     remainingSeconds: sleepRemainingSecs,
   } = useSleepTimer();
-
-  const danmakuEnabled = useDanmakuSettingsStore((s) => s.enabled);
 
   const { doubleTapSeekSeconds } = useGestureSettingsStore();
   const seekSeconds = doubleTapSeekSeconds || 10;
@@ -529,7 +504,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   const activeTimeForBar =
     scrubTime !== null ? scrubTime : seekHud ? seekHud.targetTime : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (activeTimeForBar / duration) * 100)) : 0;
-  const abHighlight = calculateABPercent(abRepeatState?.pointA ?? null, abRepeatState?.pointB ?? null, duration);
 
   const scrubPreview = useMemo(() => {
     if (scrubTime === null || !onResolveScrubPreview) return null;
@@ -630,11 +604,11 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
           { right: Math.max(insets.right, 20) + 16 }
         )}
 
-      {/* 3. Fast Forward 2.0x HUD */}
+      {/* Fast Forward Dynamic Speed HUD */}
       {isFastForwarding && (
         <View style={styles.fastForwardHud} pointerEvents="none">
           <MaterialCommunityIcons name="play-speed" size={22} color="#FBBF24" />
-          <Text style={styles.fastForwardText}>2.0x 快进</Text>
+          <Text style={styles.fastForwardText}>{`${fastForwardSpeed.toFixed(1)}x 快进`}</Text>
         </View>
       )}
 
@@ -763,26 +737,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                 </TouchableOpacity>
               )}
 
-              {/* Danmaku toggle and settings button */}
-              <TouchableOpacity
-                style={[
-                  styles.modePill,
-                  danmakuEnabled && styles.modePillActive,
-                ]}
-                onPress={() => {
-                  toggleMenu('danmaku');
-                  resetHideTimer();
-                }}
-                activeOpacity={0.8}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <MaterialCommunityIcons
-                  name={danmakuEnabled ? 'comment-text-multiple' : 'comment-text-multiple-outline'}
-                  size={16}
-                  color={danmakuEnabled ? '#93c5fd' : '#c5c9d3'}
-                />
-              </TouchableOpacity>
-
               {/* Screen Lock toggle */}
               {onToggleLock && (
                 <TouchableOpacity
@@ -806,8 +760,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                   (activeMenu === 'more' ||
                     sleepOption !== null ||
                     isMirrored ||
-                    isAudioOnly ||
-                    abRepeatState?.isActive) &&
+                    isAudioOnly) &&
                     styles.modePillActive,
                 ]}
                 onPress={() => {
@@ -875,16 +828,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             />
           )}
 
-          {/* Danmaku Controls Menu */}
-          {activeMenu === 'danmaku' && (
-            <DanmakuMenuPanel
-              isLandscapeDrawer={isLandscapeDrawer}
-              insets={insets}
-              onClose={() => setActiveMenu(null)}
-              resetHideTimer={resetHideTimer}
-            />
-          )}
-
           {/* Sleep Timer Menu */}
           {activeMenu === 'sleep' && (
             <SleepMenuPanel
@@ -928,15 +871,10 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               onToggleRepeatMode={onToggleRepeatMode}
               sleepOption={sleepOption}
               sleepRemainingSecs={sleepRemainingSecs}
-              abRepeatState={abRepeatState}
-              showABBar={showABBar}
-              onSetPointA={onSetPointA}
-              onToggleABBar={() => setShowABBar((prev) => !prev)}
               isAudioOnly={isAudioOnly}
               onToggleAudioOnly={onToggleAudioOnly}
               bookmarks={bookmarks}
               onOpenBookmarks={onOpenBookmarks}
-              onCast={onCast}
               onOpenExternalPlayer={onOpenExternalPlayer}
               onToggleStats={onToggleStats}
               onOpenQualityMenu={() => setActiveMenu('quality')}
@@ -1012,104 +950,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               </View>
             )}
 
-            {/* A-B Repeat Controller Bar */}
-            {showFullControls && (showABBar || abRepeatState?.pointA !== null || abRepeatState?.isActive) && (
-              <View style={styles.abRepeatBar}>
-                <View style={styles.abStatusGroup}>
-                  <MaterialCommunityIcons
-                    name="repeat"
-                    size={16}
-                    color={abRepeatState?.isActive ? '#34D399' : '#FBBF24'}
-                  />
-                  <Text style={styles.abBarTitle}>
-                    {abRepeatState?.isActive
-                      ? 'A-B 复读中'
-                      : abRepeatState?.pointA !== null
-                      ? '已设 A 点，请设 B 点'
-                      : 'A-B 段落循环'}
-                  </Text>
-                </View>
-
-                {/* Point A button & adjustments */}
-                <View style={styles.abControlsRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.abPointBtn,
-                      abRepeatState?.pointA !== null && styles.abPointBtnActive,
-                    ]}
-                    onPress={onSetPointA}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.abPointBtnText}>
-                      A: {formatABTime(abRepeatState?.pointA ?? null)}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {abRepeatState?.pointA !== null && onAdjustPointA && (
-                    <View style={styles.abFineTuneGroup}>
-                      <TouchableOpacity
-                        style={styles.abFineTuneBtn}
-                        onPress={() => onAdjustPointA(-1)}
-                      >
-                        <Text style={styles.abFineTuneText}>-1s</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.abFineTuneBtn}
-                        onPress={() => onAdjustPointA(1)}
-                      >
-                        <Text style={styles.abFineTuneText}>+1s</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-
-                  <MaterialCommunityIcons name="arrow-right-thin" size={16} color="#9CA3AF" />
-
-                  {/* Point B button & adjustments */}
-                  <TouchableOpacity
-                    style={[
-                      styles.abPointBtn,
-                      abRepeatState?.pointB !== null && styles.abPointBtnActive,
-                    ]}
-                    onPress={onSetPointB}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.abPointBtnText}>
-                      B: {formatABTime(abRepeatState?.pointB ?? null)}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {abRepeatState?.pointB !== null && onAdjustPointB && (
-                    <View style={styles.abFineTuneGroup}>
-                      <TouchableOpacity
-                        style={styles.abFineTuneBtn}
-                        onPress={() => onAdjustPointB(-1)}
-                      >
-                        <Text style={styles.abFineTuneText}>-1s</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.abFineTuneBtn}
-                        onPress={() => onAdjustPointB(1)}
-                      >
-                        <Text style={styles.abFineTuneText}>+1s</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-
-                  {/* Clear Button */}
-                  {(abRepeatState?.pointA !== null || abRepeatState?.isActive) && onClearABRepeat && (
-                    <TouchableOpacity
-                      style={styles.abClearBtn}
-                      onPress={onClearABRepeat}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons name="close" size={14} color="#EF4444" />
-                      <Text style={styles.abClearText}>清除</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            )}
-
             {/* Unified Progress Bar (Shared by controls, scrubbing, and swipe-seek HUD) */}
             <View
               style={styles.seekBarTouch}
@@ -1117,38 +957,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               {...(isSwipeSeekHudOnly ? {} : seekPanResponder.panHandlers)}
             >
               <View style={[styles.seekBarTrack, isDraggingProgress && styles.seekBarTrackActive]}>
-                {abHighlight && (
-                  <View
-                    style={[
-                      styles.seekBarABHighlight,
-                      {
-                        left: `${abHighlight.leftPercent}%`,
-                        width: `${abHighlight.widthPercent}%`,
-                      },
-                    ]}
-                  />
-                )}
-                {typeof abRepeatState?.pointA === 'number' && duration > 0 && (
-                  <View
-                    style={[
-                      styles.seekBarABMarker,
-                      { left: `${(abRepeatState.pointA / duration) * 100}%` },
-                    ]}
-                  >
-                    <Text style={styles.seekBarABMarkerText}>A</Text>
-                  </View>
-                )}
-                {typeof abRepeatState?.pointB === 'number' && duration > 0 && (
-                  <View
-                    style={[
-                      styles.seekBarABMarker,
-                      { left: `${(abRepeatState.pointB / duration) * 100}%` },
-                    ]}
-                  >
-                    <Text style={styles.seekBarABMarkerText}>B</Text>
-                  </View>
-                )}
-
                 {/* Timeline Bookmarks Markers */}
                 {bookmarks.length > 0 && duration > 0 && bookmarks.map((bm) => {
                   const leftPct = Math.max(0, Math.min(100, (bm.timeSeconds / duration) * 100));

@@ -1,8 +1,12 @@
 /**
  * Credential Security & Sanitization Utilities
- * Provides masking, obfuscated storage, and log sanitization to protect user tokens & cookies.
+ * Provides masking, Keychain-backed XSalsa20-Poly1305 AEAD encryption (enc3:),
+ * legacy enc:/enc2: migration, and log sanitization to protect user tokens & cookies.
  */
 
+import nacl from 'tweetnacl';
+import { decodeBase64Url, encodeBase64Url } from '../license/crypto-utils';
+import { generateRandomNonce, getCachedMasterKey } from './secure-vault';
 import { IKeyValueStorage } from './types';
 
 const SENSITIVE_KEY_PATTERNS = [
@@ -67,6 +71,68 @@ function fromBase64(input: string): string {
   return output;
 }
 
+function utf8ToBytes(str: string): Uint8Array {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(str);
+  }
+  const bytes: number[] = [];
+  for (let i = 0; i < str.length; i++) {
+    let code = str.charCodeAt(i);
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(++i);
+      const cp = ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000;
+      bytes.push(
+        0xf0 | (cp >> 18),
+        0x80 | ((cp >> 12) & 0x3f),
+        0x80 | ((cp >> 6) & 0x3f),
+        0x80 | (cp & 0x3f)
+      );
+    } else {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function bytesToUtf8(bytes: Uint8Array): string {
+  if (typeof TextDecoder !== 'undefined') {
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  let out = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const b1 = bytes[i++];
+    if (b1 < 0x80) {
+      out += String.fromCharCode(b1);
+    } else if ((b1 & 0xe0) === 0xc0) {
+      const b2 = bytes[i++] & 0x3f;
+      out += String.fromCharCode(((b1 & 0x1f) << 6) | b2);
+    } else if ((b1 & 0xf0) === 0xe0) {
+      const b2 = bytes[i++] & 0x3f;
+      const b3 = bytes[i++] & 0x3f;
+      out += String.fromCharCode(((b1 & 0x0f) << 12) | (b2 << 6) | b3);
+    } else {
+      const b2 = bytes[i++] & 0x3f;
+      const b3 = bytes[i++] & 0x3f;
+      const b4 = bytes[i++] & 0x3f;
+      const cp = (((b1 & 0x07) << 18) | (b2 << 12) | (b3 << 6) | b4) - 0x10000;
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+    }
+  }
+  return out;
+}
+
+function hasNonLatin1(str: string): boolean {
+  for (let i = 0; i < str.length; i++) {
+    if (str.charCodeAt(i) > 0xff) return true;
+  }
+  return false;
+}
+
 let cachedDeviceVaultSalt: string | null = null;
 
 /**
@@ -74,23 +140,25 @@ let cachedDeviceVaultSalt: string | null = null;
  * The salt is persisted into storage when provided, ensuring no static/hardcoded key is used.
  */
 export function getDeviceVaultSalt(storage?: IKeyValueStorage): string {
-  if (cachedDeviceVaultSalt) {
-    return cachedDeviceVaultSalt;
-  }
   if (storage) {
     const persisted = storage.getString('_device_vault_salt');
     if (persisted && persisted.length >= 8) {
       cachedDeviceVaultSalt = persisted;
       return persisted;
     }
+    if (cachedDeviceVaultSalt) {
+      storage.setString('_device_vault_salt', cachedDeviceVaultSalt);
+      return cachedDeviceVaultSalt;
+    }
     const newSalt = `qy_v2_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
     storage.setString('_device_vault_salt', newSalt);
     cachedDeviceVaultSalt = newSalt;
     return newSalt;
   }
-  if (!cachedDeviceVaultSalt) {
-    cachedDeviceVaultSalt = `qy_v2_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  if (cachedDeviceVaultSalt) {
+    return cachedDeviceVaultSalt;
   }
+  cachedDeviceVaultSalt = `qy_v2_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
   return cachedDeviceVaultSalt;
 }
 
@@ -102,13 +170,41 @@ export function setDeviceVaultSaltForTesting(salt: string | null): void {
 }
 
 /**
- * Obfuscates sensitive strings with dynamic salted XOR + Base64, prefixed with enc:
+ * Encrypts sensitive strings via Keychain-backed XSalsa20-Poly1305 AEAD (`enc3:`).
+ * When an explicit `customSalt` is provided (legacy compatibility/tests), uses salted XOR (`enc:`/`enc2:`).
  */
 export function obfuscateCredential(plain: string, customSalt?: string): string {
   if (!plain) return '';
-  if (plain.startsWith('enc:')) return plain;
+  if (
+    plain.startsWith('enc:') ||
+    plain.startsWith('enc2:') ||
+    plain.startsWith('enc3:')
+  ) {
+    return plain;
+  }
 
-  const salt = customSalt || getDeviceVaultSalt();
+  if (!customSalt) {
+    const key = getCachedMasterKey();
+    const nonce = generateRandomNonce();
+    const plainBytes = utf8ToBytes(plain);
+    const box = nacl.secretbox(plainBytes, nonce, key);
+    const packed = new Uint8Array(nonce.length + box.length);
+    packed.set(nonce, 0);
+    packed.set(box, nonce.length);
+    return `enc3:${encodeBase64Url(packed)}`;
+  }
+
+  const salt = customSalt;
+  if (hasNonLatin1(plain) || hasNonLatin1(salt)) {
+    const plainBytes = utf8ToBytes(plain);
+    const saltBytes = utf8ToBytes(salt);
+    let binary = '';
+    for (let i = 0; i < plainBytes.length; i++) {
+      binary += String.fromCharCode(plainBytes[i] ^ saltBytes[i % saltBytes.length]);
+    }
+    return `enc2:${toBase64(binary)}`;
+  }
+
   let result = '';
   for (let i = 0; i < plain.length; i++) {
     const charCode = plain.charCodeAt(i) ^ salt.charCodeAt(i % salt.length);
@@ -118,10 +214,42 @@ export function obfuscateCredential(plain: string, customSalt?: string): string 
 }
 
 /**
- * Reverses obfuscation back to original credential
+ * Decrypts `enc3:` AEAD payloads or migrates legacy `enc:`/`enc2:` credentials back to plaintext
  */
 export function deobfuscateCredential(obfuscated: string, customSalt?: string): string {
   if (!obfuscated) return '';
+  if (obfuscated.startsWith('enc3:')) {
+    try {
+      const packed = decodeBase64Url(obfuscated.slice(5));
+      if (packed.length <= nacl.secretbox.nonceLength) {
+        return '';
+      }
+      const nonce = packed.slice(0, nacl.secretbox.nonceLength);
+      const box = packed.slice(nacl.secretbox.nonceLength);
+      const opened = nacl.secretbox.open(box, nonce, getCachedMasterKey());
+      if (!opened) {
+        return '';
+      }
+      return bytesToUtf8(opened);
+    } catch {
+      return '';
+    }
+  }
+  if (obfuscated.startsWith('enc2:')) {
+    const raw = obfuscated.slice(5);
+    const salt = customSalt || getDeviceVaultSalt();
+    try {
+      const binary = fromBase64(raw);
+      const saltBytes = utf8ToBytes(salt);
+      const outBytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        outBytes[i] = binary.charCodeAt(i) ^ saltBytes[i % saltBytes.length];
+      }
+      return bytesToUtf8(outBytes);
+    } catch {
+      return obfuscated;
+    }
+  }
   if (!obfuscated.startsWith('enc:')) {
     // Legacy support: if customSalt was passed and it might be un-prefixed raw base64
     if (customSalt) {
@@ -158,6 +286,19 @@ export function deobfuscateCredential(obfuscated: string, customSalt?: string): 
 /**
  * Sanitizes object properties before logging or reporting errors, ensuring credentials are masked
  */
+function sanitizeUnknownValue(val: unknown): unknown {
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizeUnknownValue(item));
+  }
+  if (val && typeof val === 'object') {
+    return sanitizeLogData(val as Record<string, unknown>);
+  }
+  return val;
+}
+
+/**
+ * Sanitizes object properties before logging or reporting errors, ensuring credentials are masked
+ */
 export function sanitizeLogData<T extends Record<string, unknown>>(data: T): Record<string, unknown> {
   if (!data || typeof data !== 'object') return data;
 
@@ -168,7 +309,9 @@ export function sanitizeLogData<T extends Record<string, unknown>>(data: T): Rec
 
     if (isSensitive) {
       sanitized[key] = typeof val === 'string' ? maskCredential(val) : '[PROTECTED]';
-    } else if (val && typeof val === 'object' && !Array.isArray(val)) {
+    } else if (Array.isArray(val)) {
+      sanitized[key] = val.map((item) => sanitizeUnknownValue(item));
+    } else if (val && typeof val === 'object') {
       sanitized[key] = sanitizeLogData(val as Record<string, unknown>);
     } else {
       sanitized[key] = val;

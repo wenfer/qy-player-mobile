@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors } from '../../../theme';
+import { darkColors as colors } from '../../../theme';
 import {
   AudioTrackOption,
   formatAudioCodec,
@@ -35,11 +35,7 @@ export const AudioMenuPanel: React.FC<AudioMenuPanelProps> = ({
 }) => {
   const {
     audioBoost,
-    nightMode,
-    audioDelay,
     setAudioBoost,
-    setNightMode,
-    setAudioDelay,
   } = useAudioSettingsStore();
 
   return (
@@ -137,15 +133,15 @@ export const AudioMenuPanel: React.FC<AudioMenuPanelProps> = ({
           )}
         </View>
 
-        <View style={styles.danmakuSettingSection}>
-          <Text style={styles.danmakuSectionLabel}>音量增益</Text>
-          <View style={styles.danmakuOptionRow}>
+        <View style={styles.settingSection}>
+          <Text style={styles.sectionLabel}>音量增益</Text>
+          <View style={styles.optionRow}>
             {[1.0, 1.25, 1.5, 2.0].map((b) => (
               <TouchableOpacity
                 key={b}
                 style={[
-                  styles.danmakuOptionPill,
-                  audioBoost === b && styles.danmakuOptionPillActive,
+                  styles.optionPill,
+                  audioBoost === b && styles.optionPillActive,
                 ]}
                 onPress={() => {
                   setAudioBoost(b);
@@ -155,120 +151,14 @@ export const AudioMenuPanel: React.FC<AudioMenuPanelProps> = ({
               >
                 <Text
                   style={[
-                    styles.danmakuOptionText,
-                    audioBoost === b && styles.danmakuOptionTextActive,
+                    styles.optionText,
+                    audioBoost === b && styles.optionTextActive,
                   ]}
                 >
                   {b === 1.0 ? '正常' : `${Math.round(b * 100)}%`}
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
-        </View>
-
-        <View style={styles.danmakuSettingSection}>
-          <View style={styles.danmakuRowBetween}>
-            <Text style={styles.danmakuSectionLabel}>夜间模式 (DRC)</Text>
-            <TouchableOpacity
-              style={[
-                styles.danmakuToggleBtn,
-                nightMode && styles.danmakuToggleBtnActive,
-              ]}
-              onPress={() => {
-                setNightMode(!nightMode);
-                resetHideTimer();
-              }}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.danmakuToggleText,
-                  nightMode && styles.danmakuToggleTextActive,
-                ]}
-              >
-                {nightMode ? '开启' : '关闭'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View style={styles.danmakuSettingSection}>
-          <View style={styles.delayHeaderRow}>
-            <Text style={styles.danmakuSectionLabel}>音频延迟</Text>
-            {audioDelay !== 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setAudioDelay(0);
-                  resetHideTimer();
-                }}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Text style={styles.delayResetText}>复位 0s</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.delayRow}>
-            <TouchableOpacity
-              style={[styles.delayBtn, audioDelay <= -5.0 && { opacity: 0.4 }]}
-              disabled={audioDelay <= -5.0}
-              onPress={() => {
-                setAudioDelay(Math.max(-5.0, Math.round((audioDelay - 0.1) * 10) / 10));
-                resetHideTimer();
-              }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Text style={styles.delayBtnText}>-0.1s</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.delayValueText}>
-              {audioDelay === 0
-                ? '0.0s (已对齐)'
-                : `${audioDelay > 0 ? '+' : ''}${audioDelay.toFixed(1)}s (${Math.round(
-                    audioDelay * 1000
-                  )}ms)`}
-            </Text>
-
-            <TouchableOpacity
-              style={[styles.delayBtn, audioDelay >= 5.0 && { opacity: 0.4 }]}
-              disabled={audioDelay >= 5.0}
-              onPress={() => {
-                setAudioDelay(Math.min(5.0, Math.round((audioDelay + 0.1) * 10) / 10));
-                resetHideTimer();
-              }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Text style={styles.delayBtnText}>+0.1s</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.delayPresetRow}>
-            {[-0.5, -0.2, 0.0, 0.2, 0.5].map((presetVal) => {
-              const isSel = Math.abs(audioDelay - presetVal) < 0.05;
-              return (
-                <TouchableOpacity
-                  key={presetVal}
-                  style={[
-                    styles.delayPresetChip,
-                    isSel && styles.delayPresetChipActive,
-                  ]}
-                  onPress={() => {
-                    setAudioDelay(presetVal);
-                    resetHideTimer();
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.delayPresetChipText,
-                      isSel && styles.delayPresetChipTextActive,
-                    ]}
-                  >
-                    {presetVal === 0 ? '0s' : `${presetVal > 0 ? '+' : ''}${presetVal}s`}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
           </View>
         </View>
       </ScrollView>

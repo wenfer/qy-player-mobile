@@ -20,6 +20,11 @@ import {
   PlaylistItem,
 } from '../../services/storage/playlist-store';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
+import {
+  adaptUnifiedMediaToDetailItem,
+  resolveStoredMediaTarget,
+} from '../../screens/media/media-detail-adapter';
 import { useToast } from '../common/Toast';
 import { ThemeColors, useAppTheme } from '../../theme';
 
@@ -28,19 +33,7 @@ export interface PlaylistCenterModalProps {
   onClose: () => void;
   onPlayMedia?: (item: JellyfinItem) => void;
   onSelectMedia: (item: JellyfinItem) => void;
-}
-
-function playlistItemToJellyfinItem(item: PlaylistItem): JellyfinItem {
-  if (item.rawItem && 'Id' in item.rawItem) {
-    return item.rawItem as JellyfinItem;
-  }
-  return {
-    Id: item.id,
-    Name: item.title,
-    Type: item.type || 'Movie',
-    ProductionYear: item.year,
-    CommunityRating: item.rating,
-  } as JellyfinItem;
+  onSelectUnifiedMedia?: (item: UnifiedMediaItem) => void;
 }
 
 export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
@@ -48,6 +41,7 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
   onClose,
   onPlayMedia,
   onSelectMedia,
+  onSelectUnifiedMedia,
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -81,11 +75,33 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
   const currentPlaylist = playlists.find((p) => p.id === selectedPlaylistId);
 
   const handlePlayItem = (item: PlaylistItem) => {
-    const jellyItem = playlistItemToJellyfinItem(item);
+    const target = resolveStoredMediaTarget({
+      rawItem: item.rawItem,
+      id: item.id,
+      title: item.title,
+      type: item.type,
+      year: item.year,
+      rating: item.rating,
+    });
+    if (target.kind === 'unified') {
+      if (onSelectUnifiedMedia) {
+        onSelectUnifiedMedia(target.item);
+        onClose();
+        return;
+      }
+      const adapted = adaptUnifiedMediaToDetailItem(target.item);
+      if (onPlayMedia) {
+        onPlayMedia(adapted);
+      } else {
+        onSelectMedia(adapted);
+      }
+      onClose();
+      return;
+    }
     if (onPlayMedia) {
-      onPlayMedia(jellyItem);
+      onPlayMedia(target.item);
     } else {
-      onSelectMedia(jellyItem);
+      onSelectMedia(target.item);
     }
     onClose();
   };

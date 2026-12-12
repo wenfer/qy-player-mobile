@@ -14,8 +14,14 @@ import { extractMediaSpecs } from '../../services/playback/media-spec-helper';
 import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import { getCurrentThemeColors, ThemeColors } from '../../theme';
 
+export type MediaCardItem = JellyfinItem & {
+  _posterUrl?: string;
+  posterUrl?: string;
+  _sourceType?: string;
+};
+
 export interface MediaCardProps {
-  item: JellyfinItem;
+  item: MediaCardItem;
   variant?: 'poster' | 'backdrop' | 'list';
   onPress: (item: JellyfinItem) => void;
   onLongPress?: (item: JellyfinItem) => void;
@@ -77,8 +83,8 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   // Determine image URL with crisp retina resolution
   const imageType = isBackdrop && item.BackdropImageTags?.length ? 'Backdrop' : 'Primary';
   const imageUrl =
-    (item as any)._posterUrl ||
-    (item as any).posterUrl ||
+    item._posterUrl ||
+    item.posterUrl ||
     (client ? client.getImageUrl(item.Id, imageType, isBackdrop ? 280 : 420) : undefined);
 
   // Calculate playback percentage for progress bar
@@ -107,7 +113,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     const durationMins = item.RunTimeTicks
       ? Math.round(item.RunTimeTicks / (10000 * 1000 * 60))
       : 0;
-    const specs = extractMediaSpecs(item);
 
     return (
       <TouchableOpacity
@@ -120,6 +125,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           {imageUrl ? (
             <Image
               source={{ uri: imageUrl }}
+              recyclingKey={imageUrl}
               style={styles.image}
               contentFit="cover"
               transition={200}
@@ -231,6 +237,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         {imageUrl ? (
           <Image
             source={{ uri: imageUrl }}
+            recyclingKey={imageUrl}
             style={styles.image}
             contentFit="cover"
             transition={200}
@@ -249,23 +256,23 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         {/* Top-Left Corner Zone: Source & Resolution Badges (non-overlapping row) */}
         {!isBackdrop && (
           <View style={[styles.topLeftBadgesRow, isCompact && styles.topLeftBadgesRowCompact]}>
-            {(item as any)._sourceType && (item as any)._sourceType !== 'jellyfin' && (
+            {item._sourceType && item._sourceType !== 'jellyfin' && (
               <View
                 style={[
                   styles.sourceBadge,
                   isCompact && styles.sourceBadgeCompact,
-                  (item as any)._sourceType === 'webdav' && styles.sourceBadgeWebDav,
-                  (item as any)._sourceType === 'openlist' && styles.sourceBadgeOpenList,
-                  (item as any)._sourceType === 'pan115' && styles.sourceBadgePan115,
-                  (item as any)._sourceType === 'emby' && styles.sourceBadgeEmby,
+                  item._sourceType === 'webdav' && styles.sourceBadgeWebDav,
+                  item._sourceType === 'openlist' && styles.sourceBadgeOpenList,
+                  item._sourceType === 'pan115' && styles.sourceBadgePan115,
+                  item._sourceType === 'emby' && styles.sourceBadgeEmby,
                 ]}
               >
                 <Text style={[styles.sourceBadgeText, isCompact && styles.badgeTextCompact]}>
-                  {(item as any)._sourceType === 'webdav'
+                  {item._sourceType === 'webdav'
                     ? 'WebDAV'
-                    : (item as any)._sourceType === 'openlist'
+                    : item._sourceType === 'openlist'
                     ? 'OpenList'
-                    : (item as any)._sourceType === 'pan115'
+                    : item._sourceType === 'pan115'
                     ? '115'
                     : 'Emby'}
                 </Text>
@@ -342,6 +349,8 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   );
 };
 
+export const MemoMediaCard = React.memo(MediaCard);
+
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     marginRight: 14,
@@ -353,7 +362,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surfaceSub,
     position: 'relative',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
@@ -478,7 +487,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.04)',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,

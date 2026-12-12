@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import {
   maskCredential,
   obfuscateCredential,
@@ -7,6 +8,11 @@ import {
   getDeviceVaultSalt,
   setDeviceVaultSaltForTesting,
 } from '../services/storage/credential-security';
+import {
+  VAULT_MASTER_KEY_ALIAS,
+  clearSecureVaultForTests,
+  ensureSecureVaultReady,
+} from '../services/storage/secure-vault';
 import { IKeyValueStorage } from '../services/storage/types';
 
 describe('CredentialSecurity', () => {
@@ -16,13 +22,28 @@ describe('CredentialSecurity', () => {
     expect(maskCredential('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9')).toBe('eyJh...VCJ9');
   });
 
-  it('obfuscates and deobfuscates credentials symmetrically', () => {
-    const originalToken = 'secret_token_12345_abcdef';
-    const obfuscated = obfuscateCredential(originalToken);
-    expect(obfuscated).not.toBe(originalToken);
+  it('encrypts and decrypts credentials via enc3: AEAD with random nonces and tamper detection', async () => {
+    clearSecureVaultForTests();
+    await ensureSecureVaultReady();
 
-    const restored = deobfuscateCredential(obfuscated);
-    expect(restored).toBe(originalToken);
+    const originalToken = 'secret_token_12345_中文_🔐';
+    const cipher1 = obfuscateCredential(originalToken);
+    const cipher2 = obfuscateCredential(originalToken);
+
+    expect(cipher1.startsWith('enc3:')).toBe(true);
+    expect(cipher2.startsWith('enc3:')).toBe(true);
+    expect(cipher1).not.toBe(cipher2);
+    expect(deobfuscateCredential(cipher1)).toBe(originalToken);
+    expect(deobfuscateCredential(cipher2)).toBe(originalToken);
+
+    // Master key persists in SecureStore across memory cache clears
+    clearSecureVaultForTests();
+    expect(await SecureStore.getItemAsync(VAULT_MASTER_KEY_ALIAS)).toBeTruthy();
+    expect(deobfuscateCredential(cipher1)).toBe(originalToken);
+
+    // Tampered ciphertext is rejected
+    const tampered = `${cipher1.slice(0, -4)}AAAA`;
+    expect(deobfuscateCredential(tampered)).toBe('');
   });
 
   it('sanitizes log data and error payloads to prevent credential leakage', () => {

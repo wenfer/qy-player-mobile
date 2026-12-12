@@ -3,10 +3,18 @@
  * Central registry for multi-source aggregation (Jellyfin, Emby, 115, WebDAV, OpenList).
  */
 
-import { IMediaSourceProvider, UnifiedDirectoryResult, UnifiedStreamInfo, UnifiedMediaItem } from './types';
+import {
+  DirectoryQueryOptions,
+  IMediaSourceProvider,
+  UnifiedDirectoryResult,
+  UnifiedStreamInfo,
+  UnifiedMediaItem,
+} from './types';
 import { CustomSourceStorageService } from '../storage/storage-service';
 import { WebDavSourceProvider } from './providers/webdav-provider';
 import { OpenListSourceProvider } from './providers/openlist-provider';
+import { Pan115SourceProvider } from './providers/pan115-provider';
+import { pan115Client } from '../pan115/pan115-client';
 import { withTimeout } from '../network/timeout-helper';
 
 class MediaSourceManager {
@@ -41,6 +49,18 @@ class MediaSourceManager {
         }
       }
     }
+    this.syncPan115Provider();
+  }
+
+  public syncPan115Provider(isLoggedIn = pan115Client.isLoggedIn()): void {
+    const pan115Id = 'pan115_default';
+    if (isLoggedIn) {
+      if (!this.providers.has(pan115Id)) {
+        this.registerProvider(new Pan115SourceProvider(pan115Id, '115 网盘'), false);
+      }
+    } else if (this.providers.has(pan115Id)) {
+      this.unregisterProvider(pan115Id);
+    }
   }
 
   public unregisterProvider(id: string): void {
@@ -72,16 +92,20 @@ class MediaSourceManager {
     return Array.from(this.providers.values());
   }
 
-  public async getDirectory(pathOrFolderId?: string): Promise<UnifiedDirectoryResult> {
+  public async getDirectory(
+    pathOrFolderId?: string,
+    options?: DirectoryQueryOptions
+  ): Promise<UnifiedDirectoryResult> {
     const active = this.getActiveProvider();
     if (!active) {
       return {
         currentPath: pathOrFolderId || 'root',
         items: [],
         totalCount: 0,
+        hasMore: false,
       };
     }
-    return active.getDirectory(pathOrFolderId);
+    return active.getDirectory(pathOrFolderId, options);
   }
 
   public async getStreamInfo(itemId: string, itemPath?: string): Promise<UnifiedStreamInfo> {

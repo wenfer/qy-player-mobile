@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { storageService } from './storage-service';
+import { trimRawMediaItem } from './storage-trim-helper';
 import { JellyfinItem } from '../api/jellyfin-client';
 import { UnifiedMediaItem } from '../media-source/types';
 
@@ -29,6 +30,7 @@ export interface Playlist {
 
 export const PLAYLISTS_STORAGE_KEY = '@qy_custom_playlists_v1';
 export const DEFAULT_WATCHLIST_ID = 'default_watchlist';
+export const MAX_ITEMS_PER_PLAYLIST = 500;
 
 export function createDefaultWatchlist(): Playlist {
   return {
@@ -66,7 +68,14 @@ export class PlaylistStorageService {
   }
 
   static savePlaylists(playlists: Playlist[]): void {
-    storageService.preferences.setString(PLAYLISTS_STORAGE_KEY, JSON.stringify(playlists));
+    const slim = playlists.map((p) => ({
+      ...p,
+      items: p.items.slice(0, MAX_ITEMS_PER_PLAYLIST).map((it) => ({
+        ...it,
+        rawItem: trimRawMediaItem(it.rawItem),
+      })),
+    }));
+    storageService.preferences.setString(PLAYLISTS_STORAGE_KEY, JSON.stringify(slim));
   }
 }
 
@@ -153,7 +162,7 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => {
         if (p.id === playlistId) {
           return {
             ...p,
-            items: [newItem, ...p.items],
+            items: [newItem, ...p.items].slice(0, MAX_ITEMS_PER_PLAYLIST),
             coverUrl: p.coverUrl || newItem.posterUrl,
             updatedAt: Date.now(),
           };

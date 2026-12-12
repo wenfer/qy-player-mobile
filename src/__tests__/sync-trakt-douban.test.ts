@@ -1,17 +1,11 @@
-import axios from 'axios';
-import { Linking } from 'react-native';
 import {
   SyncSettingsStorageService,
   useSyncSettingsStore,
 } from '../services/storage/sync-settings';
 import { traktService } from '../services/sync/trakt-service';
-import { doubanService } from '../services/sync/douban-service';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
-
-describe('Multi-Platform Sync: Trakt & Douban', () => {
+describe('Multi-Platform Sync: Trakt', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useSyncSettingsStore.getState().resetSettings();
@@ -23,9 +17,6 @@ describe('Multi-Platform Sync: Trakt & Douban', () => {
       expect(settings.trakt.enabled).toBe(false);
       expect(settings.trakt.autoScrobble).toBe(true);
       expect(settings.trakt.scrobbleThresholdPercent).toBe(80);
-      expect(settings.douban.showDoubanRating).toBe(true);
-      expect(settings.douban.showDoubanReviews).toBe(true);
-      expect(settings.douban.autoSyncWatched).toBe(false);
     });
 
     it('updates Trakt config and persists', () => {
@@ -42,20 +33,6 @@ describe('Multi-Platform Sync: Trakt & Douban', () => {
 
       const saved = SyncSettingsStorageService.getSettings();
       expect(saved.trakt.clientId).toBe('my_client_id_123');
-    });
-
-    it('updates Douban config and persists', () => {
-      useSyncSettingsStore.getState().updateDoubanConfig({
-        cookie: 'db_cookie_val',
-        autoSyncWatched: true,
-      });
-
-      const updated = useSyncSettingsStore.getState().douban;
-      expect(updated.cookie).toBe('db_cookie_val');
-      expect(updated.autoSyncWatched).toBe(true);
-
-      const saved = SyncSettingsStorageService.getSettings();
-      expect(saved.douban.cookie).toBe('db_cookie_val');
     });
 
     it('resets settings to defaults', () => {
@@ -190,78 +167,6 @@ describe('Multi-Platform Sync: Trakt & Douban', () => {
       expect(syncOk).toBe(true);
       expect(mockPost).toHaveBeenCalledWith('/sync/history', expect.any(Object), expect.any(Object));
       expect(useSyncSettingsStore.getState().trakt.lastSyncAt).toBeDefined();
-    });
-  });
-
-  describe('DoubanService', () => {
-    it('cleans release tags and technical specs from titles', () => {
-      expect(doubanService.cleanTitle('奥本海默 Oppenheimer (2023) 4K HDR BluRay')).toBe('奥本海默 Oppenheimer');
-      expect(doubanService.cleanTitle('流浪地球2 [4k HEVC 1080p]')).toBe('流浪地球2');
-      expect(doubanService.cleanTitle('盗梦空间（双语字幕版）')).toBe('盗梦空间');
-    });
-
-    it('fetches Douban subject info and returns structured data', async () => {
-      mockedAxios.get.mockResolvedValueOnce({
-        data: {
-          subject: {
-            title: '星际穿越',
-            rate: '9.4',
-            star: '95',
-            year: '2014',
-            short_comment: {
-              content: '爱是穿越时空的唯一力量。',
-              rating: 99,
-            },
-          },
-        },
-      });
-
-      const item: JellyfinItem = {
-        Id: 'test_item',
-        Name: '星际穿越',
-        Type: 'Movie',
-        ProviderIds: { Douban: '1889243' },
-      };
-
-      const info = await doubanService.fetchDoubanSubject('1889243', item);
-      expect(info).not.toBeNull();
-      expect(info?.title).toBe('星际穿越');
-      expect(info?.rating).toBe(9.4);
-      expect(info?.quote).toBe('爱是穿越时空的唯一力量。');
-      expect(info?.comments.length).toBeGreaterThan(0);
-    });
-
-    it('opens Douban in app when available, or web browser as fallback', async () => {
-      const canOpenMock = jest.fn().mockResolvedValue(true);
-      const openUrlMock = jest.fn().mockResolvedValue(undefined);
-      Linking.canOpenURL = canOpenMock;
-      Linking.openURL = openUrlMock;
-
-      await doubanService.openInDouban('1889243');
-      expect(canOpenMock).toHaveBeenCalledWith('douban://douban.com/movie/1889243');
-      expect(openUrlMock).toHaveBeenCalledWith('douban://douban.com/movie/1889243');
-    });
-
-    it('syncs watched status to Douban when cookie is configured', async () => {
-      useSyncSettingsStore.getState().updateDoubanConfig({
-        enabled: true,
-        cookie: 'bid=xyz; dbcl2="12345:abc"',
-      });
-
-      mockedAxios.post.mockResolvedValueOnce({ data: { success: true } });
-
-      const ok = await doubanService.syncWatchedToDouban('1889243', 5, '超棒的电影！');
-      expect(ok).toBe(true);
-      expect(mockedAxios.post).toHaveBeenCalledWith(
-        'https://movie.douban.com/j/subject/1889243/interest',
-        expect.objectContaining({
-          status: 'done',
-          rating: 5,
-          comment: '超棒的电影！',
-        }),
-        expect.any(Object)
-      );
-      expect(useSyncSettingsStore.getState().douban.lastSyncAt).toBeDefined();
     });
   });
 });

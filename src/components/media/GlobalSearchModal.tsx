@@ -6,20 +6,21 @@ import {
   Modal,
   TextInput,
   TouchableOpacity,
-  FlatList,
   ScrollView,
   ActivityIndicator,
   Keyboard,
+  useWindowDimensions,
 } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { storageService } from '../../services/storage/storage-service';
 import { clientManager } from '../../services/api/client-manager';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { IMediaSourceProvider, UnifiedMediaItem } from '../../services/media-source/types';
 import { JellyfinSourceProvider } from '../../services/media-source/providers/jellyfin-provider';
-import { MediaCard } from './MediaCard';
+import { MemoMediaCard } from './MediaCard';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 const SEARCH_HISTORY_KEY = '@qy_search_history_v1';
@@ -29,6 +30,10 @@ export interface GlobalSearchModalProps {
   visible: boolean;
   onClose: () => void;
   onSelectMedia: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (
+    item: UnifiedMediaItem,
+    seriesEpisodes?: UnifiedMediaItem[]
+  ) => void;
   onPlayUnifiedMedia?: (
     item: UnifiedMediaItem,
     streamUrl?: string,
@@ -92,13 +97,25 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   visible,
   onClose,
   onSelectMedia,
+  onSelectUnifiedMedia,
   onPlayUnifiedMedia,
 }) => {
   const { colors } = useAppTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const searchColumns = windowWidth >= 768 ? 5 : 3;
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchItem[]>([]);
-  const [history, setHistory] = useState<string[]>([]);
+  const [history, setHistory] = useState<string[]>(() => {
+    const raw = storageService.preferences.getString(SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('all');
@@ -142,26 +159,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   }, [visible]);
 
-  // Load search history on visible
-  useEffect(() => {
-    if (visible) {
-      AsyncStorage.getItem(SEARCH_HISTORY_KEY)
-        .then((raw) => {
-          if (raw) {
-            try {
-              const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed)) {
-                setHistory(parsed);
-              }
-            } catch {
-              // Ignore parse error
-            }
-          }
-        })
-        .catch(() => {});
-    }
-  }, [visible]);
-
   const saveHistoryKeyword = useCallback(
     async (keyword: string) => {
       const trimmed = keyword.trim();
@@ -169,7 +166,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       setHistory((prev) => {
         const filtered = prev.filter((k) => k !== trimmed);
         const updated = [trimmed, ...filtered].slice(0, MAX_HISTORY_ITEMS);
-        AsyncStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated)).catch(() => {});
+        storageService.preferences.setString(SEARCH_HISTORY_KEY, JSON.stringify(updated));
         return updated;
       });
     },
@@ -178,7 +175,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const clearHistory = useCallback(async () => {
     setHistory([]);
-    await AsyncStorage.removeItem(SEARCH_HISTORY_KEY).catch(() => {});
+    storageService.preferences.delete(SEARCH_HISTORY_KEY);
   }, []);
 
   const performSearch = useCallback(
@@ -304,6 +301,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       item._sourceType !== 'emby' &&
       item._unifiedItem
     ) {
+      if (onSelectUnifiedMedia) {
+        onClose();
+        onSelectUnifiedMedia(item._unifiedItem);
+        return;
+      }
       if (onPlayUnifiedMedia && item._sourceId) {
         const provider = mediaSourceManager.getProvider(item._sourceId);
         if (provider) {
@@ -330,6 +332,32 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     Keyboard.dismiss();
     onClose();
   };
+
+  const listEmptyComponent = useMemo(() => {
+    if (isLoading) {
+      return (
+        <View style={styles.emptyPromptBox}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>搜索中...</Text>
+        </View>
+      );
+    }
+    if (hasSearched) {
+      return (
+        <View style={styles.emptyPromptBox}>
+          <MaterialCommunityIcons
+            name="file-search-outline"
+            size={48}
+            color={colors.textMuted}
+          />
+          <Text style={styles.emptyPromptText}>
+            未找到与 &quot;{query}&quot; 相关的影视内容
+          </Text>
+        </View>
+      );
+    }
+    return undefined;
+  }, [isLoading, hasSearched, query, styles, colors.primary, colors.textMuted]);
 
   return (
     <Modal
@@ -490,47 +518,25 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           </View>
         ) : (
           /* Search Results */
-          <FlatList
+          <FlashList
+            key={`search_cols_${searchColumns}`}
             data={results}
             keyExtractor={(item) => `${item._sourceType || 'server'}_${item.Id}`}
-            numColumns={3}
+            numColumns={searchColumns}
             contentContainerStyle={styles.resultsList}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => (
               <View style={styles.cardItemWrapper}>
-                <MediaCard
+                <MemoMediaCard
                   item={item}
                   onPress={handleItemPress}
                   aspectRatio={0.67}
+                  style={{ width: '100%', marginRight: 0 }}
                 />
               </View>
             )}
-            ListEmptyComponent={() => {
-              if (isLoading) {
-                return (
-                  <View style={styles.emptyPromptBox}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                    <Text style={styles.loadingText}>搜索中...</Text>
-                  </View>
-                );
-              }
-              if (hasSearched) {
-                return (
-                  <View style={styles.emptyPromptBox}>
-                    <MaterialCommunityIcons
-                      name="file-search-outline"
-                      size={48}
-                      color={colors.textMuted}
-                    />
-                    <Text style={styles.emptyPromptText}>
-                      未找到与 &quot;{query}&quot; 相关的影视内容
-                    </Text>
-                  </View>
-                );
-              }
-              return null;
-            }}
+            ListEmptyComponent={listEmptyComponent}
           />
         )}
       </SafeAreaView>
@@ -678,7 +684,7 @@ const createStyles = (colors: ThemeColors) =>
       paddingBottom: 24,
     },
     cardItemWrapper: {
-      flex: 1 / 3,
+      width: '100%',
       padding: 4,
     },
   });

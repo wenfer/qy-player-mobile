@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
+import { useLicenseStore } from '../../stores/license-store';
 import {
   encodePayloadToBase64Chunks,
   lxWebViewBridge,
@@ -10,10 +11,21 @@ import {
 export function buildLxSandboxHtml(): string {
   return `<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8" /></head>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; img-src 'none'; media-src 'none'; style-src 'none'; frame-src about:;" />
+</head>
 <body>
 <script>
 (function () {
+  var rnBridge = window.ReactNativeWebView;
+  try {
+    Object.defineProperty(window, 'ReactNativeWebView', {
+      value: undefined,
+      configurable: false,
+      writable: false,
+    });
+  } catch (_) {}
   var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function utf8Encode(str) {
     var bytes = [];
@@ -204,8 +216,8 @@ export function buildLxSandboxHtml(): string {
   }
 
   function postToNative(obj) {
-    if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-      window.ReactNativeWebView.postMessage(JSON.stringify(obj));
+    if (rnBridge && rnBridge.postMessage) {
+      rnBridge.postMessage(JSON.stringify(obj));
     }
   }
 
@@ -300,13 +312,32 @@ export function buildLxSandboxHtml(): string {
         var iframeWin = sandboxIframe.contentWindow;
         iframeWin.lx = lxApi;
         if (!iframeWin.Buffer) iframeWin.Buffer = bufferShim;
-        var iframeRunner = new iframeWin.Function('lx', 'globalThis', 'window', 'self', msg.rawScript || '');
-        iframeRunner(lxApi, iframeWin, iframeWin, iframeWin);
+        var blockedGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'localStorage', 'sessionStorage', 'indexedDB'];
+        for (var bi = 0; bi < blockedGlobals.length; bi++) {
+          try {
+            Object.defineProperty(iframeWin, blockedGlobals[bi], {
+              value: undefined,
+              configurable: false,
+              writable: false,
+            });
+          } catch (_) {
+            try { iframeWin[blockedGlobals[bi]] = undefined; } catch (_2) {}
+          }
+        }
+        var iframeRunner = new iframeWin.Function(
+          'lx',
+          'globalThis',
+          'window',
+          'self',
+          'parent',
+          'top',
+          'frames',
+          'opener',
+          msg.rawScript || ''
+        );
+        iframeRunner(lxApi, iframeWin, iframeWin, iframeWin, undefined, undefined, undefined, undefined);
       } else {
-        window.lx = lxApi;
-        if (!window.Buffer) window.Buffer = bufferShim;
-        var runner = new Function('lx', 'globalThis', 'window', 'self', msg.rawScript || '');
-        runner(lxApi, window, window, window);
+        throw new Error('Iframe sandbox is unavailable');
       }
     } catch (err) {
       runtimeError = err && err.message ? err.message : String(err);
@@ -427,13 +458,15 @@ export function buildLxSandboxHtml(): string {
 
 export const LxScriptSandboxWebView: React.FC = () => {
   const sources = useMusicSourceStore((s) => s.sources);
+  const canUseLx = useLicenseStore((s) => s.hasFeature('lx-music-source'));
   const hasLxSource = useMemo(() => sources.some((s) => s.type === 'lx'), [sources]);
   const [forceMount, setForceMount] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const shouldMount = hasLxSource || forceMount;
+  const shouldMount = canUseLx && (hasLxSource || forceMount);
 
   const webViewRef = useRef<WebView<object> | null>(null);
   const msgSeqRef = useRef(0);
+  const recoverAttemptsRef = useRef(0);
   const htmlSource = useMemo(
     () => ({ html: buildLxSandboxHtml(), baseUrl: 'https://localhost/' }),
     []
@@ -453,6 +486,9 @@ export const LxScriptSandboxWebView: React.FC = () => {
   }, []);
 
   const ensureMountedAndReady = useCallback(async () => {
+    if (!useLicenseStore.getState().hasFeature('lx-music-source')) {
+      throw new Error('洛雪音乐源需要 Pro 授权');
+    }
     setForceMount(true);
     return lxWebViewBridge.waitForSandboxReady(10000);
   }, []);
@@ -472,11 +508,16 @@ export const LxScriptSandboxWebView: React.FC = () => {
   }, []);
 
   const handleLoadEnd = useCallback(() => {
+    recoverAttemptsRef.current = 0;
     webViewRef.current?.injectJavaScript('window.__lxBridge && window.__lxBridge.ping();true;');
   }, []);
 
   const handleSandboxRecover = useCallback(() => {
     lxWebViewBridge.notifySandboxReset();
+    if (recoverAttemptsRef.current >= 3) {
+      return;
+    }
+    recoverAttemptsRef.current += 1;
     setReloadKey((k) => k + 1);
   }, []);
 
@@ -495,9 +536,11 @@ export const LxScriptSandboxWebView: React.FC = () => {
         onRenderProcessGone={handleSandboxRecover}
         onError={handleSandboxRecover}
         javaScriptEnabled
-        domStorageEnabled
-        mixedContentMode="always"
-        originWhitelist={['*']}
+        domStorageEnabled={false}
+        mixedContentMode="never"
+        originWhitelist={['https://localhost*']}
+        allowFileAccess={false}
+        allowUniversalAccessFromFileURLs={false}
         style={styles.webView}
       />
     </View>

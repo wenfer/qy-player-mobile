@@ -15,7 +15,7 @@ import { RemoteSubtitleInfo } from '../../services/api/jellyfin-client';
 import { SubtitleTrackOption } from '../../services/playback/subtitle-helper';
 import { pickLocalSubtitleFile } from '../../services/playback/local-subtitle-helper';
 import { useToast } from '../common/Toast';
-import { colors } from '../../theme';
+import { darkColors as colors } from '../../theme';
 
 interface OnlineSubtitleModalProps {
   visible: boolean;
@@ -48,7 +48,7 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
   onClose,
   onApplySubtitle,
 }) => {
-  const { showSuccess, showError } = useToast();
+  const { showSuccess, showInfo, showError } = useToast();
   const [selectedLang, setSelectedLang] = useState('chi');
   const [subtitles, setSubtitles] = useState<RemoteSubtitleInfo[]>([]);
   const [fetchedKey, setFetchedKey] = useState<string | null>(null);
@@ -83,19 +83,62 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
   }, [visible, itemId, selectedLang, client, queryKey]);
 
   const handleApply = async (sub: RemoteSubtitleInfo) => {
+    if (!client) {
+      showError('当前未连接到媒体服务器，无法下载在线字幕');
+      return;
+    }
     setIsApplying(true);
     try {
-      if (client) {
-        await client.downloadRemoteSubtitle(itemId, sub.Id).catch(() => {
-          // Fallback if server-side remote download API is not enabled
-        });
+      await client.downloadRemoteSubtitle(itemId, sub.Id);
+
+      const refreshedItem = await client.getItemDetails(itemId);
+      const mediaSourceId = refreshedItem.MediaSources?.[0]?.Id || itemId;
+      const subtitleStreams = (refreshedItem.MediaStreams || []).filter(
+        (s): s is NonNullable<typeof refreshedItem.MediaStreams>[number] & { Index: number } =>
+          s.Type === 'Subtitle' && typeof s.Index === 'number'
+      );
+
+      const normalizedName = (sub.Name || '').trim().toLowerCase();
+      const normalizedLang = (sub.Language || '').trim().toLowerCase();
+      const matchedStream =
+        subtitleStreams.find(
+          (s) =>
+            normalizedName &&
+            (s.DisplayTitle || '').trim().toLowerCase().includes(normalizedName)
+        ) ||
+        subtitleStreams
+          .slice()
+          .reverse()
+          .find(
+            (s) =>
+              Boolean(s.DeliveryUrl) &&
+              (!normalizedLang || (s.Language || '').trim().toLowerCase() === normalizedLang)
+          ) ||
+        subtitleStreams[subtitleStreams.length - 1];
+
+      if (!matchedStream) {
+        showInfo('已提交服务器下载，请稍后重新打开字幕列表刷新');
+        onClose();
+        return;
       }
 
-      // Add to dynamic subtitle tracks
+      const rawFormat = (sub.Format || matchedStream.Codec || 'srt').toLowerCase();
+      const streamFormat: 'srt' | 'vtt' = rawFormat === 'vtt' ? 'vtt' : 'srt';
+      const externalUri = client.getSubtitleStreamUrl(
+        itemId,
+        mediaSourceId,
+        matchedStream.Index,
+        streamFormat
+      );
+
       const newTrack: SubtitleTrackOption = {
         index: getSubtitleTrackIndex(sub.Id || sub.Name),
-        title: sub.Name || `在线字幕 (${sub.Language || '中文'})`,
-        language: sub.Language || 'chi',
+        title: sub.Name || matchedStream.DisplayTitle || `在线字幕 (${sub.Language || '中文'})`,
+        language: sub.Language || matchedStream.Language || 'chi',
+        streamIndex: matchedStream.Index,
+        codec: matchedStream.Codec || sub.Format,
+        externalUri,
+        mimeType: streamFormat === 'vtt' ? 'text/vtt' : 'application/x-subrip',
         isDefault: false,
         isForced: false,
       };
@@ -159,6 +202,8 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
                   language: selectedLang,
                   isDefault: false,
                   isForced: false,
+                  externalUri: file.uri,
+                  mimeType: file.type,
                 });
                 showSuccess(`已成功载入本地字幕: ${file.name}`);
                 onClose();

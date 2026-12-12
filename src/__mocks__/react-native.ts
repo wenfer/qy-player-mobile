@@ -37,6 +37,10 @@ export const Alert = {
   alert: jest.fn(),
 };
 
+export const BackHandler = {
+  addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+};
+
 export const Share = {
   share: jest.fn().mockResolvedValue({ action: 'sharedAction' }),
 };

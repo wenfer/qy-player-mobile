@@ -7,6 +7,7 @@
 import { OpenListClient, OpenListConfig, OpenListFileItem } from '../../openlist/openlist-client';
 import { fetchWithTimeout } from '../../network/timeout-helper';
 import {
+  DirectoryQueryOptions,
   IMediaSourceProvider,
   MediaSourceType,
   UnifiedDirectoryResult,
@@ -15,6 +16,9 @@ import {
 } from '../types';
 import { parseNfo, NfoMetadata } from '../../../core/nfo/nfo-parser';
 import { NfoSettingsStorageService, NfoSettings } from '../../storage/nfo-settings';
+
+const VIDEO_EXT_RE = /\.(mp4|mkv|m4v|mov|avi|wmv|flv|webm|ts|iso|rmvb)$/i;
+const AUDIO_EXT_RE = /\.(mp3|flac|wav|aac|m4a|ogg|opus|ape)$/i;
 
 export class OpenListSourceProvider implements IMediaSourceProvider {
   public readonly type: MediaSourceType = 'openlist';
@@ -41,8 +45,13 @@ export class OpenListSourceProvider implements IMediaSourceProvider {
     }
   }
 
-  public async getDirectory(dirPath = '/'): Promise<UnifiedDirectoryResult> {
-    const response = await this.client.listFiles(dirPath);
+  public async getDirectory(
+    dirPath = '/',
+    options?: DirectoryQueryOptions
+  ): Promise<UnifiedDirectoryResult> {
+    const page = Math.max(1, options?.page ?? 1);
+    const limit = options?.limit && options.limit > 0 ? options.limit : 100;
+    const response = await this.client.listFiles(dirPath, page, limit);
     const nfoSettings = NfoSettingsStorageService.getSettings();
 
     // 1. Map companion image posters and NFO files
@@ -101,14 +110,25 @@ export class OpenListSourceProvider implements IMediaSourceProvider {
       );
     }
 
-    const items: UnifiedMediaItem[] = response.items.map((item) =>
-      this.toUnifiedItem(item, imageMap, nfoMap, parsedNfoMap, globalNfoItem, nfoSettings)
-    );
+    const items: UnifiedMediaItem[] = response.items
+      .filter(
+        (item) =>
+          item.isDir ||
+          item.type === 2 ||
+          item.type === 3 ||
+          VIDEO_EXT_RE.test(item.name) ||
+          AUDIO_EXT_RE.test(item.name)
+      )
+      .map((item) =>
+        this.toUnifiedItem(item, imageMap, nfoMap, parsedNfoMap, globalNfoItem, nfoSettings)
+      );
 
     return {
       currentPath: dirPath,
       items,
       totalCount: response.total,
+      hasMore: page * limit < response.total,
+      page,
     };
   }
 
@@ -140,8 +160,7 @@ export class OpenListSourceProvider implements IMediaSourceProvider {
   ): UnifiedMediaItem {
     let mediaType: UnifiedMediaItem['type'] = 'folder';
     if (!file.isDir) {
-      if (file.type === 2) mediaType = 'video';
-      else if (file.type === 3) mediaType = 'audio';
+      if (file.type === 3 || AUDIO_EXT_RE.test(file.name)) mediaType = 'audio';
       else mediaType = 'video';
     }
 

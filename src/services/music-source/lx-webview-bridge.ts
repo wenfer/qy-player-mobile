@@ -1,5 +1,133 @@
 import { LxMusicSourceConfig } from './types';
 import { bufferFrom, bufferToString } from './lx-crypto-utils';
+import { AuthStorageService, CustomSourceStorageService } from '../storage/storage-service';
+
+export const MAX_LX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+function isPrivateOrReservedIpv4(octets: number[]): boolean {
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isBlockedIpOrHostname(hostname: string): string | null {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!host) return '目标主机名为空';
+
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.lan')
+  ) {
+    return `禁止音源脚本访问本地域名: ${host}`;
+  }
+
+  // Block integer, hex, or octal IP obfuscations (e.g., 2130706433, 0x7f000001, 0177.0.0.1)
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+    return `禁止音源脚本访问数字/十六进制 IP 地址: ${host}`;
+  }
+
+  const ipv4Parts = host.split('.');
+  if (ipv4Parts.length === 4 && ipv4Parts.every((p) => /^\d{1,3}$/.test(p))) {
+    const octets = ipv4Parts.map((p) => {
+      if (p.length > 1 && p.startsWith('0')) return -1; // octal/leading-zero form
+      return Number(p);
+    });
+    if (octets.some((n) => n < 0 || n > 255)) {
+      return `非法的 IPv4 地址: ${host}`;
+    }
+    if (isPrivateOrReservedIpv4(octets)) {
+      return `禁止音源脚本访问内网或保留 IPv4 地址: ${host}`;
+    }
+  }
+
+  if (host.includes(':')) {
+    if (
+      host === '::' ||
+      host === '::1' ||
+      host.startsWith('fe8') ||
+      host.startsWith('fe9') ||
+      host.startsWith('fea') ||
+      host.startsWith('feb') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('::ffff:')
+    ) {
+      return `禁止音源脚本访问内网或回环 IPv6 地址: ${host}`;
+    }
+  }
+
+  return null;
+}
+
+export function validateLxHttpUrl(
+  rawUrl: string,
+  blockedHosts?: Set<string>
+): { ok: true; url: string } | { ok: false; reason: string } {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    return { ok: false, reason: '请求地址不能为空' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, reason: '请求地址格式无效' };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, reason: `不支持的请求协议: ${parsed.protocol}` };
+  }
+
+  const hostError = isBlockedIpOrHostname(parsed.hostname);
+  if (hostError) {
+    return { ok: false, reason: hostError };
+  }
+
+  const normalizedHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (blockedHosts && blockedHosts.has(normalizedHost)) {
+    return { ok: false, reason: `禁止音源脚本访问用户已配置的媒体服务器: ${normalizedHost}` };
+  }
+
+  return { ok: true, url: parsed.toString() };
+}
+
+function collectConfiguredServerHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const addUrlHost = (raw?: string) => {
+    if (!raw) return;
+    try {
+      const parsed = new URL(raw);
+      const clean = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+      if (clean) hosts.add(clean);
+    } catch {
+      // Ignore malformed stored URL
+    }
+  };
+  try {
+    for (const srv of AuthStorageService.getServers()) {
+      addUrlHost(srv.url);
+    }
+  } catch {
+    // Ignore if storage unavailable
+  }
+  try {
+    for (const src of CustomSourceStorageService.getCustomSources()) {
+      addUrlHost(src.url);
+    }
+  } catch {
+    // Ignore if storage unavailable
+  }
+  return hosts;
+}
 
 export interface LxSourceDeclaration {
   name?: string;
@@ -24,6 +152,7 @@ interface PendingCall<T> {
   resolve: (value: T) => void;
   reject: (reason?: unknown) => void;
   timer?: ReturnType<typeof setTimeout>;
+  startedAt?: number;
 }
 
 function hashScript(input: string): string {
@@ -66,12 +195,30 @@ class LxWebViewBridge {
   private pendingInitCalls = new Map<string, PendingCall<LxWebViewInitResult>>();
   private pendingInvokeCalls = new Map<string, PendingCall<unknown>>();
   private callCounter = 0;
+  private lastHttpFailure: { statusCode: number; host: string; error?: string; at: number } | null = null;
+
+  private rejectAllPending(reason: string): void {
+    const err = new Error(reason);
+    for (const p of this.pendingInitCalls.values()) {
+      if (p.timer) clearTimeout(p.timer);
+      p.reject(err);
+    }
+    this.pendingInitCalls.clear();
+    for (const p of this.pendingInvokeCalls.values()) {
+      if (p.timer) clearTimeout(p.timer);
+      p.reject(err);
+    }
+    this.pendingInvokeCalls.clear();
+  }
 
   public registerHost(host: LxWebViewHost | null): void {
     this.host = host;
     if (!host) {
       this.isSandboxReady = false;
       this.loadedScripts.clear();
+      this.inFlightInits.clear();
+      this.lastHttpFailure = null;
+      this.rejectAllPending('音源沙箱宿主已卸载');
     }
   }
 
@@ -90,6 +237,9 @@ class LxWebViewBridge {
   public notifySandboxReset(): void {
     this.isSandboxReady = false;
     this.loadedScripts.clear();
+    this.inFlightInits.clear();
+    this.lastHttpFailure = null;
+    this.rejectAllPending('音源沙箱已重置');
   }
 
   public waitForSandboxReady(timeoutMs = 10000): Promise<boolean> {
@@ -227,6 +377,7 @@ class LxWebViewBridge {
 
     const scriptKey = this.getScriptKey(source);
     const callId = `invoke_${++this.callCounter}`;
+    const startedAt = Date.now();
 
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -234,7 +385,7 @@ class LxWebViewBridge {
         reject(new Error('解析洛雪音乐播放地址超时'));
       }, timeoutMs);
 
-      this.pendingInvokeCalls.set(callId, { resolve, reject, timer });
+      this.pendingInvokeCalls.set(callId, { resolve, reject, timer, startedAt });
 
       this.host!.sendPayload({
         type: 'invoke_request',
@@ -290,7 +441,24 @@ class LxWebViewBridge {
         if (pending.timer) clearTimeout(pending.timer);
         this.pendingInvokeCalls.delete(callId);
         if (msg.error) {
-          pending.reject(new Error(String(msg.error)));
+          const rawErr = String(msg.error).trim();
+          const isGenericError =
+            !rawErr || /^(error|failed|undefined|null|unknown)$/i.test(rawErr);
+          let finalMsg = rawErr || '音源脚本执行失败';
+          if (
+            isGenericError &&
+            this.lastHttpFailure &&
+            (!pending.startedAt || this.lastHttpFailure.at >= pending.startedAt)
+          ) {
+            if (this.lastHttpFailure.statusCode >= 400) {
+              finalMsg = `音源接口返回 HTTP ${this.lastHttpFailure.statusCode}${
+                this.lastHttpFailure.host ? ` (${this.lastHttpFailure.host})` : ''
+              }`;
+            } else if (this.lastHttpFailure.error) {
+              finalMsg = `音源接口请求失败: ${this.lastHttpFailure.error}`;
+            }
+          }
+          pending.reject(new Error(finalMsg));
         } else {
           pending.resolve(msg.result);
         }
@@ -305,7 +473,31 @@ class LxWebViewBridge {
 
   private async executeNativeHttpRequest(msg: Record<string, unknown>): Promise<void> {
     const requestId = String(msg.requestId || '');
-    const url = String(msg.url || '');
+    const rawUrl = String(msg.url || '');
+    let requestHost = '';
+    try {
+      requestHost = new URL(rawUrl).hostname;
+    } catch {
+      // ignore invalid URL before validation
+    }
+    const validation = validateLxHttpUrl(rawUrl, collectConfiguredServerHosts());
+    if (!validation.ok) {
+      this.lastHttpFailure = {
+        statusCode: 0,
+        host: requestHost || rawUrl,
+        error: validation.reason,
+        at: Date.now(),
+      };
+      this.host?.sendPayload({
+        type: 'lx_http_response',
+        requestId,
+        error: validation.reason,
+        resp: { statusCode: 0, headers: {}, body: null },
+        body: null,
+      });
+      return;
+    }
+    const url = validation.url;
     const opts =
       msg.options && typeof msg.options === 'object'
         ? (msg.options as {
@@ -368,7 +560,25 @@ class LxWebViewBridge {
         body: finalBody,
         signal: controller.signal,
       });
+      if (res.status >= 400) {
+        this.lastHttpFailure = {
+          statusCode: res.status,
+          host: requestHost,
+          error: res.statusText || undefined,
+          at: Date.now(),
+        };
+      }
+      const contentLengthHeader = res.headers?.get?.('content-length');
+      if (contentLengthHeader) {
+        const declaredSize = Number(contentLengthHeader);
+        if (!Number.isNaN(declaredSize) && declaredSize > MAX_LX_HTTP_RESPONSE_BYTES) {
+          throw new Error(`响应体超出限制 (${declaredSize} > ${MAX_LX_HTTP_RESPONSE_BYTES} bytes)`);
+        }
+      }
       const text = await res.text();
+      if (text.length > MAX_LX_HTTP_RESPONSE_BYTES) {
+        throw new Error(`响应体超出 ${MAX_LX_HTTP_RESPONSE_BYTES} 字节安全上限`);
+      }
       let parsed: unknown = text;
       try {
         parsed = JSON.parse(text);
@@ -395,6 +605,12 @@ class LxWebViewBridge {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      this.lastHttpFailure = {
+        statusCode: 0,
+        host: requestHost,
+        error: message,
+        at: Date.now(),
+      };
       this.host?.sendPayload({
         type: 'lx_http_response',
         requestId,
@@ -413,6 +629,7 @@ class LxWebViewBridge {
     this.readyWaiters = [];
     this.loadedScripts.clear();
     this.inFlightInits.clear();
+    this.lastHttpFailure = null;
     for (const p of this.pendingInitCalls.values()) {
       if (p.timer) clearTimeout(p.timer);
     }

@@ -173,6 +173,7 @@ export class JellyfinClient {
   public userId?: string;
   protected timeoutMs: number;
   protected onUnauthorized?: () => void;
+  private lastUnauthorizedAt = 0;
 
   constructor(
     baseUrl: string,
@@ -187,12 +188,28 @@ export class JellyfinClient {
     this.onUnauthorized = options?.onUnauthorized;
 
     this.client = create({
-      baseURL: this.baseUrl,
+      baseURL: this.apiRootUrl,
       timeout: this.timeoutMs,
       headers: this.getHeaders(),
     });
 
     this.setupInterceptors();
+  }
+
+  protected get apiPrefix(): string {
+    return '';
+  }
+
+  protected get apiRootUrl(): string {
+    return this.baseUrl;
+  }
+
+  protected apiPath(path: string): string {
+    return `${this.apiPrefix}${path}`;
+  }
+
+  protected apiUrl(path: string): string {
+    return `${this.apiRootUrl}${this.apiPrefix}${path}`;
   }
 
   protected async runWithHardTimeout<T>(
@@ -209,6 +226,57 @@ export class JellyfinClient {
         throw new ApiError('连接服务器超时，请检查服务器网络或端口', 'TIMEOUT', undefined, err);
       }
       throw err;
+    }
+  }
+
+  protected isTransientRetryableError(err: unknown): boolean {
+    if (isTimeoutError(err)) return false;
+    if (err instanceof ApiError && (err.code === 'TIMEOUT' || err.code === 'AUTH_FAILED')) {
+      return false;
+    }
+    const candidate = err as {
+      response?: { status?: number };
+      statusCode?: number;
+      status?: number;
+      code?: string;
+      message?: string;
+    } | null;
+    const status = candidate?.response?.status ?? candidate?.statusCode ?? candidate?.status;
+    if (typeof status === 'number') {
+      return status === 502 || status === 503 || status === 504;
+    }
+    if (err instanceof ApiError && err.code === 'NETWORK_ERROR') {
+      return true;
+    }
+    if (!candidate?.response) {
+      const code = candidate?.code;
+      if (code === 'ERR_NETWORK' || code === 'ECONNRESET' || code === 'ECONNABORTED') {
+        return true;
+      }
+      if (typeof candidate?.message === 'string' && /network error/i.test(candidate.message)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  protected async runIdempotentGetWithRetry<T>(
+    executor: (signal: AbortSignal) => Promise<T>,
+    maxRetries = 1,
+    baseDelayMs = 200
+  ): Promise<T> {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await this.runWithHardTimeout(executor);
+      } catch (err) {
+        if (attempt >= maxRetries || !this.isTransientRetryableError(err)) {
+          throw err;
+        }
+        const delayMs = baseDelayMs * Math.pow(2, attempt);
+        attempt++;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     }
   }
 
@@ -250,7 +318,14 @@ export class JellyfinClient {
       (response) => response,
       (error) => {
         if (error.response?.status === 401) {
-          this.onUnauthorized?.();
+          const reqUrl = String(error?.config?.url || '');
+          if (!reqUrl.includes('AuthenticateByName')) {
+            const now = Date.now();
+            if (now - this.lastUnauthorizedAt >= 2000) {
+              this.lastUnauthorizedAt = now;
+              this.onUnauthorized?.();
+            }
+          }
         }
         return Promise.reject(ApiError.fromAxiosError(error));
       }
@@ -269,7 +344,7 @@ export class JellyfinClient {
 
   async discover(): Promise<JellyfinServerInfo> {
     const response = await this.runWithHardTimeout((signal) =>
-      this.client.get('/system/info/public', { signal })
+      this.client.get(this.apiPath('/system/info/public'), { signal })
     );
     return response.data;
   }
@@ -280,7 +355,7 @@ export class JellyfinClient {
   ): Promise<{ accessToken: string; userId: string; user: JellyfinUser }> {
     const response = await this.runWithHardTimeout((signal) =>
       this.client.post(
-        '/Users/AuthenticateByName',
+        this.apiPath('/Users/AuthenticateByName'),
         {
           Username: username,
           Pw: password,
@@ -302,7 +377,9 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get(`/Users/${this.userId}/Views`);
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Users/${this.userId}/Views`), { signal })
+    );
     return response.data.Items || [];
   }
 
@@ -350,7 +427,9 @@ export class JellyfinClient {
     if (parentId) {
       params.ParentId = parentId;
     }
-    const response = await this.client.get(`/Users/${this.userId}/Items`, { params });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Users/${this.userId}/Items`), { params, signal })
+    );
     return response.data.Items || [];
   }
 
@@ -358,12 +437,15 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get(`/Users/${this.userId}/Items/${itemId}`, {
-      params: {
-        Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People,Studios,CriticRating,Chapters,ProviderIds',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Users/${this.userId}/Items/${itemId}`), {
+        params: {
+          Fields:
+            'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,Genres,People,Studios,CriticRating,Chapters,ProviderIds',
+        },
+        signal,
+      })
+    );
     return response.data;
   }
 
@@ -371,14 +453,17 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get(`/Users/${this.userId}/Items/Resume`, {
-      params: {
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
-        ImageTypeLimit: 1,
-        EnableImageTypes: 'Primary,Backdrop,Thumb',
-        MediaTypes: 'Video',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Users/${this.userId}/Items/Resume`), {
+        params: {
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+          MediaTypes: 'Video',
+        },
+        signal,
+      })
+    );
     return response.data.Items || [];
   }
 
@@ -386,16 +471,19 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get('/Shows/NextUp', {
-      params: {
-        UserId: this.userId,
-        Limit: limit,
-        Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData,MediaSources',
-        ImageTypeLimit: 1,
-        EnableImageTypes: 'Primary,Backdrop,Thumb',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath('/Shows/NextUp'), {
+        params: {
+          UserId: this.userId,
+          Limit: limit,
+          Fields:
+            'PrimaryImageAspectRatio,BasicSyncInfo,Overview,ProductionYear,CommunityRating,UserData,MediaSources',
+          ImageTypeLimit: 1,
+          EnableImageTypes: 'Primary,Backdrop,Thumb',
+        },
+        signal,
+      })
+    );
     return response.data.Items || [];
   }
 
@@ -403,9 +491,9 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const endpoint = parentId
-      ? `/Users/${this.userId}/Items/Latest`
-      : `/Users/${this.userId}/Items`;
+    const endpoint = this.apiPath(
+      parentId ? `/Users/${this.userId}/Items/Latest` : `/Users/${this.userId}/Items`
+    );
     const params: Record<string, unknown> = parentId
       ? {
           ParentId: parentId,
@@ -425,7 +513,9 @@ export class JellyfinClient {
           ImageTypeLimit: 1,
           EnableImageTypes: 'Primary,Backdrop,Thumb',
         };
-    const response = await this.client.get(endpoint, { params });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(endpoint, { params, signal })
+    );
     return Array.isArray(response.data) ? response.data : response.data.Items || [];
   }
 
@@ -433,12 +523,15 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get(`/Shows/${seriesId}/Seasons`, {
-      params: {
-        UserId: this.userId,
-        Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,UserData',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Shows/${seriesId}/Seasons`), {
+        params: {
+          UserId: this.userId,
+          Fields: 'PrimaryImageAspectRatio,BasicSyncInfo,Overview,UserData',
+        },
+        signal,
+      })
+    );
     return response.data.Items || [];
   }
 
@@ -446,20 +539,23 @@ export class JellyfinClient {
     if (!this.userId) {
       throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     }
-    const response = await this.client.get(`/Shows/${seriesId}/Episodes`, {
-      params: {
-        SeasonId: seasonId,
-        UserId: this.userId,
-        Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,RunTimeTicks,UserData',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Shows/${seriesId}/Episodes`), {
+        params: {
+          SeasonId: seasonId,
+          UserId: this.userId,
+          Fields:
+            'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,MediaStreams,Overview,RunTimeTicks,UserData',
+        },
+        signal,
+      })
+    );
     return response.data.Items || [];
   }
 
   async getLyrics(itemId: string): Promise<JellyfinLyrics | null> {
     try {
-      const response = await this.client.get(`/Audio/${itemId}/Lyrics`);
+      const response = await this.client.get(this.apiPath(`/Audio/${itemId}/Lyrics`));
       const lines = response.data?.Lyrics;
       if (!Array.isArray(lines) || lines.length === 0) return null;
       return response.data as JellyfinLyrics;
@@ -469,17 +565,17 @@ export class JellyfinClient {
   }
 
   getImageUrl(itemId: string, imageType = 'Primary', maxHeight = 500): string {
-    return `${this.baseUrl}/Items/${itemId}/Images/${imageType}?maxHeight=${maxHeight}&quality=90`;
+    return this.apiUrl(`/Items/${itemId}/Images/${imageType}?maxHeight=${maxHeight}&quality=90`);
   }
 
   getBackdropImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
     const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
-    return `${this.baseUrl}/Items/${itemId}/Images/Backdrop/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
+    return this.apiUrl(`/Items/${itemId}/Images/Backdrop/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`);
   }
 
   getScreenshotImageUrl(itemId: string, index = 0, tag?: string, maxHeight = 540): string {
     const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
-    return `${this.baseUrl}/Items/${itemId}/Images/Screenshot/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`;
+    return this.apiUrl(`/Items/${itemId}/Images/Screenshot/${index}?maxHeight=${maxHeight}&quality=90${tagParam}`);
   }
 
   getChapterImageUrl(
@@ -494,7 +590,7 @@ export class JellyfinClient {
     });
     if (imageTag) params.set('tag', imageTag);
     if (this.accessToken) params.set('api_key', this.accessToken);
-    return `${this.baseUrl}/Items/${itemId}/Images/Chapter/${chapterIndex}?${params.toString()}`;
+    return this.apiUrl(`/Items/${itemId}/Images/Chapter/${chapterIndex}?${params.toString()}`);
   }
 
   getTrickplayTileUrl(
@@ -507,7 +603,7 @@ export class JellyfinClient {
     if (mediaSourceId) params.set('mediaSourceId', mediaSourceId);
     if (this.accessToken) params.set('api_key', this.accessToken);
     const qs = params.toString();
-    return `${this.baseUrl}/Videos/${itemId}/Trickplay/${width}/${sheetIndex}.jpg${qs ? `?${qs}` : ''}`;
+    return this.apiUrl(`/Videos/${itemId}/Trickplay/${width}/${sheetIndex}.jpg${qs ? `?${qs}` : ''}`);
   }
 
   getSubtitleStreamUrl(
@@ -519,7 +615,7 @@ export class JellyfinClient {
     const params = new URLSearchParams({
       api_key: this.accessToken || '',
     });
-    return `${this.baseUrl}/Videos/${itemId}/${mediaSourceId}/Subtitles/${streamIndex}/0/Stream.${format}?${params.toString()}`;
+    return this.apiUrl(`/Videos/${itemId}/${mediaSourceId}/Subtitles/${streamIndex}/0/Stream.${format}?${params.toString()}`);
   }
 
   getStreamingUrl(
@@ -539,14 +635,14 @@ export class JellyfinClient {
         VideoCodec: 'h264',
         AudioCodec: 'aac',
       });
-      return `${this.baseUrl}/Videos/${itemId}/master.m3u8?${params.toString()}`;
+      return this.apiUrl(`/Videos/${itemId}/master.m3u8?${params.toString()}`);
     }
     const params = new URLSearchParams({
       MediaSourceId: mediaSourceId,
       api_key: this.accessToken || '',
       Static: 'true',
     });
-    return `${this.baseUrl}/Videos/${itemId}/stream?${params.toString()}`;
+    return this.apiUrl(`/Videos/${itemId}/stream?${params.toString()}`);
   }
 
   getAudioStreamUrl(itemId: string, container = 'mp3'): string {
@@ -555,7 +651,7 @@ export class JellyfinClient {
       api_key: this.accessToken || '',
       Container: container,
     });
-    return `${this.baseUrl}/Audio/${itemId}/stream?${params.toString()}`;
+    return this.apiUrl(`/Audio/${itemId}/stream?${params.toString()}`);
   }
 
   async getMusicSongs(parentId?: string, limit = 100): Promise<JellyfinItem[]> {
@@ -594,7 +690,7 @@ export class JellyfinClient {
     playSessionId: string,
     playMethod: 'DirectPlay' | 'Transcode' | 'DirectStream' = 'DirectPlay'
   ): Promise<void> {
-    await this.client.post('/Sessions/Playing', {
+    await this.client.post(this.apiPath('/Sessions/Playing'), {
       ItemId: itemId,
       MediaSourceId: mediaSourceId,
       PlaySessionId: playSessionId,
@@ -612,7 +708,9 @@ export class JellyfinClient {
     playMethod: 'DirectPlay' | 'Transcode' | 'DirectStream' = 'DirectPlay',
     playSessionId?: string
   ): Promise<void> {
-    const endpoint = isFinished ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
+    const endpoint = this.apiPath(
+      isFinished ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress'
+    );
     await this.client.post(endpoint, {
       ItemId: itemId,
       MediaSourceId: mediaSourceId,
@@ -625,7 +723,9 @@ export class JellyfinClient {
 
   async searchRemoteSubtitles(itemId: string, language = 'chi'): Promise<RemoteSubtitleInfo[]> {
     try {
-      const response = await this.client.get(`/Items/${itemId}/RemoteSearch/Subtitles/${language}`);
+      const response = await this.client.get(
+        this.apiPath(`/Items/${itemId}/RemoteSearch/Subtitles/${language}`)
+      );
       return Array.isArray(response.data) ? response.data : [];
     } catch {
       return [];
@@ -633,7 +733,7 @@ export class JellyfinClient {
   }
 
   async downloadRemoteSubtitle(itemId: string, subtitleId: string): Promise<void> {
-    await this.client.post(`/Items/${itemId}/RemoteSearch/Subtitles/${subtitleId}`);
+    await this.client.post(this.apiPath(`/Items/${itemId}/RemoteSearch/Subtitles/${subtitleId}`));
   }
 
   async getCollections(): Promise<JellyfinItem[]> {
@@ -647,30 +747,30 @@ export class JellyfinClient {
 
   async markFavorite(itemId: string): Promise<void> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
-    await this.client.post(`/Users/${this.userId}/FavoriteItems/${itemId}`);
+    await this.client.post(this.apiPath(`/Users/${this.userId}/FavoriteItems/${itemId}`));
   }
 
   async unmarkFavorite(itemId: string): Promise<void> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
-    await this.client.delete(`/Users/${this.userId}/FavoriteItems/${itemId}`);
+    await this.client.delete(this.apiPath(`/Users/${this.userId}/FavoriteItems/${itemId}`));
   }
 
   async markPlayed(itemId: string): Promise<void> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
-    await this.client.post(`/Users/${this.userId}/PlayedItems/${itemId}`);
+    await this.client.post(this.apiPath(`/Users/${this.userId}/PlayedItems/${itemId}`));
   }
 
   async unmarkPlayed(itemId: string): Promise<void> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
-    await this.client.delete(`/Users/${this.userId}/PlayedItems/${itemId}`);
+    await this.client.delete(this.apiPath(`/Users/${this.userId}/PlayedItems/${itemId}`));
   }
 
   async clearPlaybackProgress(itemId: string): Promise<void> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
     try {
-      await this.client.delete(`/Users/${this.userId}/PlayingItems/${itemId}`);
+      await this.client.delete(this.apiPath(`/Users/${this.userId}/PlayingItems/${itemId}`));
     } catch {
-      await this.client.post(`/Users/${this.userId}/Items/${itemId}/UserData`, {
+      await this.client.post(this.apiPath(`/Users/${this.userId}/Items/${itemId}/UserData`), {
         PlaybackPositionTicks: 0,
       });
     }
@@ -678,19 +778,22 @@ export class JellyfinClient {
 
   async getSimilarItems(itemId: string, limit = 12): Promise<JellyfinItem[]> {
     if (!this.userId) throw new ApiError('未登录或 UserId 不存在', 'AUTH_FAILED');
-    const response = await this.client.get(`/Items/${itemId}/Similar`, {
-      params: {
-        UserId: this.userId,
-        Limit: limit,
-        Fields:
-          'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
-      },
-    });
+    const response = await this.runIdempotentGetWithRetry((signal) =>
+      this.client.get(this.apiPath(`/Items/${itemId}/Similar`), {
+        params: {
+          UserId: this.userId,
+          Limit: limit,
+          Fields:
+            'PrimaryImageAspectRatio,BasicSyncInfo,Path,MediaSources,DateCreated,ProductionYear,CommunityRating,Overview',
+        },
+        signal,
+      })
+    );
     return response.data.Items || [];
   }
 
   async refreshItemMetadata(itemId: string, recursive = true): Promise<void> {
-    await this.client.post(`/Items/${itemId}/Refresh`, null, {
+    await this.client.post(this.apiPath(`/Items/${itemId}/Refresh`), null, {
       params: {
         Recursive: recursive,
         MetadataRefreshMode: 'FullRefresh',
@@ -704,7 +807,7 @@ export class JellyfinClient {
   async getDeleteInfo(itemId: string): Promise<DeleteMediaInfo> {
     try {
       const response = await this.runWithHardTimeout((signal) =>
-        this.client.get(`/Items/${itemId}/DeleteInfo`, { signal })
+        this.client.get(this.apiPath(`/Items/${itemId}/DeleteInfo`), { signal })
       );
       const rawPaths = Array.isArray(response.data?.Paths)
         ? (response.data.Paths as unknown[]).map((p) => String(p)).filter(Boolean)
@@ -724,7 +827,7 @@ export class JellyfinClient {
   async deleteItem(itemId: string): Promise<void> {
     try {
       await this.runWithHardTimeout((signal) =>
-        this.client.delete(`/Items/${itemId}`, { signal })
+        this.client.delete(this.apiPath(`/Items/${itemId}`), { signal })
       );
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number }; status?: number })?.response?.status ??
@@ -756,5 +859,13 @@ export class JellyfinClient {
       info.paths.length > 0 ? info.paths : fallbackPath ? [fallbackPath] : [];
     await this.deleteItem(targetId);
     return { deletedItemId: targetId, deletedPaths };
+  }
+
+  async logoutSession(): Promise<void> {
+    try {
+      await this.client.post(this.apiPath('/Sessions/Logout'));
+    } catch {
+      // Best-effort server session revocation
+    }
   }
 }

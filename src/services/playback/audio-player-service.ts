@@ -43,6 +43,7 @@ export class AudioPlayerService {
       });
 
       await TrackPlayer.updateOptions({
+        progressUpdateEventInterval: 1,
         android: {
           appKilledPlaybackBehavior:
             AppKilledPlaybackBehavior.ContinuePlayback,
@@ -119,6 +120,7 @@ export class AudioPlayerService {
     client: JellyfinClient | null
   ): Promise<void> {
     await this.setup();
+    this.stopHeartbeat();
 
     this.activeClient = client;
     this.currentItem = item;
@@ -266,10 +268,15 @@ export class AudioPlayerService {
     }
   }
 
-  private startHeartbeat(): void {
+  private stopHeartbeat(): void {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
     }
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
 
     this.heartbeatTimer = setInterval(async () => {
       if (!this.activeClient || !this.currentItem || !this.playSessionId) return;

@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../../theme';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -27,6 +28,8 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { colors, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const topOffset = Math.max((insets?.top ?? 0) + 8, 54);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -135,6 +138,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           style={[
             styles.toastContainer,
             {
+              top: topOffset,
               opacity: opacityAnim,
               transform: [{ translateY: translateYAnim }],
             },

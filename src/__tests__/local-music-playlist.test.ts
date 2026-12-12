@@ -436,11 +436,13 @@ describe('Local Music Playlist, Auto-Cache & Local Scanner', () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
       const content = fs.readFileSync('src/screens/music/MusicScreen.tsx', 'utf8');
+      const hookContent = fs.readFileSync('src/screens/music/useMusicLibrary.ts', 'utf8');
       const matches = content.match(/handleScanLocalMusic/g) || [];
-      // 1 definition + 1 dependency/onPress call (no duplicate empty-state button)
+      // 1 destructured binding + 1 onPress call (no duplicate empty-state button)
       expect(matches.length).toBe(2);
-      expect(content).toContain('scanAllDeviceAudio');
+      expect(hookContent).toContain('scanAllDeviceAudio');
       expect(content).not.toContain('scanDeviceMusicDirectory');
+      expect(hookContent).not.toContain('scanDeviceMusicDirectory');
 
       const scannerContent = fs.readFileSync('src/services/music-source/local-music-scanner.ts', 'utf8');
       expect(scannerContent).toContain("from 'expo-media-library/legacy'");

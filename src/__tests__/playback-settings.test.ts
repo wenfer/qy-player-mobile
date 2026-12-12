@@ -70,7 +70,6 @@ describe('Playback Settings & Stats for Nerds', () => {
       audioCodec: 'E-AC-3',
       audioChannels: '5.1',
       audioBoost: 1.2,
-      nightMode: true,
       playSessionId: 'sess_test_123',
       ttffMs: 320,
       bufferCount: 0,
@@ -79,7 +78,6 @@ describe('Playback Settings & Stats for Nerds', () => {
       totalDurationSeconds: 7200,
       playbackRate: 1.25,
       subtitleDelaySeconds: 0.5,
-      danmakuOffsetSeconds: -0.5,
       isMirrored: false,
     };
 

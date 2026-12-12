@@ -20,6 +20,8 @@ export class NetworkService {
   };
   private allowedCellularThisSession = false;
   private listeners: ((status: NetworkStatus) => void)[] = [];
+  private reconnectListeners: (() => void)[] = [];
+  private hasBeenOffline = false;
 
   private constructor() {
     this.init();
@@ -32,28 +34,62 @@ export class NetworkService {
     return NetworkService.instance;
   }
 
+  public handleNetInfoState(state: NetInfoState): void {
+    const wasConnected = this.currentStatus.isConnected;
+    const isCellular = state.type === NetInfoStateType.cellular;
+    const isWifi = state.type === NetInfoStateType.wifi;
+    const isConnected = !!state.isConnected;
+
+    this.currentStatus = {
+      isConnected,
+      isInternetReachable: state.isInternetReachable,
+      type: state.type,
+      isCellular,
+      isWifi,
+    };
+
+    if (!isConnected) {
+      this.hasBeenOffline = true;
+    } else if (!wasConnected || this.hasBeenOffline) {
+      this.hasBeenOffline = false;
+      for (const cb of this.reconnectListeners) {
+        try {
+          cb();
+        } catch {
+          // Non-blocking reconnect subscriber error
+        }
+      }
+    }
+
+    for (const listener of this.listeners) {
+      listener(this.currentStatus);
+    }
+  }
+
   private init(): void {
     NetInfo.addEventListener((state: NetInfoState) => {
-      const isCellular = state.type === NetInfoStateType.cellular;
-      const isWifi = state.type === NetInfoStateType.wifi;
-      const isConnected = !!state.isConnected;
-
-      this.currentStatus = {
-        isConnected,
-        isInternetReachable: state.isInternetReachable,
-        type: state.type,
-        isCellular,
-        isWifi,
-      };
-
-      for (const listener of this.listeners) {
-        listener(this.currentStatus);
-      }
+      this.handleNetInfoState(state);
     });
+    if (typeof NetInfo.fetch === 'function') {
+      Promise.resolve(NetInfo.fetch())
+        .then((initialState) => {
+          if (initialState) {
+            this.handleNetInfoState(initialState);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   public getStatus(): NetworkStatus {
     return this.currentStatus;
+  }
+
+  public onReconnect(listener: () => void): () => void {
+    this.reconnectListeners.push(listener);
+    return () => {
+      this.reconnectListeners = this.reconnectListeners.filter((l) => l !== listener);
+    };
   }
 
   public subscribe(listener: (status: NetworkStatus) => void): () => void {

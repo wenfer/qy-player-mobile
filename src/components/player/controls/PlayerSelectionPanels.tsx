@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors } from '../../../theme';
+import { darkColors as colors } from '../../../theme';
 import { JellyfinItem, JellyfinMediaSource } from '../../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../../services/media-source/types';
 import { PlaybackStreamMode } from '../../../services/playback/video-playback-service';

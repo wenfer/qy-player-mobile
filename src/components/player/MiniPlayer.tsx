@@ -15,27 +15,27 @@ import { clientManager } from '../../services/api/client-manager';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 
-export const MiniPlayer: React.FC = () => {
+const MiniPlayerContent: React.FC = () => {
   const { colors, isDark, reduceTransparency } = useAppTheme();
   const insets = useSafeAreaInsets();
   const useGlass = Platform.OS === 'ios' && !reduceTransparency;
   const styles = useMemo(() => createStyles(colors, isDark, useGlass), [colors, isDark, useGlass]);
-  const {
-    currentTrack,
-    isPlaying,
-    currentTime,
-    duration,
-    togglePlay,
-    next,
-    openPlayerModal,
-  } = useMusicStore();
+  const currentTrack = useMusicStore((s) => s.currentTrack);
+  const isPlaying = useMusicStore((s) => s.isPlaying);
+  const currentTime = useMusicStore((s) => s.currentTime);
+  const duration = useMusicStore((s) => s.duration);
+  const togglePlay = useMusicStore((s) => s.togglePlay);
+  const next = useMusicStore((s) => s.next);
+  const openPlayerModal = useMusicStore((s) => s.openPlayerModal);
 
   if (!currentTrack) return null;
 
   const client = clientManager.getActiveClient();
-  const artworkUrl = client
-    ? client.getImageUrl(currentTrack.AlbumId || currentTrack.Id, 'Primary', 150)
-    : undefined;
+  const artworkUrl =
+    currentTrack.ExternalArtworkUrl ||
+    (client
+      ? client.getImageUrl(currentTrack.AlbumId || currentTrack.Id, 'Primary', 150)
+      : undefined);
 
   const progressPercent =
     duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
@@ -73,6 +73,7 @@ export const MiniPlayer: React.FC = () => {
             {artworkUrl ? (
               <Image
                 source={{ uri: artworkUrl }}
+                recyclingKey={artworkUrl}
                 style={styles.albumCover}
                 contentFit="cover"
                 cachePolicy="memory-disk"
@@ -136,6 +137,12 @@ export const MiniPlayer: React.FC = () => {
       </TouchableOpacity>
     </View>
   );
+};
+
+export const MiniPlayer: React.FC = () => {
+  const hasTrack = useMusicStore((s) => Boolean(s.currentTrack));
+  if (!hasTrack) return null;
+  return <MiniPlayerContent />;
 };
 
 const createStyles = (colors: ThemeColors, isDark: boolean, useGlass: boolean) =>

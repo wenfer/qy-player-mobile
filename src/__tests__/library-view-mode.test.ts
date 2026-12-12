@@ -2,6 +2,7 @@ import React from 'react';
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { MediaCard } from '../components/media/MediaCard';
 import { LIBRARY_VIEW_MODE_KEY, LibraryViewMode } from '../screens/library/LibrariesScreen';
+import { resolveIncludeItemTypes } from '../screens/library/useLibrariesData';
 import { storageService } from '../services/storage/storage-service';
 
 // Mock react-native-safe-area-context
@@ -145,6 +146,22 @@ describe('Library View Modes & MediaCard Variants', () => {
       });
 
       expect(React.isValidElement(element)).toBe(true);
+    });
+  });
+
+  describe('resolveIncludeItemTypes', () => {
+    it('maps Jellyfin collection types to expected item types', () => {
+      expect(resolveIncludeItemTypes('movies')).toBe('Movie,Series');
+      expect(resolveIncludeItemTypes('tvshows')).toBe('Movie,Series');
+      expect(resolveIncludeItemTypes('music')).toBe('MusicAlbum,Audio');
+      expect(resolveIncludeItemTypes('audio')).toBe('MusicAlbum,Audio');
+      expect(resolveIncludeItemTypes('photos')).toBe('Photo,Video');
+      expect(resolveIncludeItemTypes('books')).toBe('Book');
+      expect(resolveIncludeItemTypes('boxsets')).toBe('BoxSet');
+      expect(resolveIncludeItemTypes('homevideos')).toBe('Video');
+      expect(resolveIncludeItemTypes('mixed')).toBeUndefined();
+      expect(resolveIncludeItemTypes('folders')).toBeUndefined();
+      expect(resolveIncludeItemTypes(undefined)).toBeUndefined();
     });
   });
 });

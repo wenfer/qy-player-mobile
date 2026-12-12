@@ -1,51 +1,49 @@
 # QY Player Mobile — 技术架构与设计方案
 
-本文档定义了 **QY Player Mobile**（基于 React Native / Expo 体系打造的跨平台移动端媒体播放器）的完整技术架构、模块划分与核心技术方案。
+本文档定义了 **QY Player Mobile**（基于 React Native / Expo 体系打造的私有媒体终端）的完整技术架构、模块划分与核心实现。全局架构约束见根目录 [`PRODUCT_CONSTITUTION.md`](../PRODUCT_CONSTITUTION.md)。
 
 ---
 
 ## 一、 系统架构总览
 
-采用高内聚、低耦合的分层架构模型，UI 视图层与底层音视频平台驱动完全解耦，核心业务算法与桌面端保持逻辑一致。
+采用高内聚、低耦合的分层架构模型：表现层只负责交互与渲染；媒体源接入统一遵循 `IMediaSourceProvider` / `UnifiedMediaItem` 契约；播放控制、进度续播、音轨/字幕匹配和状态恢复由无头控制器与领域门面承担；凭证由硬件密钥库（Keychain / Keystore）保护。
 
 ```mermaid
 flowchart TD
     subgraph UI_Layer [表现层 (Presentation Layer)]
-        Screens[Screens: Home / MediaLibrary / Detail / VideoPlayer / MusicPlayer]
-        Components[Components: MediaCard / PlayerControls / MiniPlayer / LrcView]
-        Gestures[Gesture System: Brightness / Volume / Seek / Double-Tap]
+        Nav["4 Tab 主导航: 放映 HomeTab / 片库 LibrariesTab / 音乐 MusicTab / 设置 SettingsTab"]
+        Screens["Screens: HomeScreen / LibrariesScreen / MediaDetailScreen / VideoPlayerScreen / MusicScreen / MusicPlayerScreen / SettingsScreen"]
+        Hooks["Screen Hooks: usePlaybackLifecycle / usePlaybackTracks / useMusicLibrary"]
     end
 
-    subgraph State_Layer [状态管理层 (State Management - Zustand)]
-        AuthStore[AuthStore: 多服务器配置 / Token / 当前活跃源]
-        MediaStore[MediaStore: 媒体库视图 / 分类项 / 搜索]
-        VideoStore[VideoPlaybackStore: 播放状态 / 进度 / 季集上下文 / 画质]
-        MusicStore[MusicPlaybackStore: 队列 / 播放模式 / 频谱与当前曲]
+    subgraph State_Layer [状态领域层 (Domain Facades - Zustand)]
+        Domains["src/stores/domains/: source-domain / playback-domain / library-domain / app-domain"]
     end
 
-    subgraph Core_Layer [核心业务逻辑 (Isomorphic Core)]
-        ResumeResolver[ResumeResolver: 30s/90% 续播判定纯函数]
-        LrcParser[LrcParser: 逐行/逐字歌词解析与二分行匹配]
-        AutoNext[AutoNext: 自然播放完切集决策]
-        Types[Unified Types: MediaRef / MediaContext / ItemSummary]
+    subgraph Core_Layer [核心业务逻辑与无头控制器 (Core & Headless Controllers)]
+        SourceContract["IMediaSourceProvider & UnifiedMediaItem (media-source-manager.ts)"]
+        PlaybackCtrl["playback-session-controller.ts / playable-media.ts / resume-resolver.ts / track-matcher.ts"]
+        DetailAdapter["media-detail-adapter.ts & media-detail-background.ts"]
+        LrcAndNfo["lrc-parser.ts / nfo-parser.ts"]
     end
 
-    subgraph Services_Layer [服务与持久化层 (Services & Storage)]
-        API[API Client: JellyfinClient / EmbyClient (Axios)]
-        Storage[Storage Engine: MMKV (KV配置) + SQLite (离线历史/元数据)]
-        Cache[Image/Media Cache Manager]
+    subgraph Services_Layer [服务、安全与持久化层 (Services & Storage)]
+        API["API & Mount Clients: JellyfinClient / EmbyClient / WebDAV / OpenList / Pan115 / Subsonic"]
+        Vault["Security Vault: secure-vault.ts (expo-secure-store) + credential-security.ts (enc3 AEAD)"]
+        Storage["Storage: storage-service.ts (react-native-mmkv + AsyncStorage 降级水合)"]
     end
 
     subgraph Platform_Layer [原生能力与驱动层 (Platform Drivers)]
-        VideoDriver[Video Engine: react-native-video (ExoPlayer / Media3)]
-        AudioDriver[Audio Engine: react-native-track-player (Foreground Service + MediaSession)]
-        SystemBridge[System APIs: Orientation / PiP / KeepAwake / Network]
+        VideoDriver["Video Engine: react-native-video (Media3 / ExoPlayer / AVPlayer)"]
+        AudioDriver["Audio Engine: react-native-track-player (Foreground Service + MediaSession)"]
+        SystemBridge["System APIs: ScreenOrientation / PiP / KeepAwake / Brightness / NetInfo"]
     end
 
-    UI_Layer --> State_Layer
-    State_Layer --> Core_Layer
+    UI_Layer --> Hooks
+    Hooks --> State_Layer
+    Hooks --> Core_Layer
     State_Layer --> Services_Layer
-    State_Layer --> Platform_Layer
+    Core_Layer --> Services_Layer
     Services_Layer --> Platform_Layer
 ```
 
@@ -55,74 +53,34 @@ flowchart TD
 
 | 模块 | 选型 | 决策理由 |
 | :--- | :--- | :--- |
-| **基础底座** | Expo (Prebuild / Config Plugin 架构) | 兼顾快速开发与完全的原生扩展能力，原生层依赖以插件形式受控生成，维护成本低 |
-| **开发语言** | TypeScript 5+ (严格模式) | 保证类型安全，与桌面端 `qy-player` 共享数据模型与契约定义 |
-| **状态管理** | Zustand 5+ | 轻量高效、无需 Provider 嵌套，支持组件外直接访问与修改，天然适合媒体播放心跳 |
-| **网络层** | Axios | 支持拦截器、CancelToken，统一处理 Jellyfin/Emby 请求头与认证参数 |
-| **视频播放** | `react-native-video` (基于 Media3 / ExoPlayer) | Android 原生首选媒体库，支持 HLS/DASH/MKV、多音轨、内嵌字幕及硬件加速解码 |
-| **音频播放** | `react-native-track-player` | 具备工业级后台保活能力，开箱即用支持 Android `MediaSession`、锁屏控制器与通知栏控制 |
-| **离线与配置持久化** | `react-native-mmkv` + `expo-sqlite` | MMKV 用于极速存取 Token 与最后播放进度；SQLite 用于海量媒体元数据与离线缓存索引 |
-| **手势交互** | `react-native-gesture-handler` + `react-native-reanimated` | 跑在 UI 线程上的高性能手势系统，保证音量/亮度/Seek 滑动在 60/120fps 下零掉帧 |
-| **导航框架** | `@react-navigation/native-stack` + `@react-navigation/bottom-tabs` | 原生平台导航栈体验，支持流畅的手势滑动返回 |
+| **基础底座** | Expo SDK 58 (Prebuild / Config Plugin 架构) | 原生依赖以配置插件受控生成，兼顾快速迭代与完整原生能力 |
+| **开发语言** | TypeScript 6+ (严格模式) | 保证类型安全，与统一媒体契约和存储/协议类型强约束对齐 |
+| **状态管理** | Zustand 5+ 与 `src/stores/domains/` 领域门面 | 轻量高效、无 Provider 嵌套；通过 `source` / `playback` / `library` / `app` 四大领域聚合底层 store，支持组件外访问 |
+| **网络层** | Axios | 统一处理 Jellyfin/Emby 认证头、超时与错误拦截；搭配 `plugins/withCleartextTraffic.js` 兼容私有局域网/DDNS HTTP 媒体服务 |
+| **视频播放** | `react-native-video` (Media3 / ExoPlayer / AVPlayer) | 原生首选媒体引擎，支持直链/转码、多音轨、内嵌/外挂字幕与系统画中画 |
+| **音频播放** | `react-native-track-player` (含 pnpm patch) | 后台持续播放、Android 前台服务保活、`MediaSession` 与锁屏/线控媒体控制 |
+| **安全凭证与持久化** | `expo-secure-store` + `tweetnacl.secretbox` (`enc3:`) + MMKV | 32 字节主密钥存放在系统 Keychain/Keystore，密码/Token/Cookie 采用 XSalsa20-Poly1305 AEAD 加密后写入分区存储（`storage-service.ts`） |
+| **手势交互** | `react-native-gesture-handler` + `react-native-reanimated` | UI 线程驱动播放器边缘手势与黑胶动效，保证高刷新率下流畅响应 |
+| **导航框架** | `@react-navigation/native-stack` + `@react-navigation/bottom-tabs` | 原生栈导航与 4 栏底部 Tab 架构（无 expo-router） |
 
 ---
 
-## 三、 核心子系统技术设计
+## 三、 核心子系统设计
 
-### 1. 视频播放与手势控制子系统
+### 1. 统一媒体源与跨源播放管线
+- **统一源契约**：`JellyfinSourceProvider`、`WebDAVSourceProvider`、`OpenListSourceProvider`、`Pan115SourceProvider` 均实现 `IMediaSourceProvider` 并注册于 `media-source-manager.ts`。
+- **统一详情页**：`MediaDetailScreen` 通过 `media-detail-adapter.ts` 与 `media-detail-background.ts` 无差别承载 Jellyfin/Emby 与 WebDAV/OpenList/115 `UnifiedMediaItem`，复用本地续播进度与书签能力。
+- **统一播放入口**：`RootNavigator` 将服务端、离线缓存、本地视频、115 网盘与统一挂载源全部收敛至 `PlayMediaRequest`（`playable-media.ts`），经由蜂窝网络检查与 `VideoPlayerScreen` 统一消费。
 
-#### (1) 播放器生命周期与手势矩阵
-移动端播放器的核心是触屏交互体验。全屏播放器使用手势层覆盖：
-* **左半屏垂直滑动手势**：调节屏幕亮度（通过 `expo-brightness`，UI 显示带百分比的亮度条浮层）。
-* **右半屏垂直滑动手势**：调节媒体音量（直接操作播放器实例音量或系统音量通道，带音量图标与等级浮层）。
-* **全屏水平滑动手势**：快速 Seek。初次触碰记录基准时间，横向滑移距离映射为 `±Δt`，屏幕中央展示 `[目标时间 / 总时长]` 浮窗，手指抬起时真正下发 `seek(targetTime)`。
-* **双击屏幕**：
-  * 左侧 1/3 区域双击：后退 10 秒；
-  * 右侧 1/3 区域双击：快进 10 秒；
-  * 中间 1/3 区域双击：播放 / 暂停切换。
-* **长按手势**：触发 2.0x 倍速播放，松手恢复原倍速（类似主流视频 App 交互）。
+### 2. 无头视频播放控制架构
+- `playback-session-controller.ts`：纯函数解析媒体展示元信息、流地址与质量档位、播放失败直连转转码自动降级决策，以及观看历史记录条目构建。
+- `usePlaybackLifecycle.ts`：管理屏幕方向锁定、Android 返回键拦截、后台自动暂停、亮度与系统防休眠状态、`VideoPlaybackService` 与 `playbackMetrics` 会话生命周期。
+- `usePlaybackTracks.ts`：管理音轨/字幕抽取与与引擎轨合并、按剧集记忆首选轨（`track-memory-store.ts`）、在线/本地外挂字幕挂载与双语副字幕叠加。
 
-#### (2) 画中画 (PiP) 与屏幕方向自适应
-* **画中画**：在 Android 8.0+ 上利用 `react-native-video` 的 `pictureInPicture={true}` 配置，监听应用挂起（`AppState` 变更为 `background`），自动进入系统级画中画小窗。
-* **屏幕旋转**：监听加速度传感器与全屏切换事件。进入全屏强制锁横屏（`ScreenOrientation.lockAsync(LANDSCAPE)`），点击退出全屏恢复竖屏。
+### 3. 私有音乐与 Pro 扩展源隔离
+- **私有音乐免费完整可用**：支持 Emby/Jellyfin 音乐库、Subsonic/Navidrome、本地扫描音频与缓存列表，由 `useMusicLibrary.ts` 与 `useMusicStore`（`react-native-track-player`）驱动，全屏播放器提供**黑胶视图**与 **LRC 歌词视图**（`src/core/lrc/lrc-parser.ts`）。
+- **LX 音源作为 Pro 特性按需隔离**：`LxScriptSandboxWebView` 仅在用户具备 `lx-music-source` Pro 授权且配置并需要执行 LX 脚本时懒加载，免费用户与未使用场景零 WebView 开销。
 
----
-
-### 2. 音频后台播放与系统级媒体控制
-
-桌面端依赖 Node.js 进程常驻出声，而移动端（尤其 Android）系统后台休眠策略极度严格。
-* **Foreground Service (前台服务)**：
-  音频播放器必须启动 Android 前台通知服务，将自身优先级提升，防止被系统 OOM Killer 杀掉。
-* **MediaSession 与通知栏控制器**：
-  与系统 `MediaSessionCompat` 对齐，向系统通知栏、锁屏界面暴露标准操作：
-  * 播放/暂停、上一曲、下一曲、滑动进度条；
-  * 锁屏封面绘制（实时加载 `coverUrl` 并下发 Bitmap 到 Notification）；
-  * 监听蓝牙耳机线控按键（单击暂停/恢复、双击下一曲、三击上一曲）。
-* **音频焦点管理 (Audio Focus)**：
-  配置 `DuckOthers` 或短暂停顿。当系统导航播报或来电打断时自动暂停，通话结束后恢复起播。
-
----
-
-### 3. 数据同步与续播状态机
-
-复用桌面端成熟的算法逻辑：
-* **统一断点续播算法**：调用 `resolveSeriesResume` 与 `resolveSingleResume`，保证多端在同一 Jellyfin/Emby 服务器上的观看判定逻辑严密一致：
-  * 播放进度 `< 30s` 视为未有效观看，起播位置为 0；
-  * 播放进度 `> 90%` 视为已看完；
-  * 剧集首页主播放按钮自动指向“最近未看完单集”或“下一集”。
-* **服务器播放心跳机制**：
-  * 起播时上报：`POST /Sessions/Playing`，建立会话并锁定 `PlaySessionId`；
-  * 播放中心跳：每隔 10 秒向 `/Sessions/Playing/Progress` 上报当前 `PositionTicks`、暂停状态；
-  * 退出/完成时：向 `/Sessions/Playing/Stopped` 最终同步一次。
-
----
-
-### 4. 离线缓存与存储架构
-
-* **MMKV 分区设计**：
-  * `auth_storage`：存储当前已连接服务器列表、用户 Token、有效会话信息。
-  * `player_preferences`：存储全局偏好（默认解码方式、跳过片头开关、播放速度记忆）。
-  * `now_playing`：存储最后退出的单曲状态，用于冷启动恢复底部 MiniPlayer。
-* **SQLite 离线数据模型**：
-  * `watch_history` 表：本地播放历史记录（脱网可用）。
-  * `cached_metadata` 表：离线媒体库条目元数据缓存，支持弱网/脱网下的界面秒开。
+### 4. 四栏导航与个人资产收口
+- 底部 Tab 收敛为 4 个核心入口：**放映 (`HomeTab`)**、**片库 (`LibrariesTab`)**、**音乐 (`MusicTab`)**、**设置 (`SettingsTab`)**。
+- 原个人资产入口（服务器概览、Pro 授权状态、观看历史、片单、离线缓存、本地视频）通过 `SettingsPersonalHubSection` 收口在设置页中统一管理。

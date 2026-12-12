@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { AccessibilityInfo, Appearance, useColorScheme } from 'react-native';
+import { create } from 'zustand';
 import { getThemeColors, ThemeColors } from './colors';
 import { resolveIsDark, ThemeMode, useThemeStore } from '../services/storage/theme-store';
 
@@ -18,6 +19,57 @@ const useDeviceColorScheme: () => ReturnType<typeof useColorScheme> =
   typeof useColorScheme === 'function' ? useColorScheme : () => 'light';
 
 let cachedReduceTransparency = false;
+let accessibilityInitialized = false;
+
+interface AccessibilityPrefsState {
+  reduceTransparency: boolean;
+  reduceMotion: boolean;
+}
+
+export const useAccessibilityPrefsStore = create<AccessibilityPrefsState>(() => ({
+  reduceTransparency: false,
+  reduceMotion: false,
+}));
+
+export function initAccessibilityPrefs(): void {
+  if (accessibilityInitialized) return;
+  accessibilityInitialized = true;
+
+  if (typeof AccessibilityInfo?.isReduceTransparencyEnabled === 'function') {
+    AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((enabled) => {
+        const val = Boolean(enabled);
+        cachedReduceTransparency = val;
+        useAccessibilityPrefsStore.setState({ reduceTransparency: val });
+      })
+      .catch(() => {});
+  }
+
+  if (typeof AccessibilityInfo?.isReduceMotionEnabled === 'function') {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        useAccessibilityPrefsStore.setState({ reduceMotion: Boolean(enabled) });
+      })
+      .catch(() => {});
+  }
+
+  if (typeof AccessibilityInfo?.addEventListener === 'function') {
+    AccessibilityInfo.addEventListener('reduceTransparencyChanged', (enabled) => {
+      const val = Boolean(enabled);
+      cachedReduceTransparency = val;
+      useAccessibilityPrefsStore.setState({ reduceTransparency: val });
+    });
+    AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      useAccessibilityPrefsStore.setState({ reduceMotion: Boolean(enabled) });
+    });
+  }
+}
+
+export function resetAccessibilityPrefsForTests(): void {
+  accessibilityInitialized = false;
+  cachedReduceTransparency = false;
+  useAccessibilityPrefsStore.setState({ reduceTransparency: false, reduceMotion: false });
+}
 
 /**
  * Synchronous getter for Reduce Transparency preference, safe for non-hook callers.
@@ -38,7 +90,7 @@ export function getCurrentThemeColors(): ThemeColors {
 
 /**
  * Reactive theme hook resolving user preference ('system' | 'light' | 'dark')
- * against the OS color scheme and accessibility display preferences cleanly.
+ * against the OS color scheme and singleton accessibility display preferences.
  */
 export function useAppTheme(): AppThemeValue {
   const themeMode = useThemeStore((s) => s.themeMode);
@@ -46,48 +98,11 @@ export function useAppTheme(): AppThemeValue {
   const systemScheme = useDeviceColorScheme();
   const isDark = resolveIsDark(themeMode, systemScheme);
   const themeColors = useMemo(() => getThemeColors(isDark), [isDark]);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceTransparency = useAccessibilityPrefsStore((s) => s.reduceTransparency);
+  const reduceMotion = useAccessibilityPrefsStore((s) => s.reduceMotion);
 
   useEffect(() => {
-    let mounted = true;
-    if (typeof AccessibilityInfo?.isReduceTransparencyEnabled === 'function') {
-      AccessibilityInfo.isReduceTransparencyEnabled()
-        .then((enabled) => {
-          const val = Boolean(enabled);
-          cachedReduceTransparency = val;
-          if (mounted) setReduceTransparency(val);
-        })
-        .catch(() => {});
-    }
-    if (typeof AccessibilityInfo?.isReduceMotionEnabled === 'function') {
-      AccessibilityInfo.isReduceMotionEnabled()
-        .then((enabled) => {
-          if (mounted) setReduceMotion(Boolean(enabled));
-        })
-        .catch(() => {});
-    }
-
-    const transparencySub =
-      typeof AccessibilityInfo?.addEventListener === 'function'
-        ? AccessibilityInfo.addEventListener('reduceTransparencyChanged', (enabled) => {
-            const val = Boolean(enabled);
-            cachedReduceTransparency = val;
-            if (mounted) setReduceTransparency(val);
-          })
-        : undefined;
-    const motionSub =
-      typeof AccessibilityInfo?.addEventListener === 'function'
-        ? AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-            if (mounted) setReduceMotion(Boolean(enabled));
-          })
-        : undefined;
-
-    return () => {
-      mounted = false;
-      transparencySub?.remove?.();
-      motionSub?.remove?.();
-    };
+    initAccessibilityPrefs();
   }, []);
 
   return {

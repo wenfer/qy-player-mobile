@@ -19,12 +19,18 @@ import {
   WatchHistoryRecord,
 } from '../../services/storage/watch-history-store';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
+import { UnifiedMediaItem } from '../../services/media-source/types';
+import {
+  adaptUnifiedMediaToDetailItem,
+  resolveStoredMediaTarget,
+} from '../../screens/media/media-detail-adapter';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 interface WatchHistoryModalProps {
   visible: boolean;
   onClose: () => void;
   onSelectMedia: (item: JellyfinItem) => void;
+  onSelectUnifiedMedia?: (item: UnifiedMediaItem) => void;
 }
 
 type HistoryFilterType = 'all' | 'uncompleted' | 'completed' | 'movie' | 'series';
@@ -41,6 +47,7 @@ export const WatchHistoryModal: React.FC<WatchHistoryModalProps> = ({
   visible,
   onClose,
   onSelectMedia,
+  onSelectUnifiedMedia,
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -89,31 +96,23 @@ export const WatchHistoryModal: React.FC<WatchHistoryModalProps> = ({
   };
 
   const handleItemPress = (record: WatchHistoryRecord) => {
-    const positionTicks = Math.floor(Math.max(0, record.positionSeconds) * 10000000);
-    if (record.rawItem && 'Id' in record.rawItem) {
-      const base = record.rawItem as JellyfinItem;
-      onSelectMedia({
-        ...base,
-        UserData: {
-          ...base.UserData,
-          PlaybackPositionTicks: positionTicks,
-          Played: record.isFinished,
-        },
-      });
+    const target = resolveStoredMediaTarget({
+      rawItem: record.rawItem,
+      id: record.itemId,
+      title: record.title,
+      type: record.type,
+      positionSeconds: record.positionSeconds,
+      durationSeconds: record.durationSeconds,
+      isFinished: record.isFinished,
+    });
+    if (target.kind === 'unified') {
+      if (onSelectUnifiedMedia) {
+        onSelectUnifiedMedia(target.item);
+      } else {
+        onSelectMedia(adaptUnifiedMediaToDetailItem(target.item));
+      }
     } else {
-      // Reconstitute fallback item
-      const fallbackItem: Partial<JellyfinItem> = {
-        Id: record.itemId,
-        Name: record.title,
-        Type: (record.type as 'Movie' | 'Episode' | 'Series' | 'Video') || 'Movie',
-        UserData: {
-          PlaybackPositionTicks: positionTicks,
-          Played: record.isFinished,
-          PlayCount: 1,
-          IsFavorite: false,
-        },
-      };
-      onSelectMedia(fallbackItem as JellyfinItem);
+      onSelectMedia(target.item);
     }
     onClose();
   };

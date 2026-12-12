@@ -3,8 +3,13 @@
  * Measures startup latency (TTFF), buffering frequency, decode hit rate, and playback reliability.
  */
 
-import { PlaybackStrategyResult } from '../playback/playback-strategy';
 import { sanitizeLogData } from '../storage/credential-security';
+
+export interface PlaybackStrategySnapshot {
+  useHardwareDecode: boolean;
+  effectiveHdr: string;
+  audioHandling: string;
+}
 
 export interface PlaybackSessionMetric {
   sessionId: string;
@@ -71,7 +76,7 @@ class PlaybackMetricsCollector {
     return session.timeToFirstFrameMs;
   }
 
-  public recordStrategy(sessionId: string, strategy: PlaybackStrategyResult): void {
+  public recordStrategy(sessionId: string, strategy: PlaybackStrategySnapshot): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
 

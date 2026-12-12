@@ -168,7 +168,6 @@ describe('Smart Multi-Version Selector & Keyboard Shortcuts', () => {
       expect(keys).toContain('c');
       expect(keys).toContain('a');
       expect(keys).toContain('s');
-      expect(keys).toContain('d');
     });
 
     it('correctly maps and dispatches key events to playback action handlers', () => {
@@ -184,7 +183,6 @@ describe('Smart Multi-Version Selector & Keyboard Shortcuts', () => {
         toggleAudioTracks: jest.fn(),
         toggleLock: jest.fn(),
         toggleStats: jest.fn(),
-        toggleDanmaku: jest.fn(),
         addBookmark: jest.fn(),
         onBack: jest.fn(),
       };
@@ -222,10 +220,6 @@ describe('Smart Multi-Version Selector & Keyboard Shortcuts', () => {
       // S -> stats
       expect(handlePlaybackKeyEvent('s', handlers).handled).toBe(true);
       expect(handlers.toggleStats).toHaveBeenCalledTimes(1);
-
-      // D -> danmaku
-      expect(handlePlaybackKeyEvent('d', handlers).handled).toBe(true);
-      expect(handlers.toggleDanmaku).toHaveBeenCalledTimes(1);
 
       // B -> bookmark
       expect(handlePlaybackKeyEvent('b', handlers).handled).toBe(true);
