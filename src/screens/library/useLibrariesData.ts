@@ -637,8 +637,11 @@ export function useLibrariesData({
     items.length,
   ]);
 
+  const customDirReqIdRef = useRef(0);
+
   const loadCustomDirectory = useCallback(
     async (sourceId: string, dirPath: string) => {
+      const reqId = ++customDirReqIdRef.current;
       const provider = mediaSourceManager.getProvider(sourceId);
       if (!provider) {
         setCustomItems([]);
@@ -648,13 +651,17 @@ export function useLibrariesData({
       setIsCustomLoading(true);
       try {
         const result = await provider.getDirectory(dirPath);
+        if (reqId !== customDirReqIdRef.current) return;
         setCustomItems(result.items);
       } catch (err: unknown) {
+        if (reqId !== customDirReqIdRef.current) return;
         const msg = err instanceof Error ? err.message : '网络连接超时';
         showError(`读取目录失败: ${msg}`);
         setCustomItems([]);
       } finally {
-        setIsCustomLoading(false);
+        if (reqId === customDirReqIdRef.current) {
+          setIsCustomLoading(false);
+        }
       }
     },
     [showError]
@@ -702,7 +709,7 @@ export function useLibrariesData({
       try {
         const streamInfo = await provider.getStreamInfo(mediaItem.id, mediaItem.path);
         const videoSiblings = customItems.filter(
-          (it) => it.type === 'video' || it.type === 'episode'
+          (it) => !it.isFolder && (it.type === 'video' || it.type === 'episode' || it.type === 'movie')
         );
         onPlayUnifiedMedia?.(mediaItem, streamInfo.url, streamInfo.headers, videoSiblings);
       } catch (err: unknown) {
@@ -717,7 +724,7 @@ export function useLibrariesData({
     (mediaItem: UnifiedMediaItem) => {
       if (onSelectUnifiedMedia) {
         const videoSiblings = customItems.filter(
-          (it) => it.type === 'video' || it.type === 'episode'
+          (it) => !it.isFolder && (it.type === 'video' || it.type === 'episode' || it.type === 'movie')
         );
         onSelectUnifiedMedia(mediaItem, videoSiblings);
         return;

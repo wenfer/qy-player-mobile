@@ -8,11 +8,11 @@ import { RootNavigator } from './src/navigation';
 import { getCurrentThemeColors, useAppTheme } from './src/theme';
 import { debugLogger, installDebugLogger } from './src/services/diagnostics/debug-logger';
 import { APP_SDK_INFO, APP_VERSION } from './src/core/constants/version';
-import {
-  appDomain,
-  playbackDomain,
-  sourceDomain,
-} from './src/stores';
+import { useAuthStore } from './src/stores/auth-store';
+import { useLicenseStore } from './src/stores/license-store';
+import { usePlaybackSettingsStore } from './src/services/storage/playback-settings';
+import { CustomSourceStorageService } from './src/services/storage/storage-service';
+import { useMusicSourceStore } from './src/services/music-source/music-source-store';
 import { LxScriptSandboxWebView } from './src/components/music/LxScriptSandboxWebView';
 
 installDebugLogger();
@@ -102,11 +102,11 @@ export default function App() {
 
   useEffect(() => {
     debugLogger.setRuntimeSnapshotProvider(() => {
-      const { activeServer, servers } = sourceDomain.useAuthStore.getState();
-      const licenseStatus = appDomain.useLicenseStore.getState().status;
-      const playback = playbackDomain.getPlaybackPreferencesSnapshot();
-      const customSources = sourceDomain.CustomSourceStorageService.getCustomSources();
-      const musicSources = sourceDomain.useMusicSourceStore.getState().sources;
+      const { activeServer, servers } = useAuthStore.getState();
+      const licenseStatus = useLicenseStore.getState().status;
+      const playback = usePlaybackSettingsStore.getState();
+      const customSources = CustomSourceStorageService.getCustomSources();
+      const musicSources = useMusicSourceStore.getState().sources;
       const { width, height } = Dimensions.get('window');
 
       return {

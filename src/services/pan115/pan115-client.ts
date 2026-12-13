@@ -116,6 +116,20 @@ export class Pan115Client {
     return this.cookies;
   }
 
+  public reloadFromStorage(): void {
+    this.cookies = deobfuscateCredential(pan115Storage.getString(STORAGE_KEYS.COOKIES) || '');
+    const cachedUser = pan115Storage.getString(STORAGE_KEYS.USER_INFO);
+    if (cachedUser) {
+      try {
+        this.currentUser = JSON.parse(cachedUser);
+      } catch {
+        this.currentUser = null;
+      }
+    } else {
+      this.currentUser = null;
+    }
+  }
+
   public setCookies(cookies: string): void {
     this.cookies = cookies.trim();
     pan115Storage.setString(STORAGE_KEYS.COOKIES, obfuscateCredential(this.cookies));

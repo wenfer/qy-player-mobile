@@ -1,5 +1,6 @@
 import { MutableRefObject, useEffect, useRef } from 'react';
 import { AppState, BackHandler } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { JellyfinClient, JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { debugLogger } from '../../services/diagnostics/debug-logger';
@@ -55,7 +56,6 @@ export function usePlaybackLifecycle({
   streamMode,
   playSessionId,
   hasCustomStreamUrl,
-  duration,
   isScreenLocked,
   isAudioOnly,
   isInPiP,
@@ -93,10 +93,12 @@ export function usePlaybackLifecycle({
     initialStartPositionSecRef.current = initialStartPositionSec;
   });
 
-  // Dedicated Orientation Lock Effect (runs strictly on mount & unmount)
+  // Dedicated KeepAwake & Orientation Lock Effect (runs strictly on mount & unmount for all sources)
   useEffect(() => {
+    void activateKeepAwakeAsync('video-player').catch(() => {});
     VideoPlaybackService.lockLandscape();
     return () => {
+      void deactivateKeepAwake('video-player').catch(() => {});
       VideoPlaybackService.lockPortrait();
     };
   }, []);
@@ -127,14 +129,14 @@ export function usePlaybackLifecycle({
       ) {
         onPauseRef.current();
         if (currentTimeRef.current > 0) {
-          setRecentPlaybackProgress(itemId, currentTimeRef.current, duration);
+          setRecentPlaybackProgress(itemId, currentTimeRef.current, durationRef.current);
         }
       }
     });
     return () => {
       sub.remove();
     };
-  }, [currentTimeRef, duration, itemId]);
+  }, [currentTimeRef, durationRef, itemId]);
 
   // Initialize Playback Service, QoS metrics, and KeepAwake
   useEffect(() => {
@@ -160,7 +162,7 @@ export function usePlaybackLifecycle({
     });
 
     const currentItem = itemRef.current;
-    if (client && !hasCustomStreamUrl && 'MediaSources' in currentItem) {
+    if (client && !hasCustomStreamUrl && 'Id' in currentItem && !('sourceType' in currentItem)) {
       const service = new VideoPlaybackService({
         client,
         item: currentItem as JellyfinItem,

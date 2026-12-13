@@ -1,0 +1,125 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_checks:
+        description: 'Skip typecheck/lint/test before building'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        if: ${{ !inputs.skip_checks }}
+        run: pnpm typecheck
+
+      - name: ESLint check
+        if: ${{ !inputs.skip_checks }}
+        run: pnpm lint
+
+      - name: Jest test suite
+        if: ${{ !inputs.skip_checks }}
+        run: pnpm test --ci
+
+      - name: Read version metadata
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          VERSION_CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Expo Prebuild (Android)
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build Android Release APK
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Re-sign APK with custom release keystore (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/release.keystore
+            APKSIGNER=$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+            "$APKSIGNER" sign \
+              --ks /tmp/release.keystore \
+              --ks-pass env:KEYSTORE_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASS \
+              --out "${APK_PATH}.signed" \
+              "$APK_PATH"
+            mv "${APK_PATH}.signed" "$APK_PATH"
+            rm -f /tmp/release.keystore
+            echo "Re-signed APK using custom release keystore."
+          else
+            echo "ANDROID_KEYSTORE_BASE64 not set; keeping Expo default release signing."
+          fi
+
+      - name: Package APK & record checksum
+        run: |
+          mkdir -p dist
+          OUT_APK="dist/qy-player-v${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.version_code }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$OUT_APK"
+          SIZE_MB=$(du -h "$OUT_APK" | cut -f1)
+          SHA256=$(sha256sum "$OUT_APK" | cut -d' ' -f1)
+          {
+            echo "### Android APK Build Summary"
+            echo "- **Version**: \`${{ steps.meta.outputs.version }}\` (Build \`${{ steps.meta.outputs.version_code }}\`)"
+            echo "- **File**: \`${OUT_APK}\` (${SIZE_MB})"
+            echo "- **SHA-256**: \`${SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qy-player-android-v${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.version_code }}
+          path: dist/*.apk
+          retention-days: 30
+          if-no-files-found: error

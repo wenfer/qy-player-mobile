@@ -12,15 +12,11 @@ import {
   LibrarySourceTabMode,
 } from '../screens/library/LibrariesScreen';
 import { MusicScreen } from '../screens/music/MusicScreen';
-import { Pan115PlayPayload } from '../services/playback/playable-media';
+import { MediaDetailTarget, PlayMediaRequest } from '../services/playback/playable-media';
 import { resolveLibraryOpenTarget } from '../core/utils/media-navigation-helpers';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { UnifiedSourceManagerModal } from '../components/media-source/UnifiedSourceManagerModal';
 import { MiniPlayer } from '../components/player/MiniPlayer';
-import { JellyfinItem } from '../services/api/jellyfin-client';
-import { UnifiedMediaItem } from '../services/media-source/types';
-import { DownloadItem } from '../services/storage/download-store';
-import { LocalVideoFile } from '../services/playback/local-video-helper';
 import { ThemeColors, useAppTheme } from '../theme';
 
 const Tab = createBottomTabNavigator();
@@ -31,33 +27,15 @@ const LibrariesTabScene: React.FC<LibrariesScreenProps> = (props) => {
 };
 
 interface MainTabNavigatorProps {
-  onSelectMedia: (item: JellyfinItem) => void;
-  onSelectUnifiedMedia?: (
-    item: UnifiedMediaItem,
-    seriesEpisodes?: UnifiedMediaItem[]
-  ) => void;
-  onPlayMedia?: (item: JellyfinItem) => void;
+  onOpenDetail: (target: MediaDetailTarget) => void;
+  onPlayRequest: (request: PlayMediaRequest) => void;
   onAddNewServer?: () => void;
-  onPlay115Video?: (payload: Pan115PlayPayload) => void;
-  onPlayUnifiedMedia?: (
-    item: UnifiedMediaItem,
-    streamUrl?: string,
-    headers?: Record<string, string>,
-    seriesEpisodes?: UnifiedMediaItem[]
-  ) => void;
-  onPlayOffline?: (item: DownloadItem) => void;
-  onPlayLocalVideo?: (video: LocalVideoFile) => void;
 }
 
 export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
-  onSelectMedia,
-  onSelectUnifiedMedia,
-  onPlayMedia,
+  onOpenDetail,
+  onPlayRequest,
   onAddNewServer,
-  onPlay115Video,
-  onPlayUnifiedMedia,
-  onPlayOffline,
-  onPlayLocalVideo,
 }) => {
   const { colors, isDark, reduceTransparency } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -123,14 +101,24 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       >
         {({ navigation }) => (
           <HomeScreen
-            onSelectMedia={onSelectMedia}
-            onSelectUnifiedMedia={onSelectUnifiedMedia}
-            onPlayMedia={onPlayMedia}
+            onSelectMedia={(item) => onOpenDetail({ kind: 'server', item })}
+            onSelectUnifiedMedia={(item, seriesEpisodes) =>
+              onOpenDetail({ kind: 'unified', item, seriesEpisodes })
+            }
+            onPlayMedia={(item) => onPlayRequest({ kind: 'server', item })}
             onAddNewServer={onAddNewServer}
             onOpenSourceCenter={() => openSourceCenter()}
-            onPlayUnifiedMedia={onPlayUnifiedMedia}
-            onPlayOffline={onPlayOffline}
-            onPlayLocalVideo={onPlayLocalVideo}
+            onPlayUnifiedMedia={(item, customStreamUrl, customHeaders, seriesEpisodes) =>
+              onPlayRequest({
+                kind: 'unified',
+                item,
+                customStreamUrl,
+                customHeaders,
+                seriesEpisodes,
+              })
+            }
+            onPlayOffline={(download) => onPlayRequest({ kind: 'offline', download })}
+            onPlayLocalVideo={(video) => onPlayRequest({ kind: 'local', video })}
             onOpenLibraries={(lib) => {
               const target = resolveLibraryOpenTarget(lib);
               if (target.targetTab === 'MusicTab') {
@@ -170,11 +158,21 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       >
         {() => (
           <LibrariesTabScene
-            onSelectMedia={onSelectMedia}
-            onSelectUnifiedMedia={onSelectUnifiedMedia}
-            onPlayMedia={onPlayMedia}
-            onPlay115Video={onPlay115Video}
-            onPlayUnifiedMedia={onPlayUnifiedMedia}
+            onSelectMedia={(item) => onOpenDetail({ kind: 'server', item })}
+            onSelectUnifiedMedia={(item, seriesEpisodes) =>
+              onOpenDetail({ kind: 'unified', item, seriesEpisodes })
+            }
+            onPlayMedia={(item) => onPlayRequest({ kind: 'server', item })}
+            onPlay115Video={(payload) => onPlayRequest({ kind: 'pan115', payload })}
+            onPlayUnifiedMedia={(item, customStreamUrl, customHeaders, seriesEpisodes) =>
+              onPlayRequest({
+                kind: 'unified',
+                item,
+                customStreamUrl,
+                customHeaders,
+                seriesEpisodes,
+              })
+            }
             initialMode={librariesMode}
             initialLibraryId={selectedLibraryId}
             onOpenSourceCenter={() => openSourceCenter({ initialTab: 'add' })}
@@ -214,11 +212,11 @@ export const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({
       >
         {() => (
           <SettingsScreen
-            onSelectMedia={onSelectMedia}
-            onSelectUnifiedMedia={onSelectUnifiedMedia}
-            onPlayMedia={onPlayMedia}
-            onPlayOffline={onPlayOffline}
-            onPlayLocalVideo={onPlayLocalVideo}
+            onSelectMedia={(item) => onOpenDetail({ kind: 'server', item })}
+            onSelectUnifiedMedia={(item) => onOpenDetail({ kind: 'unified', item })}
+            onPlayMedia={(item) => onPlayRequest({ kind: 'server', item })}
+            onPlayOffline={(download) => onPlayRequest({ kind: 'offline', download })}
+            onPlayLocalVideo={(video) => onPlayRequest({ kind: 'local', video })}
             onOpenSourceCenter={() => openSourceCenter()}
           />
         )}

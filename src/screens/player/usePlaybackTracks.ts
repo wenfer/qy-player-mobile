@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ISO639_1, OnLoadData, TextTrackType } from 'react-native-video';
+import { OnLoadData } from 'react-native-video';
 import { JellyfinClient, JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { SubtitleTrackOption } from '../../components/player/PlayerControls';
@@ -25,23 +25,13 @@ import {
 } from '../../services/playback/local-subtitle-helper';
 import { guardProFeature } from '../../stores/license-store';
 
-function toIso639_1(lang?: string): ISO639_1 {
-  const normalized = (lang || '').toLowerCase().trim();
-  if (
-    !normalized ||
-    normalized.startsWith('zh') ||
-    ['chi', 'zho', 'chs', 'cht', 'cmn'].includes(normalized)
-  ) {
-    return 'zh';
+function isSameOrigin(targetUrl: string, baseUrl?: string): boolean {
+  if (!baseUrl) return false;
+  try {
+    return new URL(targetUrl).origin.toLowerCase() === new URL(baseUrl).origin.toLowerCase();
+  } catch {
+    return false;
   }
-  if (normalized.startsWith('en') || normalized === 'eng') return 'en';
-  if (normalized.startsWith('ja') || normalized === 'jpn') return 'ja';
-  if (normalized.startsWith('ko') || normalized === 'kor') return 'ko';
-  if (normalized.startsWith('fr') || ['fre', 'fra'].includes(normalized)) return 'fr';
-  if (normalized.startsWith('de') || ['ger', 'deu'].includes(normalized)) return 'de';
-  if (normalized.startsWith('es') || normalized === 'spa') return 'es';
-  if (normalized.startsWith('ru') || normalized === 'rus') return 'ru';
-  return 'zh';
 }
 
 export interface UsePlaybackTracksParams {
@@ -50,6 +40,7 @@ export interface UsePlaybackTracksParams {
   seriesKey?: string;
   client: JellyfinClient | null;
   effectiveMediaSourceId: string;
+  customHeaders?: Record<string, string>;
   currentTimeRef: React.MutableRefObject<number>;
   onPrepareReloadResume: (resumeAtSeconds: number) => void;
   showInfo: (msg: string) => void;
@@ -66,8 +57,7 @@ export function usePlaybackTracks({
   seriesKey,
   client,
   effectiveMediaSourceId,
-  currentTimeRef,
-  onPrepareReloadResume,
+  customHeaders,
   showInfo,
   showSuccess,
   showError,
@@ -79,6 +69,7 @@ export function usePlaybackTracks({
     fontSize: subtitleFontSize,
     bottomPadding: subtitleBottomPadding,
     opacity: subtitleOpacity,
+    backgroundStyle: subtitleBackgroundStyle,
     subtitlesFollowVideo,
   } = useSubtitleSettingsStore();
 
@@ -203,11 +194,129 @@ export function usePlaybackTracks({
   const [secondarySubtitleCues, setSecondarySubtitleCues] = useState<SubtitleCue[]>([]);
   const [secondarySubtitleLabel, setSecondarySubtitleLabel] = useState<string | undefined>(undefined);
 
+  // Primary Subtitle Overlay fallback (external / local / undetected server text tracks)
+  const [engineReportedForItemId, setEngineReportedForItemId] = useState<string | null>(null);
+  const [primaryCueState, setPrimaryCueState] = useState<{ key: string; cues: SubtitleCue[] }>({
+    key: '',
+    cues: [],
+  });
+  const primarySubtitleReqIdRef = useRef(0);
+
+  const selectedSubtitleTrack = useMemo(
+    () => (selectedSubtitleIndex >= 0 ? subtitles.find((t) => t.index === selectedSubtitleIndex) : undefined),
+    [subtitles, selectedSubtitleIndex]
+  );
+
+  const primaryTrackLoadKey = useMemo(() => {
+    if (
+      selectedSubtitleIndex < 0 ||
+      !selectedSubtitleTrack ||
+      selectedSubtitleTrack.nativeIndex !== undefined
+    ) {
+      return null;
+    }
+
+    const isExplicitExternal = Boolean(
+      selectedSubtitleTrack.externalUri ||
+        selectedSubtitleTrack.externalUrl ||
+        selectedSubtitleTrack.isExternal
+    );
+    if (!isExplicitExternal && engineReportedForItemId !== itemId) {
+      return null;
+    }
+
+    const codec = (selectedSubtitleTrack.codec || '').toLowerCase();
+    const isImageSubtitle = ['pgssub', 'dvdsub', 'dvbsub', 'vobsub', 'hdmv_pgs_subtitle'].includes(
+      codec
+    );
+    if (isImageSubtitle && !selectedSubtitleTrack.externalUri && !selectedSubtitleTrack.externalUrl) {
+      return null;
+    }
+
+    return `${itemId}:${selectedSubtitleTrack.index}:${selectedSubtitleTrack.externalUri || selectedSubtitleTrack.externalUrl || selectedSubtitleTrack.streamIndex || ''}`;
+  }, [engineReportedForItemId, itemId, selectedSubtitleIndex, selectedSubtitleTrack]);
+
+  const primarySubtitleCues =
+    primaryTrackLoadKey && primaryCueState.key === primaryTrackLoadKey ? primaryCueState.cues : [];
+
+  useEffect(() => {
+    const reqId = ++primarySubtitleReqIdRef.current;
+    if (!primaryTrackLoadKey || !selectedSubtitleTrack) {
+      return;
+    }
+
+    const loadPrimarySubtitle = async () => {
+      try {
+        let rawText = '';
+        let formatHint = selectedSubtitleTrack.codec || 'srt';
+
+        if (selectedSubtitleTrack.externalUri) {
+          rawText = await readLocalSubtitleContent(selectedSubtitleTrack.externalUri);
+          formatHint = selectedSubtitleTrack.title || 'srt';
+        } else if (selectedSubtitleTrack.externalUrl) {
+          const url = selectedSubtitleTrack.externalUrl.startsWith('http')
+            ? selectedSubtitleTrack.externalUrl
+            : client?.baseUrl
+              ? `${client.baseUrl}${selectedSubtitleTrack.externalUrl.startsWith('/') ? '' : '/'}${selectedSubtitleTrack.externalUrl}`
+              : selectedSubtitleTrack.externalUrl;
+          const headers: Record<string, string> = {
+            ...(customHeaders || {}),
+            ...(client?.accessToken && isSameOrigin(url, client.baseUrl)
+              ? { 'X-Emby-Token': client.accessToken }
+              : {}),
+          };
+          const resp = await fetch(url, {
+            headers: Object.keys(headers).length > 0 ? headers : undefined,
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          rawText = await resp.text();
+          formatHint = selectedSubtitleTrack.codec || url;
+        } else if (selectedSubtitleTrack.streamIndex !== undefined && client) {
+          const subUrl = client.getSubtitleStreamUrl(
+            itemId,
+            effectiveMediaSourceId,
+            selectedSubtitleTrack.streamIndex,
+            'srt'
+          );
+          const resp = await fetch(subUrl, {
+            headers: client.accessToken ? { 'X-Emby-Token': client.accessToken } : undefined,
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          rawText = await resp.text();
+          formatHint = 'srt';
+        }
+
+        if (reqId !== primarySubtitleReqIdRef.current) return;
+        if (!rawText) {
+          setPrimaryCueState({ key: primaryTrackLoadKey, cues: [] });
+          return;
+        }
+        const parsed = parseSubtitleCues(rawText, formatHint);
+        if (reqId !== primarySubtitleReqIdRef.current) return;
+        setPrimaryCueState({ key: primaryTrackLoadKey, cues: parsed });
+      } catch {
+        if (reqId === primarySubtitleReqIdRef.current) {
+          setPrimaryCueState({ key: primaryTrackLoadKey, cues: [] });
+        }
+      }
+    };
+
+    void loadPrimarySubtitle();
+  }, [
+    primaryTrackLoadKey,
+    selectedSubtitleTrack,
+    client,
+    itemId,
+    effectiveMediaSourceId,
+    customHeaders,
+  ]);
+
   // Re-resolve default subtitle & audio track when active media item changes (e.g. next episode)
   useEffect(() => {
     if (lastItemIdRef.current !== itemId) {
       lastItemIdRef.current = itemId;
       userSelectedSubtitleRef.current = false;
+      primarySubtitleReqIdRef.current += 1;
       setDynamicTextTracks([]);
       setDynamicAudioTracks([]);
       setSubtitleDelay(0);
@@ -235,36 +344,37 @@ export function usePlaybackTracks({
     }
   }, [itemId, itemSubtitles, subtitleSettings, itemAudioTracks, seriesKey]);
 
-  const externalTextTracks = useMemo(() => {
-    const ext = subtitles
-      .filter((t) => Boolean(t.externalUri))
-      .map((t) => ({
-        title: t.title,
-        language: toIso639_1(t.language),
-        type: t.mimeType === 'text/vtt' ? TextTrackType.VTT : TextTrackType.SUBRIP,
-        uri: t.externalUri!,
-      }));
-    return ext.length > 0 ? ext : undefined;
-  }, [subtitles]);
+  // All external/local subtitles are rendered via DualSubtitleOverlay (primary) without reloading <Video>
+  const externalTextTracks = undefined;
+
+  const syncEngineTextTracks = useCallback(
+    (detected?: { index?: number; title?: string; language?: string; selected?: boolean }[]) => {
+      setEngineReportedForItemId(itemId);
+      if (!detected || detected.length === 0) return;
+      const baseTracks = subtitlesRef.current.length > 0 ? subtitlesRef.current : itemSubtitles;
+      const merged = mergeTextTracks(detected, baseTracks);
+      setDynamicTextTracks(merged);
+      if (!userSelectedSubtitleRef.current) {
+        const seriesPref = seriesKey
+          ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
+          : undefined;
+        const bestIdx = resolveSmartSubtitleTrack(merged, {
+          seriesPref,
+          subtitleSettings,
+        });
+        if (bestIdx >= 0) {
+          setSelectedSubtitleIndex(bestIdx);
+        }
+      }
+    },
+    [itemId, itemSubtitles, seriesKey, subtitleSettings]
+  );
 
   const syncEngineTracksOnLoad = useCallback(
     (data: OnLoadData) => {
+      setEngineReportedForItemId(itemId);
       if (data.textTracks && data.textTracks.length > 0) {
-        const baseTracks = subtitlesRef.current.length > 0 ? subtitlesRef.current : itemSubtitles;
-        const merged = mergeTextTracks(data.textTracks, baseTracks);
-        setDynamicTextTracks(merged);
-        if (!userSelectedSubtitleRef.current) {
-          const seriesPref = seriesKey
-            ? useTrackMemoryStore.getState().getSeriesPreference(seriesKey)
-            : undefined;
-          const bestIdx = resolveSmartSubtitleTrack(merged, {
-            seriesPref,
-            subtitleSettings,
-          });
-          if (bestIdx >= 0) {
-            setSelectedSubtitleIndex(bestIdx);
-          }
-        }
+        syncEngineTextTracks(data.textTracks);
       }
 
       if (data.audioTracks && data.audioTracks.length > 0) {
@@ -289,7 +399,7 @@ export function usePlaybackTracks({
         }
       }
     },
-    [itemSubtitles, seriesKey, subtitleSettings]
+    [itemId, syncEngineTextTracks, seriesKey]
   );
 
   const handleApplyOnlineSubtitle = useCallback(
@@ -306,26 +416,21 @@ export function usePlaybackTracks({
         return;
       }
 
-      if (track.externalUri && currentTimeRef.current > 0) {
-        onPrepareReloadResume(Math.max(0, currentTimeRef.current));
-      }
-      const resolvedIndex = track.index === 999 ? base.length : track.index;
+      const nextIndex = base.reduce((max, t) => Math.max(max, t.index), -1) + 1;
+      const resolvedIndex = track.index === 999 ? nextIndex : track.index;
       setDynamicTextTracks([...base, { ...track, index: resolvedIndex }]);
       setSelectedSubtitleIndex(resolvedIndex);
       userSelectedSubtitleRef.current = true;
     },
-    [currentTimeRef, onPrepareReloadResume]
+    []
   );
 
   const handleImportLocalSubtitle = useCallback(async () => {
     try {
       const file = await pickLocalSubtitleFile();
       if (!file) return;
-      if (currentTimeRef.current > 0) {
-        onPrepareReloadResume(Math.max(0, currentTimeRef.current));
-      }
       const base = subtitlesRef.current;
-      const newIndex = base.length;
+      const newIndex = base.reduce((max, t) => Math.max(max, t.index), -1) + 1;
       const newOption: SubtitleTrackOption = {
         index: newIndex,
         title: `[本地] ${file.name}`,
@@ -343,7 +448,7 @@ export function usePlaybackTracks({
       const msg = err instanceof Error ? err.message : '选择字幕失败';
       showError(msg);
     }
-  }, [currentTimeRef, onPrepareReloadResume, showError, showSuccess]);
+  }, [showError, showSuccess]);
 
   const handleSelectSecondarySubtitle = useCallback(
     async (index: number) => {
@@ -423,8 +528,11 @@ export function usePlaybackTracks({
     subtitleFontSize,
     subtitleBottomPadding,
     subtitleOpacity,
+    subtitleBackgroundStyle,
     subtitles,
     selectedSubtitleIndex,
+    selectedSubtitleTrack,
+    primarySubtitleCues,
     handleSelectSubtitle,
     externalTextTracks,
     subtitleDelay,
@@ -437,6 +545,7 @@ export function usePlaybackTracks({
     secondarySubtitleCues,
     secondarySubtitleLabel,
     syncEngineTracksOnLoad,
+    syncEngineTextTracks,
     handleApplyOnlineSubtitle,
     handleImportLocalSubtitle,
     handleSelectSecondarySubtitle,

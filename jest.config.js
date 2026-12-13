@@ -23,6 +23,7 @@ module.exports = {
     '^expo-media-library$': '<rootDir>/src/__mocks__/expo-media-library.ts',
     '^expo-media-library/(.*)$': '<rootDir>/src/__mocks__/expo-media-library.ts',
     '^expo-secure-store$': '<rootDir>/src/__mocks__/expo-secure-store.ts',
+    '^expo-crypto$': '<rootDir>/src/__mocks__/expo-crypto.ts',
     '\\.(png|jpg|jpeg|webp|svg)$': '<rootDir>/src/__mocks__/asset-mock.ts',
     '^react-native-webview$': '<rootDir>/src/__mocks__/react-native-webview.ts',
     '^@preeternal/react-native-cookie-manager$': '<rootDir>/src/__mocks__/cookie-manager.ts',

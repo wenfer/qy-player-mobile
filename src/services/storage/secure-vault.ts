@@ -3,6 +3,7 @@
  * The 32-byte XSalsa20-Poly1305 key is never written to MMKV or AsyncStorage.
  */
 
+import * as ExpoCrypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
 import { decodeBase64Url, encodeBase64Url } from '../license/crypto-utils';
@@ -12,23 +13,23 @@ export const VAULT_MASTER_KEY_ALIAS = 'qy_vault_master_key_v1';
 let cachedMasterKey: Uint8Array | null = null;
 let hydratingPromise: Promise<Uint8Array> | null = null;
 
-function ensureNaclPrng(): void {
+function getSecureRandomBytes(length: number): Uint8Array {
+  if (typeof ExpoCrypto.getRandomBytes === 'function') {
+    return ExpoCrypto.getRandomBytes(length);
+  }
   const cryptoObj = (
     globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }
   ).crypto;
   if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
-    return;
+    const out = new Uint8Array(length);
+    cryptoObj.getRandomValues(out);
+    return out;
   }
-  nacl.setPRNG((out, n) => {
-    for (let i = 0; i < n; i++) {
-      out[i] = Math.floor(Math.random() * 256) & 0xff;
-    }
-  });
+  throw new Error('No cryptographic random number generator available');
 }
 
 function generateMasterKey(): Uint8Array {
-  ensureNaclPrng();
-  return nacl.randomBytes(nacl.secretbox.keyLength);
+  return getSecureRandomBytes(nacl.secretbox.keyLength);
 }
 
 function decodeValidKey(encoded: string | null | undefined): Uint8Array | null {
@@ -62,13 +63,9 @@ export async function ensureSecureVaultReady(): Promise<Uint8Array> {
       }
 
       const freshKey = generateMasterKey();
-      cachedMasterKey = freshKey;
       await SecureStore.setItemAsync(VAULT_MASTER_KEY_ALIAS, encodeBase64Url(freshKey));
+      cachedMasterKey = freshKey;
       return freshKey;
-    } catch {
-      const fallbackKey = generateMasterKey();
-      cachedMasterKey = fallbackKey;
-      return fallbackKey;
     } finally {
       hydratingPromise = null;
     }
@@ -77,31 +74,46 @@ export async function ensureSecureVaultReady(): Promise<Uint8Array> {
   return hydratingPromise;
 }
 
-export function getCachedMasterKey(): Uint8Array {
+export function tryGetCachedMasterKey(): Uint8Array | null {
   if (cachedMasterKey) {
     return cachedMasterKey;
   }
 
+  let syncExisting: string | null = null;
   try {
-    const syncExisting = SecureStore.getItem(VAULT_MASTER_KEY_ALIAS);
-    const parsed = decodeValidKey(syncExisting);
-    if (parsed) {
-      cachedMasterKey = parsed;
-      return parsed;
-    }
+    syncExisting = SecureStore.getItem(VAULT_MASTER_KEY_ALIAS);
   } catch {
-    // Synchronous SecureStore access can throw on unsupported environments
+    return null;
+  }
+
+  const parsed = decodeValidKey(syncExisting);
+  if (parsed) {
+    cachedMasterKey = parsed;
+    return parsed;
+  }
+
+  if (syncExisting !== null && syncExisting !== undefined) {
+    // Do not overwrite an existing non-null entry if unexpected; only generate when genuinely absent
+    return null;
   }
 
   const freshKey = generateMasterKey();
-  cachedMasterKey = freshKey;
   const encoded = encodeBase64Url(freshKey);
   try {
     SecureStore.setItem(VAULT_MASTER_KEY_ALIAS, encoded);
+    cachedMasterKey = freshKey;
+    return freshKey;
   } catch {
-    void SecureStore.setItemAsync(VAULT_MASTER_KEY_ALIAS, encoded).catch(() => {});
+    return null;
   }
-  return freshKey;
+}
+
+export function getCachedMasterKey(): Uint8Array {
+  const key = tryGetCachedMasterKey();
+  if (!key) {
+    throw new Error('Secure vault master key is unavailable');
+  }
+  return key;
 }
 
 export function clearSecureVaultForTests(): void {
@@ -110,6 +122,5 @@ export function clearSecureVaultForTests(): void {
 }
 
 export function generateRandomNonce(): Uint8Array {
-  ensureNaclPrng();
-  return nacl.randomBytes(nacl.secretbox.nonceLength);
+  return getSecureRandomBytes(nacl.secretbox.nonceLength);
 }

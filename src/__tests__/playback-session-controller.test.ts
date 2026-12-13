@@ -205,6 +205,20 @@ describe('Phase 2 Unification: PlayMediaRequest, PlaybackSessionController & Pan
       expect(unifiedCfg.streamUrl).toBe('https://alist.local/d/movie.mkv');
       expect(unifiedCfg.headers).toEqual({ Authorization: 'Bearer xyz' });
       expect(unifiedCfg.canFallbackToTranscode).toBe(false);
+
+      const serverItemWithoutMediaSources: JellyfinItem = {
+        Id: 'm2',
+        Name: 'No Preloaded Sources',
+        Type: 'Movie',
+      };
+      const noSourcesCfg = resolvePlaybackStreamConfig({
+        item: serverItemWithoutMediaSources,
+        client,
+        mediaSourceId: 'm2',
+        qualityPreset: getQualityPresetById('direct'),
+        playSessionId: 'sess_3',
+      });
+      expect(noSourcesCfg.canFallbackToTranscode).toBe(true);
     });
 
     it('allows direct-to-transcode fallback once for server streams, then terminates on repeat error', () => {

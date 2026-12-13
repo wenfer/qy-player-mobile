@@ -48,6 +48,8 @@ export interface PlayerControlsProps {
   subtitle?: string;
   isPlaying: boolean;
   isBuffering: boolean;
+  bufferedSeconds?: number; // ahead buffer in seconds
+  loadingSpeedText?: string; // formatted loading/buffering speed
   currentTime: number; // in seconds
   duration: number; // in seconds
   streamMode: PlaybackStreamMode;
@@ -147,6 +149,8 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   subtitle,
   isPlaying,
   isBuffering,
+  bufferedSeconds = 0,
+  loadingSpeedText,
   currentTime,
   duration,
   streamMode,
@@ -504,6 +508,12 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   const activeTimeForBar =
     scrubTime !== null ? scrubTime : seekHud ? seekHud.targetTime : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (activeTimeForBar / duration) * 100)) : 0;
+  const bufferedPosition = Math.min(
+    duration,
+    Math.max(activeTimeForBar, currentTime + Math.max(0, bufferedSeconds))
+  );
+  const bufferedPercent =
+    duration > 0 ? Math.min(100, Math.max(progressPercent, (bufferedPosition / duration) * 100)) : 0;
 
   const scrubPreview = useMemo(() => {
     if (scrubTime === null || !onResolveScrubPreview) return null;
@@ -609,6 +619,19 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         <View style={styles.fastForwardHud} pointerEvents="none">
           <MaterialCommunityIcons name="play-speed" size={22} color="#FBBF24" />
           <Text style={styles.fastForwardText}>{`${fastForwardSpeed.toFixed(1)}x 快进`}</Text>
+        </View>
+      )}
+
+      {/* 4. Independent Center Buffering Indicator (Visible even when controls & seekbar are hidden) */}
+      {isBuffering && (
+        <View style={styles.independentBufferingContainer} pointerEvents="none">
+          <View style={styles.bufferingCircle}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.bufferingText}>缓冲中...</Text>
+            {loadingSpeedText ? (
+              <Text style={styles.bufferingSpeedText}>{loadingSpeedText}</Text>
+            ) : null}
+          </View>
         </View>
       )}
 
@@ -895,16 +918,6 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
               resetHideTimer={resetHideTimer}
             />
           )}
-
-          {/* Center Buffering Indicator Only (Playback buttons moved below progress bar) */}
-          {isBuffering && (
-            <View style={styles.centerContainer} pointerEvents="box-none">
-              <View style={styles.bufferingCircle}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.bufferingText}>缓冲中...</Text>
-              </View>
-            </View>
-          )}
             </>
           )}
 
@@ -971,6 +984,14 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     />
                   );
                 })}
+
+                {/* Buffered Progress Fill */}
+                {bufferedPercent > 0 && (
+                  <View
+                    style={[styles.seekBarBuffered, { width: `${bufferedPercent}%` }]}
+                    pointerEvents="none"
+                  />
+                )}
 
                 <View
                   style={[styles.seekBarFill, { width: `${progressPercent}%` }]}

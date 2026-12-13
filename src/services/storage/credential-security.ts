@@ -6,7 +6,7 @@
 
 import nacl from 'tweetnacl';
 import { decodeBase64Url, encodeBase64Url } from '../license/crypto-utils';
-import { generateRandomNonce, getCachedMasterKey } from './secure-vault';
+import { generateRandomNonce, getCachedMasterKey, tryGetCachedMasterKey } from './secure-vault';
 import { IKeyValueStorage } from './types';
 
 const SENSITIVE_KEY_PATTERNS = [
@@ -226,7 +226,11 @@ export function deobfuscateCredential(obfuscated: string, customSalt?: string): 
       }
       const nonce = packed.slice(0, nacl.secretbox.nonceLength);
       const box = packed.slice(nacl.secretbox.nonceLength);
-      const opened = nacl.secretbox.open(box, nonce, getCachedMasterKey());
+      const key = tryGetCachedMasterKey();
+      if (!key) {
+        return '';
+      }
+      const opened = nacl.secretbox.open(box, nonce, key);
       if (!opened) {
         return '';
       }

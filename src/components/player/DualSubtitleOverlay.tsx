@@ -1,6 +1,10 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SubtitleCue, findActiveSubtitleCue } from '../../services/playback/srt-parser';
+import {
+  SubtitleBackgroundStyle,
+  resolveSubtitleBackgroundColor,
+} from '../../services/storage/subtitle-settings';
 
 export interface DualSubtitleOverlayProps {
   cues: SubtitleCue[];
@@ -9,13 +13,14 @@ export interface DualSubtitleOverlayProps {
   fontSize?: number;
   bottomPadding?: number;
   opacity?: number;
+  backgroundStyle?: SubtitleBackgroundStyle;
   visible?: boolean;
+  variant?: 'primary' | 'secondary';
 }
 
 /**
- * Dual Subtitle Stacking Overlay
- * Renders a synchronized secondary subtitle line just above the native primary subtitle zone,
- * enabling side-by-side / top-and-bottom bilingual watching without UI collision.
+ * Subtitle Overlay (Primary fallback & Secondary Dual Subtitle Stacking)
+ * Renders synchronized subtitle cues above the video surface.
  */
 export const DualSubtitleOverlay: React.FC<DualSubtitleOverlayProps> = ({
   cues,
@@ -24,7 +29,9 @@ export const DualSubtitleOverlay: React.FC<DualSubtitleOverlayProps> = ({
   fontSize = 18,
   bottomPadding = 24,
   opacity = 1,
+  backgroundStyle = 'none',
   visible = true,
+  variant = 'secondary',
 }) => {
   const activeCue = useMemo(() => {
     if (!visible || !cues || cues.length === 0) return null;
@@ -35,9 +42,14 @@ export const DualSubtitleOverlay: React.FC<DualSubtitleOverlayProps> = ({
     return null;
   }
 
-  // Offset vertically above the primary subtitle track so both tracks stay cleanly stacked
-  const stackedBottomOffset = Math.max(48, bottomPadding + fontSize * 2.2);
-  const secondaryFontSize = Math.max(12, Math.round(fontSize * 0.85));
+  const isPrimary = variant === 'primary';
+  // Secondary track offsets vertically above the primary subtitle zone so both tracks stay cleanly stacked
+  const bottomOffset = isPrimary
+    ? Math.max(16, bottomPadding)
+    : Math.max(48, bottomPadding + fontSize * 2.2);
+  const resolvedFontSize = isPrimary ? fontSize : Math.max(12, Math.round(fontSize * 0.85));
+  const backgroundColor = resolveSubtitleBackgroundColor(backgroundStyle);
+  const hasBackground = backgroundStyle !== 'none';
 
   return (
     <View
@@ -45,18 +57,24 @@ export const DualSubtitleOverlay: React.FC<DualSubtitleOverlayProps> = ({
       style={[
         styles.container,
         {
-          bottom: stackedBottomOffset,
+          bottom: bottomOffset,
           opacity,
         },
       ]}
     >
-      <View style={styles.pillBox}>
+      <View
+        style={[
+          hasBackground ? styles.pillBox : styles.transparentBox,
+          { backgroundColor },
+        ]}
+      >
         <Text
           style={[
             styles.subtitleText,
+            isPrimary && styles.primarySubtitleText,
             {
-              fontSize: secondaryFontSize,
-              lineHeight: Math.round(secondaryFontSize * 1.35),
+              fontSize: resolvedFontSize,
+              lineHeight: Math.round(resolvedFontSize * 1.35),
             },
           ]}
         >
@@ -74,10 +92,14 @@ const styles = StyleSheet.create({
     right: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 18,
+    zIndex: 5,
+  },
+  transparentBox: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    maxWidth: '94%',
   },
   pillBox: {
-    backgroundColor: 'rgba(0, 0, 0, 0.42)',
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 3,
@@ -87,8 +109,11 @@ const styles = StyleSheet.create({
     color: '#FDE68A',
     fontWeight: '600',
     textAlign: 'center',
-    textShadowColor: 'rgba(0, 0, 0, 0.92)',
+    textShadowColor: 'rgba(0, 0, 0, 0.95)',
     textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    textShadowRadius: 6,
+  },
+  primarySubtitleText: {
+    color: '#FFFFFF',
   },
 });

@@ -13,7 +13,9 @@ import {
 import { JellyfinItem } from '../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../services/media-source/types';
 import {
+  DEFAULT_SUBTITLE_SETTINGS,
   SubtitleSettingsStorageService,
+  resolveSubtitleBackgroundColor,
   useSubtitleSettingsStore,
 } from '../services/storage/subtitle-settings';
 
@@ -253,6 +255,31 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
       expect(merged[0].language).toBe('chi');
       expect(resolveDefaultSubtitleIndex(merged)).toBe(0);
     });
+
+    it('preserves external subtitle tracks and nativeIndex when merging', () => {
+      const existing: SubtitleTrackOption[] = [
+        { index: 0, title: 'English', language: 'eng', isDefault: false, streamIndex: 2 },
+        {
+          index: 1,
+          title: '简体中文 (外挂)',
+          language: 'chi',
+          isDefault: true,
+          isExternal: true,
+          streamIndex: 3,
+          codec: 'srt',
+        },
+      ];
+      const detected = [{ index: 0, language: 'eng', selected: false }];
+
+      const merged = mergeTextTracks(detected, existing);
+      expect(merged).toHaveLength(2);
+      expect(merged[0].nativeIndex).toBe(0);
+      expect(merged[0].streamIndex).toBe(2);
+      expect(merged[1].title).toBe('简体中文 (外挂)');
+      expect(merged[1].nativeIndex).toBeUndefined();
+      expect(merged[1].isExternal).toBe(true);
+      expect(merged[1].streamIndex).toBe(3);
+    });
   });
 
   describe('Subtitle Settings Storage and Zustand Store', () => {
@@ -292,10 +319,19 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
       expect(useSubtitleSettingsStore.getState().bottomPadding).toBe(44);
       expect(SubtitleSettingsStorageService.getSettings().bottomPadding).toBe(44);
 
-      // Test opacity
-      store.setOpacity(0.85);
-      expect(useSubtitleSettingsStore.getState().opacity).toBe(0.85);
-      expect(SubtitleSettingsStorageService.getSettings().opacity).toBe(0.85);
+      // Test opacity (including 0.55) and background style
+      store.setOpacity(0.55);
+      expect(useSubtitleSettingsStore.getState().opacity).toBe(0.55);
+      expect(SubtitleSettingsStorageService.getSettings().opacity).toBe(0.55);
+
+      expect(DEFAULT_SUBTITLE_SETTINGS.backgroundStyle).toBe('none');
+      expect(resolveSubtitleBackgroundColor('none')).toBe('transparent');
+      expect(resolveSubtitleBackgroundColor('subtle')).toBe('rgba(0, 0, 0, 0.22)');
+      expect(resolveSubtitleBackgroundColor('translucent')).toBe('rgba(0, 0, 0, 0.45)');
+
+      store.setBackgroundStyle('subtle');
+      expect(useSubtitleSettingsStore.getState().backgroundStyle).toBe('subtle');
+      expect(SubtitleSettingsStorageService.getSettings().backgroundStyle).toBe('subtle');
 
       // Test subtitles follow video
       store.setSubtitlesFollowVideo(false);
@@ -308,6 +344,7 @@ describe('Default Subtitle Auto-Selection & Priority Engine', () => {
       expect(resetState.fontSize).toBe(18);
       expect(resetState.bottomPadding).toBe(24);
       expect(resetState.opacity).toBe(1.0);
+      expect(resetState.backgroundStyle).toBe('none');
       expect(resetState.subtitlesFollowVideo).toBe(true);
     });
   });

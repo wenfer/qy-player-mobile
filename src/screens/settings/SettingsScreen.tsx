@@ -14,12 +14,28 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useLicenseStore } from '../../stores/license-store';
+import { AuthStorageService } from '../../services/storage/storage-service';
+import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
+import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
 import {
-  appDomain,
-  libraryDomain,
-  playbackDomain,
-  sourceDomain,
-} from '../../stores';
+  useAudioSettingsStore,
+  AudioLanguagePreference,
+} from '../../services/storage/audio-settings';
+import {
+  usePlaybackSettingsStore,
+  SmartVersionPreference,
+} from '../../services/storage/playback-settings';
+import {
+  useLibraryLayoutStore,
+  PosterGridColumns,
+} from '../../services/storage/library-layout-store';
+import {
+  useLocalMusicScanSettingsStore,
+  formatMinFileSizeLabel,
+  LOCAL_MUSIC_MIN_SIZE_OPTIONS,
+} from '../../services/storage/local-music-scan-settings';
+import { useWatchHistoryStore } from '../../services/storage/watch-history-store';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { DownloadItem } from '../../services/storage/download-store';
@@ -43,10 +59,6 @@ import { SettingsPersonalHubSection } from './components/SettingsPersonalHubSect
 
 import { SETTINGS_TABS, SettingsTabKey } from './settings-tabs';
 export { SETTINGS_TABS, SettingsTabKey };
-
-type SmartVersionPreference = playbackDomain.SmartVersionPreference;
-type AudioLanguagePreference = playbackDomain.AudioLanguagePreference;
-type PosterGridColumns = libraryDomain.PosterGridColumns;
 
 export interface SettingsScreenProps {
   onSelectMedia?: (item: JellyfinItem) => void;
@@ -79,13 +91,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const licenseStatus = appDomain.useLicenseStore((s) => s.status);
+  const licenseStatus = useLicenseStore((s) => s.status);
   const {
     enableNfoScraping,
     preferNfoPoster,
     setEnableNfoScraping,
     setPreferNfoPoster,
-  } = libraryDomain.useNfoSettingsStore();
+  } = useNfoSettingsStore();
   const {
     autoLoadSubtitles,
     preferChinese,
@@ -93,18 +105,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setAutoLoadSubtitles,
     setPreferChinese,
     setPreferBilingual,
-  } = playbackDomain.useSubtitleSettingsStore();
+  } = useSubtitleSettingsStore();
   const {
     preferAudioLanguage,
     setPreferAudioLanguage,
-  } = playbackDomain.useAudioSettingsStore();
+  } = useAudioSettingsStore();
   const {
     excludeCallRecordings,
     minFileSizeKB,
     setExcludeCallRecordings,
     setMinFileSizeKB,
-  } = appDomain.useLocalMusicScanSettingsStore();
-  const { smartVersionPreference, setSmartVersionPreference } = playbackDomain.usePlaybackSettingsStore();
+  } = useLocalMusicScanSettingsStore();
+  const { smartVersionPreference, setSmartVersionPreference } = usePlaybackSettingsStore();
   const {
     posterColumns,
     setPosterColumns,
@@ -114,7 +126,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setShowRatingBadge,
     showYear,
     setShowYear,
-  } = libraryDomain.useLibraryLayoutStore();
+  } = useLibraryLayoutStore();
 
   const [isExportingLogs, setIsExportingLogs] = useState(false);
   const [debugSummary, setDebugSummary] = useState<DebugDiagnosticsSummary>({
@@ -174,7 +186,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     val: T
   ) => opts.find((o) => o.value === val)?.label || String(val);
 
-  const watchHistoryRecords = playbackDomain.useWatchHistoryStore((s) => s.records);
+  const watchHistoryRecords = useWatchHistoryStore((s) => s.records);
 
   const handleClearHistory = () => {
     Alert.alert('清空观看历史', '确定要删除所有历史播放进度与记录吗？', [
@@ -183,7 +195,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         text: '确定清空',
         style: 'destructive',
         onPress: () => {
-          playbackDomain.useWatchHistoryStore.getState().clearAll();
+          useWatchHistoryStore.getState().clearAll();
           showSuccess('已清空观看历史');
         },
       },
@@ -192,7 +204,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { showSuccess, showInfo, showError } = useToast();
 
   const [autoReconnect, setAutoReconnect] = useState(
-    sourceDomain.AuthStorageService.getAutoReconnect()
+    AuthStorageService.getAutoReconnect()
   );
   const [warnOnCellular, setWarnOnCellular] = useState(
     networkService.isWarnOnCellularEnabled()
@@ -211,7 +223,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   const handleToggleAutoReconnect = (val: boolean) => {
     setAutoReconnect(val);
-    sourceDomain.AuthStorageService.setAutoReconnect(val);
+    AuthStorageService.setAutoReconnect(val);
   };
 
   const handleToggleWarnOnCellular = (val: boolean) => {
@@ -615,7 +627,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
             <View style={styles.dropdownPill}>
               <Text style={styles.dropdownPillText}>
-                {appDomain.formatMinFileSizeLabel(minFileSizeKB)}
+                {formatMinFileSizeLabel(minFileSizeKB)}
               </Text>
               <MaterialCommunityIcons name="chevron-down" size={15} color={colors.textSecondary} />
             </View>
@@ -820,7 +832,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <SelectDropdownModal
         visible={activeDropdown === 'localMusicMinSize'}
         title="本地音乐最小文件大小"
-        options={appDomain.LOCAL_MUSIC_MIN_SIZE_OPTIONS}
+        options={LOCAL_MUSIC_MIN_SIZE_OPTIONS}
         selectedValue={minFileSizeKB}
         onSelect={(val) => setMinFileSizeKB(val)}
         onClose={() => setActiveDropdown(null)}

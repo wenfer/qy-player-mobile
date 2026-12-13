@@ -59,14 +59,14 @@ export const BUFFER_PRESET_OPTIONS: BufferPresetOption[] = [
   {
     id: 'extreme',
     title: '极客大容量缓存',
-    subtitle: '缓冲 120s~300s (5分钟) · 适合跨国 VPS 与差旅',
+    subtitle: '秒开起播 · 缓冲 120s~300s · 适合公网 Emby 与跨国 VPS',
     minBufferSeconds: 120,
     maxBufferSeconds: 300,
     config: {
       minBufferMs: 120000,
       maxBufferMs: 300000,
-      bufferForPlaybackMs: 4000,
-      bufferForPlaybackAfterRebufferMs: 8000,
+      bufferForPlaybackMs: 1500,
+      bufferForPlaybackAfterRebufferMs: 3000,
       backBufferDurationMs: 120000,
     },
   },

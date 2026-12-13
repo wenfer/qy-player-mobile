@@ -70,6 +70,7 @@ export class SyncSettingsStorageService {
 export interface SyncSettingsStore extends SyncSettings {
   updateTraktConfig: (config: Partial<TraktSyncConfig>) => void;
   resetSettings: () => void;
+  rehydrate: () => void;
 }
 
 export const useSyncSettingsStore = create<SyncSettingsStore>((set, get) => {
@@ -89,6 +90,10 @@ export const useSyncSettingsStore = create<SyncSettingsStore>((set, get) => {
     resetSettings: () => {
       set({ ...DEFAULT_SYNC_SETTINGS });
       SyncSettingsStorageService.saveSettings(DEFAULT_SYNC_SETTINGS);
+    },
+
+    rehydrate: () => {
+      set(SyncSettingsStorageService.getSettings());
     },
   };
 });

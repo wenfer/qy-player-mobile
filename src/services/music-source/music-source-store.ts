@@ -31,6 +31,7 @@ interface MusicSourceStoreState {
   removeSource: (id: string) => void;
   setActiveSourceId: (id: ActiveMusicSourceId) => void;
   getActiveImportedSource: () => ImportedMusicSource | undefined;
+  rehydrate: () => void;
 }
 
 function loadSources(): ImportedMusicSource[] {
@@ -124,5 +125,12 @@ export const useMusicSourceStore = create<MusicSourceStoreState>((set, get) => (
     const { sources, activeSourceId } = get();
     if (activeSourceId === 'emby' || activeSourceId === 'local') return undefined;
     return sources.find((s) => s.id === activeSourceId);
+  },
+
+  rehydrate: () => {
+    set({
+      sources: loadSources(),
+      activeSourceId: loadActiveSourceId(),
+    });
   },
 }));

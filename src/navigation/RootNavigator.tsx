@@ -24,7 +24,7 @@ import { UnifiedMediaItem } from '../services/media-source/types';
 import { networkService } from '../services/network/network-service';
 import { CellularWarningModal } from '../components/common/CellularWarningModal';
 import {
-  Pan115PlayPayload,
+  MediaDetailTarget,
   PlayMediaRequest,
   VideoPlayerRoutePayload,
   resolveEpisodeNeighbors,
@@ -33,10 +33,10 @@ import {
 } from '../services/playback/playable-media';
 import { resolveUnifiedPlayStream } from '../screens/media/media-detail-adapter';
 import { navigationRef } from './navigation-service';
-import { DownloadItem, useDownloadStore } from '../services/storage/download-store';
-import { LocalVideoFile } from '../services/playback/local-video-helper';
+import { useDownloadStore } from '../services/storage/download-store';
 import { ThemeColors, useAppTheme } from '../theme';
 import { BRAND_ASSETS } from '../theme/brand-assets';
+import { useToast } from '../components/common/Toast';
 
 export type { VideoPlayerRoutePayload };
 
@@ -59,6 +59,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export const RootNavigator: React.FC = () => {
   const { isInitialized, initAuth } = useAuthStore();
   const { colors, isDark } = useAppTheme();
+  const { showError } = useToast();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
 
   const [pendingPlayMedia, setPendingPlayMedia] = useState<VideoPlayerRoutePayload | null>(null);
@@ -75,27 +76,21 @@ export const RootNavigator: React.FC = () => {
     }
   }, [isInitialized]);
 
-  const handleSelectMedia = (item: JellyfinItem) => {
-    if (navigationRef.isReady()) {
+  const handleOpenDetail = (target: MediaDetailTarget) => {
+    if (!navigationRef.isReady()) return;
+    if (target.kind === 'server') {
       navigationRef.dispatch(
         StackActions.push('MediaDetail', {
-          itemId: item.Id,
-          initialItem: item,
+          itemId: target.item.Id,
+          initialItem: target.item,
         })
       );
-    }
-  };
-
-  const handleSelectUnifiedMedia = (
-    unifiedItem: UnifiedMediaItem,
-    unifiedSeriesEpisodes?: UnifiedMediaItem[]
-  ) => {
-    if (navigationRef.isReady()) {
+    } else {
       navigationRef.dispatch(
         StackActions.push('MediaDetail', {
-          itemId: unifiedItem.id,
-          unifiedItem,
-          unifiedSeriesEpisodes,
+          itemId: target.item.id,
+          unifiedItem: target.item,
+          unifiedSeriesEpisodes: target.seriesEpisodes,
         })
       );
     }
@@ -123,7 +118,17 @@ export const RootNavigator: React.FC = () => {
   };
 
   const handlePlayRequest = async (request: PlayMediaRequest) => {
-    const resolved = resolvePlayMediaRequest(request);
+    const normalizedRequest: PlayMediaRequest =
+      request.kind === 'server' && request.offlineDownload === undefined
+        ? {
+            ...request,
+            offlineDownload: useDownloadStore
+              .getState()
+              .getItemDownload((request.episode || request.item).Id),
+          }
+        : request;
+
+    const resolved = resolvePlayMediaRequest(normalizedRequest);
     if (!resolved) return;
 
     if (resolved.skipCellularWarning) {
@@ -138,55 +143,6 @@ export const RootNavigator: React.FC = () => {
     } else {
       launchPlayerScreen(resolved.playData);
     }
-  };
-
-  const handlePlayMedia = (
-    item: JellyfinItem,
-    episode?: JellyfinItem,
-    nextEpisode?: JellyfinItem,
-    seriesEpisodes?: JellyfinItem[],
-    options?: { initialStartTimeSeconds?: number }
-  ) => {
-    const targetItem = episode || item;
-    const download = useDownloadStore.getState().getItemDownload(targetItem.Id);
-    void handlePlayRequest({
-      kind: 'server',
-      item,
-      episode,
-      nextEpisode,
-      seriesEpisodes,
-      offlineDownload: download,
-      options,
-    });
-  };
-
-  const handlePlayOffline = (download: DownloadItem) => {
-    void handlePlayRequest({ kind: 'offline', download });
-  };
-
-  const handlePlayLocalVideo = (video: LocalVideoFile) => {
-    void handlePlayRequest({ kind: 'local', video });
-  };
-
-  const handlePlay115Video = (payload: Pan115PlayPayload) => {
-    void handlePlayRequest({ kind: 'pan115', payload });
-  };
-
-  const handlePlayUnifiedMedia = (
-    item: UnifiedMediaItem,
-    customStreamUrl?: string,
-    customHeaders?: Record<string, string>,
-    seriesEpisodes?: UnifiedMediaItem[],
-    options?: { initialStartTimeSeconds?: number }
-  ) => {
-    void handlePlayRequest({
-      kind: 'unified',
-      item,
-      customStreamUrl,
-      customHeaders,
-      seriesEpisodes,
-      options,
-    });
   };
 
   // Cold start splash screen (< 500ms transition)
@@ -238,13 +194,8 @@ export const RootNavigator: React.FC = () => {
           <Stack.Screen name="MainTabs">
             {() => (
               <MainTabNavigator
-                onSelectMedia={handleSelectMedia}
-                onSelectUnifiedMedia={handleSelectUnifiedMedia}
-                onPlayMedia={handlePlayMedia}
-                onPlay115Video={handlePlay115Video}
-                onPlayUnifiedMedia={handlePlayUnifiedMedia}
-                onPlayOffline={handlePlayOffline}
-                onPlayLocalVideo={handlePlayLocalVideo}
+                onOpenDetail={handleOpenDetail}
+                onPlayRequest={handlePlayRequest}
               />
             )}
           </Stack.Screen>
@@ -263,9 +214,33 @@ export const RootNavigator: React.FC = () => {
                 unifiedItem={route.params.unifiedItem}
                 unifiedSeriesEpisodes={route.params.unifiedSeriesEpisodes}
                 onBack={() => navigation.goBack()}
-                onPlay={handlePlayMedia}
-                onPlayUnifiedMedia={handlePlayUnifiedMedia}
-                onSelectMedia={handleSelectMedia}
+                onPlay={(item, episode, nextEpisode, seriesEpisodes, options) => {
+                  void handlePlayRequest({
+                    kind: 'server',
+                    item,
+                    episode,
+                    nextEpisode,
+                    seriesEpisodes,
+                    options,
+                  });
+                }}
+                onPlayUnifiedMedia={(
+                  item,
+                  customStreamUrl,
+                  customHeaders,
+                  seriesEpisodes,
+                  options
+                ) => {
+                  void handlePlayRequest({
+                    kind: 'unified',
+                    item,
+                    customStreamUrl,
+                    customHeaders,
+                    seriesEpisodes,
+                    options,
+                  });
+                }}
+                onSelectMedia={(item) => handleOpenDetail({ kind: 'server', item })}
               />
             )}
           </Stack.Screen>
@@ -300,8 +275,12 @@ export const RootNavigator: React.FC = () => {
                       getOfflineDownload: (id) => useDownloadStore.getState().getItemDownload(id),
                     });
                     navigation.setParams(nextParams);
-                  } catch {
-                    // Ignore transient stream resolution error during episode switch
+                  } catch (err) {
+                    showError(
+                      err instanceof Error
+                        ? `切换剧集失败: ${err.message}`
+                        : '切换剧集失败，请重试'
+                    );
                   }
                 })();
               };

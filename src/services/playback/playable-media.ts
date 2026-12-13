@@ -13,6 +13,10 @@ export interface Pan115PlayPayload {
   pickcode: string;
 }
 
+export type MediaDetailTarget =
+  | { kind: 'server'; item: JellyfinItem }
+  | { kind: 'unified'; item: UnifiedMediaItem; seriesEpisodes?: UnifiedMediaItem[] };
+
 export interface VideoPlayerRoutePayload {
   item: JellyfinItem | UnifiedMediaItem;
   episode?: JellyfinItem | UnifiedMediaItem;

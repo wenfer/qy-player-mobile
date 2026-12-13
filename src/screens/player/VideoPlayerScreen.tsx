@@ -62,6 +62,12 @@ import { BookmarkDrawer } from '../../components/player/BookmarkDrawer';
 import { useBookmarkStore } from '../../services/storage/bookmark-store';
 import { extractMediaSpecs, formatSourceLabel } from '../../services/playback/media-spec-helper';
 import { QualityPreset, getQualityPresetById } from '../../services/playback/quality-preset-helper';
+import {
+  invalidateStreamUrlCache,
+  resolveEffectiveStreamUrl,
+  shouldPreResolveStreamUrl,
+  stripCrossOriginAuthHeaders,
+} from '../../services/playback/stream-url-resolver';
 import { AutoNextOverlay } from '../../components/player/AutoNextOverlay';
 import {
   ChapterOption,
@@ -94,6 +100,19 @@ export interface VideoPlayerScreenProps {
   onSelectEpisode?: (ep: JellyfinItem | UnifiedMediaItem) => void;
 }
 
+function formatBufferSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) {
+    return '0 KB/s';
+  }
+  if (bytesPerSec >= 1024 * 1024) {
+    return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+  if (bytesPerSec >= 1024) {
+    return `${Math.round(bytesPerSec / 1024)} KB/s`;
+  }
+  return `${Math.round(bytesPerSec)} B/s`;
+}
+
 export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   item,
   customStreamUrl,
@@ -107,7 +126,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   onPlayNextEpisode,
   onSelectEpisode,
 }) => {
-  const { showError, showInfo, showSuccess } = useToast();
+  const { showToast, showError, showInfo, showSuccess } = useToast();
   const insets = useSafeAreaInsets();
   const client = clientManager.getActiveClient();
 
@@ -144,7 +163,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [playbackRate, setPlaybackRate] = useState(initialSpeed);
   const [volume, setVolume] = useState(1.0);
   const [brightness, setBrightness] = useState(0.5);
-  const [bufferedSeconds, setBufferedSeconds] = useState(0);
   const [showStatsModal, setShowStatsModal] = useState(defaultShowStats);
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [resizeMode, setResizeMode] = useState<'contain' | 'cover' | 'stretch'>('contain');
@@ -178,6 +196,30 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const titleText = mediaMeta.title;
   const subtitleText = mediaMeta.subtitle;
 
+  const [bufferedState, setBufferedState] = useState<{ itemId: string; seconds: number }>({
+    itemId,
+    seconds: 0,
+  });
+  const [speedState, setSpeedState] = useState<{ itemId: string; text?: string }>({
+    itemId,
+    text: undefined,
+  });
+  const bandwidthUpdatedAtRef = useRef<number>(0);
+  const speedUpdatedAtRef = useRef<number>(0);
+  const lastPlayableSampleRef = useRef<{ timeMs: number; playableSec: number } | null>(null);
+  const smoothedBytesPerSecRef = useRef<number>(0);
+
+  const applySpeedSample = useCallback((bytesPerSec: number, weight = 0.45) => {
+    if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return;
+    speedUpdatedAtRef.current = Date.now();
+    const smoothed =
+      smoothedBytesPerSecRef.current > 0
+        ? smoothedBytesPerSecRef.current * (1 - weight) + bytesPerSec * weight
+        : bytesPerSec;
+    smoothedBytesPerSecRef.current = smoothed;
+    setSpeedState({ itemId, text: formatBufferSpeed(smoothed) });
+  }, [itemId]);
+
   // Multi-version media source resolution
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
 
@@ -191,23 +233,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
     return mediaSources[0]?.Id || itemId;
   }, [activeSourceId, mediaSources, itemId]);
-
-  const handleSelectMediaSource = useCallback(
-    (sourceId: string) => {
-      if (sourceId === effectiveMediaSourceId) return;
-      const targetSource = mediaSources.find((s) => s.Id === sourceId);
-      if (!targetSource) return;
-
-      const label = formatSourceLabel(targetSource);
-      showInfo(`已切换至版本「${label}」`);
-      setActiveSourceId(sourceId);
-
-      if (videoRef.current) {
-        videoRef.current.seek(currentTime);
-      }
-    },
-    [effectiveMediaSourceId, mediaSources, showInfo, currentTime]
-  );
 
   // Series / Episode navigation resolution
   const currentEpisodeIndex = useMemo(() => {
@@ -511,16 +536,32 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     setQualityResumeSec(resumeAt);
   }, []);
 
+  const handleSelectMediaSource = useCallback(
+    (sourceId: string) => {
+      if (sourceId === effectiveMediaSourceId) return;
+      const targetSource = mediaSources.find((s) => s.Id === sourceId);
+      if (!targetSource) return;
+
+      const label = formatSourceLabel(targetSource);
+      showToast(`已切换至版本「${label}」`, { type: 'info', duration: 1800 });
+      handlePrepareReloadResume(currentTimeRef.current);
+      setActiveSourceId(sourceId);
+    },
+    [effectiveMediaSourceId, mediaSources, showToast, handlePrepareReloadResume]
+  );
+
   const mediaSourceId = effectiveMediaSourceId;
   const {
     subtitleStyle,
     subtitleFontSize,
     subtitleBottomPadding,
     subtitleOpacity,
+    subtitleBackgroundStyle,
     subtitles,
     selectedSubtitleIndex,
+    selectedSubtitleTrack,
+    primarySubtitleCues,
     handleSelectSubtitle,
-    externalTextTracks,
     subtitleDelay,
     setSubtitleDelay,
     handleAdjustSubtitleDelay,
@@ -531,6 +572,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     secondarySubtitleCues,
     secondarySubtitleLabel,
     syncEngineTracksOnLoad,
+    syncEngineTextTracks,
     handleApplyOnlineSubtitle,
     handleImportLocalSubtitle,
     handleSelectSecondarySubtitle,
@@ -541,6 +583,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     seriesKey,
     client,
     effectiveMediaSourceId: mediaSourceId,
+    customHeaders: customHeaders || ('streamInfo' in item ? item.streamInfo?.headers : undefined),
     currentTimeRef,
     onPrepareReloadResume: handlePrepareReloadResume,
     showInfo,
@@ -638,7 +681,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     initialStartPositionSec,
     streamMode,
     playSessionId,
-    hasCustomStreamUrl: Boolean(customStreamUrl),
+    hasCustomStreamUrl: Boolean(resolvedCustomUrl),
     duration,
     isScreenLocked,
     isAudioOnly,
@@ -654,20 +697,145 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     onBrightnessLoaded: setBrightness,
   });
 
+  const [resolvedStreamInfo, setResolvedStreamInfo] = useState<{
+    sourceKey: string;
+    url: string;
+    stripEmbyAuthHeader: boolean;
+  } | null>(null);
+
+  const needsPreResolve = Boolean(streamUrl && shouldPreResolveStreamUrl(streamUrl));
+
+  useEffect(() => {
+    if (!streamUrl || !needsPreResolve) {
+      return;
+    }
+
+    let cancelled = false;
+    const baseHeaders = resolvedCustomHeaders || (client?.accessToken ? {
+      'X-Emby-Token': client.accessToken,
+    } : undefined);
+
+    resolveEffectiveStreamUrl(streamUrl, baseHeaders, 800).then((res) => {
+      if (cancelled) return;
+      setResolvedStreamInfo({
+        sourceKey: streamUrl,
+        url: res.url,
+        stripEmbyAuthHeader: res.stripEmbyAuthHeader,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [streamUrl, needsPreResolve, resolvedCustomHeaders, client?.accessToken]);
+
   const videoSource = useMemo(() => {
     if (!streamUrl) return null;
+    if (needsPreResolve && resolvedStreamInfo?.sourceKey !== streamUrl) {
+      return null;
+    }
+
+    const effectiveUrl =
+      needsPreResolve && resolvedStreamInfo?.sourceKey === streamUrl
+        ? resolvedStreamInfo.url
+        : streamUrl;
+    const stripAuth =
+      needsPreResolve &&
+      resolvedStreamInfo?.sourceKey === streamUrl &&
+      resolvedStreamInfo.stripEmbyAuthHeader;
+
+    const rawHeaders = resolvedCustomHeaders || (client?.accessToken ? {
+      'X-Emby-Token': client.accessToken,
+    } : undefined);
+
+    const effectiveHeaders = stripAuth ? stripCrossOriginAuthHeaders(rawHeaders) : rawHeaders;
+
     return {
-      uri: streamUrl,
-      headers: resolvedCustomHeaders || (client?.accessToken ? {
-        'X-Emby-Token': client.accessToken,
-      } : undefined),
+      uri: effectiveUrl,
+      headers: effectiveHeaders,
       bufferConfig,
-      ...(externalTextTracks ? { textTracks: externalTextTracks } : {}),
       ...(effectiveStartPositionSec > 0
         ? { startPosition: Math.round(effectiveStartPositionSec * 1000) }
         : {}),
     };
-  }, [streamUrl, resolvedCustomHeaders, client?.accessToken, bufferConfig, externalTextTracks, effectiveStartPositionSec]);
+  }, [
+    streamUrl,
+    needsPreResolve,
+    resolvedStreamInfo,
+    resolvedCustomHeaders,
+    client?.accessToken,
+    bufferConfig,
+    effectiveStartPositionSec,
+  ]);
+
+  // Suggest switching to a lower-bitrate source or transcoded stream if direct stream stalls for > 6s
+  const lowerBitrateSource = useMemo(() => {
+    if (mediaSources.length <= 1) return undefined;
+    const activeSource = mediaSources.find((s) => s.Id === mediaSourceId) || mediaSources[0];
+    const currentBitrate = activeSource?.Bitrate || 0;
+    const candidates = mediaSources
+      .filter(
+        (s) =>
+          s.Id !== mediaSourceId &&
+          (s.Bitrate || 0) > 0 &&
+          (currentBitrate <= 0 || (s.Bitrate || 0) < currentBitrate)
+      )
+      .sort((a, b) => (a.Bitrate || 0) - (b.Bitrate || 0));
+    return candidates[0];
+  }, [mediaSources, mediaSourceId]);
+
+  const supportsServerTranscoding = useMemo(() => {
+    const activeSource = mediaSources.find((s) => s.Id === mediaSourceId) || mediaSources[0];
+    return activeSource?.SupportsTranscoding === true;
+  }, [mediaSources, mediaSourceId]);
+
+  const [slowBufferState, setSlowBufferState] = useState<{
+    itemId: string;
+    triggered: boolean;
+    dismissed: boolean;
+  }>({ itemId, triggered: false, dismissed: false });
+
+  const bufferedSeconds = bufferedState.itemId === itemId ? bufferedState.seconds : 0;
+  const loadingSpeedText = speedState.itemId === itemId ? speedState.text : undefined;
+  const isSlowBufferDismissed =
+    slowBufferState.itemId === itemId && slowBufferState.dismissed;
+  const isRemoteJellyfinDirect =
+    streamMode === 'direct' && Boolean(client && 'Id' in item) && !resolvedCustomUrl;
+  const hasActionableAlternative = Boolean(lowerBitrateSource) || supportsServerTranscoding;
+  const showSlowBufferHint =
+    slowBufferState.itemId === itemId &&
+    slowBufferState.triggered &&
+    !isSlowBufferDismissed &&
+    isBuffering &&
+    isRemoteJellyfinDirect &&
+    hasActionableAlternative;
+
+  useEffect(() => {
+    if (
+      !isBuffering ||
+      !isRemoteJellyfinDirect ||
+      !hasActionableAlternative ||
+      isSlowBufferDismissed
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setSlowBufferState((prev) =>
+        prev.itemId === itemId && prev.dismissed
+          ? prev
+          : { itemId, triggered: true, dismissed: false }
+      );
+    }, 6000);
+
+    return () => clearTimeout(timer);
+  }, [
+    itemId,
+    isBuffering,
+    isRemoteJellyfinDirect,
+    hasActionableAlternative,
+    isSlowBufferDismissed,
+  ]);
 
   // Player callbacks
   const handleLoad = (data: OnLoadData) => {
@@ -780,10 +948,42 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
     currentTimeRef.current = data.currentTime;
     setCurrentTime(data.currentTime);
-    setBufferedSeconds(Math.max(0, (data.playableDuration || 0) - data.currentTime));
+    const playableSec = data.playableDuration || 0;
+    setBufferedState({ itemId, seconds: Math.max(0, playableSec - data.currentTime) });
+
+    // Fallback buffer speed estimation when native onBandwidthUpdate isn't firing recently
+    const nowMs = Date.now();
+    if (nowMs - bandwidthUpdatedAtRef.current > 2500) {
+      const prevSample = lastPlayableSampleRef.current;
+      if (prevSample && playableSec > prevSample.playableSec && nowMs > prevSample.timeMs) {
+        const dtSec = (nowMs - prevSample.timeMs) / 1000;
+        const dPlayable = playableSec - prevSample.playableSec;
+        if (dtSec >= 0.25 && dPlayable > 0) {
+          const activeSourceBitrate =
+            ('MediaSources' in item &&
+              item.MediaSources?.find((s) => s.Id === mediaSourceId)?.Bitrate) ||
+            currentQualityPreset.maxBitrate ||
+            4_000_000;
+          const instantBytesPerSec = (dPlayable / dtSec) * (activeSourceBitrate / 8);
+          applySpeedSample(instantBytesPerSec, 0.4);
+          lastPlayableSampleRef.current = { timeMs: nowMs, playableSec };
+        }
+      } else {
+        if (!prevSample || playableSec < prevSample.playableSec) {
+          lastPlayableSampleRef.current = { timeMs: nowMs, playableSec };
+        } else if (nowMs - prevSample.timeMs > 4000 && nowMs - speedUpdatedAtRef.current > 4000) {
+          smoothedBytesPerSecRef.current = 0;
+          setSpeedState({ itemId, text: undefined });
+          lastPlayableSampleRef.current = { timeMs: nowMs, playableSec };
+        }
+      }
+    }
     const totalDuration = data.seekableDuration || duration;
     if (totalDuration > 0) {
       durationRef.current = totalDuration;
+      if (duration <= 0) {
+        setDuration(totalDuration);
+      }
     }
 
     // Record to local Watch History Store (throttled every 5s)
@@ -840,11 +1040,24 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleBuffer = ({ isBuffering: buffering }: { isBuffering: boolean }) => {
     setIsBuffering(buffering);
     if (buffering) {
+      smoothedBytesPerSecRef.current = 0;
+      lastPlayableSampleRef.current = null;
+      setSpeedState({ itemId, text: undefined });
       playbackMetrics.recordBufferStart(playSessionId);
     } else {
+      setSlowBufferState((prev) =>
+        prev.itemId === itemId ? { ...prev, triggered: false } : prev
+      );
       playbackMetrics.recordBufferEnd(playSessionId);
     }
   };
+
+  const handleBandwidthUpdate = useCallback((data: { bitrate?: number }) => {
+    const bps = data?.bitrate || 0;
+    if (bps <= 0) return;
+    bandwidthUpdatedAtRef.current = Date.now();
+    applySpeedSample(bps / 8, 0.5);
+  }, [applySpeedSample]);
 
   // Natural End of Playback (AC-VIDEO-04)
   const handleEnd = () => {
@@ -901,10 +1114,14 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       error: error.error,
     });
 
+    if (streamUrl) {
+      invalidateStreamUrlCache(streamUrl);
+    }
+
     const decision = resolveFallbackDecision({
       streamMode,
       hasClient: Boolean(client),
-      hasMediaSources: 'MediaSources' in item,
+      hasMediaSources: 'Id' in item && !('sourceType' in item),
       hasCustomStreamUrl: Boolean(resolvedCustomUrl),
       hasAttemptedFallback: hasAttemptedTranscodeFallbackRef.current,
       currentTimeSeconds: currentTimeRef.current,
@@ -1186,7 +1403,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         <Video
           ref={videoRef}
           source={videoSource}
-          bufferConfig={bufferConfig}
           style={[
             StyleSheet.absoluteFill,
             isMirrored && { transform: [{ scaleX: -1 }] },
@@ -1197,6 +1413,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           rate={playbackRate}
           volume={isInitialSeeking ? 0 : Math.min(2.0, volume * (audioBoost || 1.0))}
           onLoad={handleLoad}
+          onTextTracks={(e) => syncEngineTextTracks(e.textTracks)}
+          reportBandwidth={true}
+          onBandwidthUpdate={handleBandwidthUpdate}
           onSeek={handleSeek}
           onProgress={handleProgress}
           onBuffer={handleBuffer}
@@ -1209,8 +1428,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
               : { type: SelectedTrackType.SYSTEM }
           }
           selectedTextTrack={
-            selectedSubtitleIndex >= 0
-              ? { type: SelectedTrackType.INDEX, value: selectedSubtitleIndex }
+            selectedSubtitleTrack?.nativeIndex !== undefined
+              ? { type: SelectedTrackType.INDEX, value: selectedSubtitleTrack.nativeIndex }
               : { type: SelectedTrackType.DISABLED }
           }
           subtitleStyle={subtitleStyle}
@@ -1303,14 +1522,29 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             }}
           />
 
+          {/* Primary Subtitle Overlay (for external/fallback text subtitles) */}
+          <DualSubtitleOverlay
+            variant="primary"
+            cues={primarySubtitleCues}
+            currentTimeSeconds={currentTime}
+            delaySeconds={subtitleDelay}
+            fontSize={subtitleFontSize}
+            bottomPadding={subtitleBottomPadding}
+            opacity={subtitleOpacity}
+            backgroundStyle={subtitleBackgroundStyle}
+            visible={selectedSubtitleIndex >= 0 && primarySubtitleCues.length > 0 && !isAudioOnly}
+          />
+
           {/* Dual Subtitles (Secondary Subtitle Overlay) */}
           <DualSubtitleOverlay
+            variant="secondary"
             cues={secondarySubtitleCues}
             currentTimeSeconds={currentTime}
             delaySeconds={subtitleDelay}
             fontSize={subtitleFontSize}
             bottomPadding={subtitleBottomPadding}
             opacity={subtitleOpacity}
+            backgroundStyle={subtitleBackgroundStyle}
             visible={selectedSecondarySubtitleIndex >= 0 && !isAudioOnly}
           />
 
@@ -1321,6 +1555,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             subtitle={subtitleText}
             isPlaying={isPlaying}
             isBuffering={isBuffering}
+            bufferedSeconds={bufferedSeconds}
+            loadingSpeedText={loadingSpeedText}
             currentTime={currentTime}
             duration={duration}
             streamMode={streamMode}
@@ -1424,6 +1660,56 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
                 setAutoNextActiveForId(null);
               }}
             />
+          )}
+
+          {/* Slow Public Network Suggestion Banner (only when lower-bitrate source or server transcoding is available) */}
+          {showSlowBufferHint && !resumeBannerInfo && (lowerBitrateSource || supportsServerTranscoding) && (
+            <View
+              style={[
+                styles.resumeBannerContainer,
+                {
+                  left: Math.max(insets.left, 20) + 16,
+                  bottom: Math.max(insets.bottom, 16) + 84,
+                },
+              ]}
+              pointerEvents="box-none"
+            >
+              <View style={styles.resumeBannerPill}>
+                <MaterialCommunityIcons name="speedometer-slow" size={16} color="#FBBF24" />
+                <Text style={styles.resumeBannerText}>
+                  公网直连加载较慢
+                </Text>
+                <View style={styles.resumeBannerDivider} />
+                <TouchableOpacity
+                  style={styles.resumeBannerActionBtn}
+                  onPress={() => {
+                    setSlowBufferState({ itemId, triggered: false, dismissed: true });
+                    if (lowerBitrateSource) {
+                      handleSelectMediaSource(lowerBitrateSource.Id);
+                    } else {
+                      handleToggleStreamMode();
+                    }
+                  }}
+                  activeOpacity={0.7}
+                  accessibilityLabel={lowerBitrateSource ? '切换低码率版本' : '切换流畅转码'}
+                >
+                  <MaterialCommunityIcons name="tune-variant" size={15} color="#93C5FD" />
+                  <Text style={styles.resumeBannerActionText}>
+                    {lowerBitrateSource ? '切换低码率版' : '切换流畅转码'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.resumeBannerCloseBtn}
+                  onPress={() => {
+                    setSlowBufferState({ itemId, triggered: false, dismissed: true });
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="关闭提示"
+                >
+                  <MaterialCommunityIcons name="close" size={13} color="#9CA3AF" />
+                </TouchableOpacity>
+              </View>
+            </View>
           )}
 
           {/* Resume Playback Banner Overlay */}

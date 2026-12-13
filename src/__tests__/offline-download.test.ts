@@ -1,6 +1,7 @@
 import {
   useDownloadStore,
   DownloadStorageService,
+  buildSafeDownloadFilename,
   formatBytes,
   DownloadItem,
 } from '../services/storage/download-store';
@@ -281,6 +282,48 @@ describe('Offline Download & Cache Manager', () => {
         'task_b',
         'task_c',
       ]);
+    });
+
+    it('generates collision-free filenames for Chinese WebDAV/OpenList paths while preserving ASCII IDs', () => {
+      expect(buildSafeDownloadFilename('movie_oppenheimer')).toBe('movie_oppenheimer.mp4');
+
+      const name1 = buildSafeDownloadFilename('wd_1:/电影/流浪地球.mkv');
+      const name2 = buildSafeDownloadFilename('wd_1:/电影/满江红.mkv');
+      expect(name1).not.toBe(name2);
+      expect(name1.endsWith('.mp4')).toBe(true);
+      expect(name2.endsWith('.mp4')).toBe(true);
+    });
+
+    it('throttles DownloadStorageService.saveDownloads writes during rapid progress ticks', async () => {
+      const saveSpy = jest.spyOn(DownloadStorageService, 'saveDownloads');
+      let capturedCallback: ((data: { totalBytesExpectedToWrite: number; totalBytesWritten: number }) => void) | undefined;
+      jest.spyOn(FileSystem, 'createDownloadResumable').mockImplementationOnce(
+        ((_url: string, _uri: string, _opts: unknown, cb: typeof capturedCallback) => {
+          capturedCallback = cb;
+          return {
+            downloadAsync: async () => {
+              for (let i = 1; i <= 10; i++) {
+                capturedCallback?.({
+                  totalBytesExpectedToWrite: 1000,
+                  totalBytesWritten: i * 100,
+                });
+              }
+              return { uri: 'file:///mock/documents/offline_media/throttle_test.mp4' };
+            },
+            pauseAsync: async () => {},
+            resumeAsync: async () => ({ uri: 'file:///mock/documents/offline_media/throttle_test.mp4' }),
+          };
+        }) as unknown as typeof FileSystem.createDownloadResumable
+      );
+
+      await useDownloadStore.getState().addDownload(
+        { Id: 'throttle_test', Name: 'Throttle Test', Type: 'Movie' },
+        'https://example.com/stream/throttle.mp4'
+      );
+
+      // Initial downloading persist + at most 1 throttled progress persist + final completed persist
+      expect(saveSpy.mock.calls.length).toBeLessThanOrEqual(3);
+      saveSpy.mockRestore();
     });
   });
 });

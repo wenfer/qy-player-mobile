@@ -15,6 +15,9 @@ export interface SubtitleTrackOption {
   codec?: string;
   externalUri?: string;
   mimeType?: string;
+  nativeIndex?: number;
+  isExternal?: boolean;
+  externalUrl?: string;
 }
 
 const CHINESE_LANG_PREFIXES = [
@@ -237,6 +240,8 @@ export function extractSubtitlesFromMediaItem(
           isForced: Boolean(s.IsForced),
           ...(s.Index !== undefined ? { streamIndex: s.Index } : {}),
           ...(s.Codec ? { codec: s.Codec } : {}),
+          ...(s.IsExternal ? { isExternal: true } : {}),
+          ...(s.DeliveryUrl ? { externalUrl: s.DeliveryUrl } : {}),
         };
       });
   }
@@ -248,6 +253,7 @@ export function extractSubtitlesFromMediaItem(
       language: s.language,
       isDefault: Boolean(s.isDefault),
       isForced: Boolean(s.isForced),
+      ...(s.url ? { externalUrl: s.url, isExternal: true } : {}),
     }));
   }
 
@@ -265,37 +271,49 @@ export function mergeTextTracks(
     return existing;
   }
 
-  const merged: SubtitleTrackOption[] = detected.map((track, idx) => {
+  const matchedExistingIndices = new Set<number>();
+
+  const mergedDetected: SubtitleTrackOption[] = detected.map((track, idx) => {
     const trackIndex = track.index !== undefined ? track.index : idx;
-    const matchedExisting = existing.find(
-      (e) =>
-        !e.externalUri &&
-        (e.index === trackIndex || (track.language && e.language === track.language))
-    );
+    const matchedExisting = existing.find((e) => {
+      if (matchedExistingIndices.has(e.index)) return false;
+      if (e.isExternal || e.externalUri) return false;
+      if (e.index === trackIndex) return true;
+      if (track.language && e.language === track.language) return true;
+      return false;
+    });
+
+    if (matchedExisting) {
+      matchedExistingIndices.add(matchedExisting.index);
+    }
 
     return {
       index: trackIndex,
+      nativeIndex: trackIndex,
       title: matchedExisting?.title || track.title || track.language || `字幕轨 #${trackIndex + 1}`,
       language: matchedExisting?.language || track.language,
       isDefault: matchedExisting?.isDefault ?? Boolean(track.selected),
       isForced: matchedExisting?.isForced ?? false,
-      ...(matchedExisting?.streamIndex !== undefined
-        ? { streamIndex: matchedExisting.streamIndex }
-        : {}),
+      ...(matchedExisting?.streamIndex !== undefined ? { streamIndex: matchedExisting.streamIndex } : {}),
       ...(matchedExisting?.codec ? { codec: matchedExisting.codec } : {}),
+      ...(matchedExisting?.externalUrl ? { externalUrl: matchedExisting.externalUrl } : {}),
     };
   });
 
-  const externalTracks = existing.filter((e) => Boolean(e.externalUri));
-  for (const ext of externalTracks) {
-    const alreadyPresent = merged.some((m) => m.title === ext.title);
-    if (!alreadyPresent) {
-      merged.push({
-        ...ext,
-        index: merged.length,
-      });
+  // 保留未被播放器内封轨道匹配到的外挂/服务端/本地字幕轨，避免丢轨
+  let nextIndex = mergedDetected.reduce((max, t) => Math.max(max, t.index), -1) + 1;
+  for (const ext of existing) {
+    if (matchedExistingIndices.has(ext.index)) continue;
+    const conflict = mergedDetected.some((t) => t.index === ext.index);
+    const assignedIndex = conflict ? nextIndex++ : ext.index;
+    if (!conflict && assignedIndex >= nextIndex) {
+      nextIndex = assignedIndex + 1;
     }
+    mergedDetected.push({
+      ...ext,
+      index: assignedIndex,
+    });
   }
 
-  return merged;
+  return mergedDetected;
 }

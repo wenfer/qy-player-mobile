@@ -112,7 +112,8 @@ export function resolvePlaybackStreamConfig(params: {
     !resolvedCustomUrl &&
       qualityPreset.mode === 'direct' &&
       client &&
-      'MediaSources' in item
+      'Id' in item &&
+      !('sourceType' in item)
   );
 
   return {

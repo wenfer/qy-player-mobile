@@ -34,6 +34,7 @@ export interface JellyfinMediaStream {
   Language?: string;
   IsDefault?: boolean;
   IsForced?: boolean;
+  IsExternal?: boolean;
   DeliveryUrl?: string;
 }
 
@@ -46,6 +47,7 @@ export interface JellyfinMediaSource {
   Container?: string;
   Size?: number;
   Bitrate?: number;
+  SupportsTranscoding?: boolean;
   MediaStreams?: JellyfinMediaStream[];
 }
 

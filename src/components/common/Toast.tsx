@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import {
+  View,
   Text,
   StyleSheet,
   Animated,
-  TouchableOpacity,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -135,6 +135,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       {toast && (
         <Animated.View
+          pointerEvents="none"
           style={[
             styles.toastContainer,
             {
@@ -147,9 +148,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           {(() => {
             const config = getToastConfig(toast.type);
             return (
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={hideToast}
+              <View
+                pointerEvents="none"
                 style={[
                   styles.toastBox,
                   {
@@ -168,7 +168,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 <Text style={[styles.toastText, { color: colors.textPrimary }]} numberOfLines={2}>
                   {toast.message}
                 </Text>
-              </TouchableOpacity>
+              </View>
             );
           })()}
         </Animated.View>
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
-    maxWidth: '100%',
+    maxWidth: 360,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,

@@ -9,6 +9,7 @@ import {
   SubtitleFontSize,
   SubtitleBottomPadding,
   SubtitleOpacity,
+  SubtitleBackgroundStyle,
 } from '../../../services/storage/subtitle-settings';
 import {
   playerControlsStyles as styles,
@@ -58,10 +59,12 @@ export const SubtitleMenuPanel: React.FC<SubtitleMenuPanelProps> = ({
     fontSize: subtitleFontSize,
     bottomPadding: subtitleBottomPadding,
     opacity: subtitleOpacity,
+    backgroundStyle: subtitleBackgroundStyle,
     subtitlesFollowVideo,
     setFontSize: setSubtitleFontSize,
     setBottomPadding: setSubtitleBottomPadding,
     setOpacity: setSubtitleOpacity,
+    setBackgroundStyle: setSubtitleBackgroundStyle,
     setSubtitlesFollowVideo,
     resetAppearance: resetSubtitleAppearance,
   } = useSubtitleSettingsStore();
@@ -422,11 +425,40 @@ export const SubtitleMenuPanel: React.FC<SubtitleMenuPanelProps> = ({
           </View>
 
           <View style={styles.subAppearanceSection}>
+            <Text style={styles.subAppearanceSectionTitle}>字幕背景</Text>
+            <View style={styles.subPillGroup}>
+              {([
+                { value: 'none', label: '无背景' },
+                { value: 'subtle', label: '轻透' },
+                { value: 'translucent', label: '半透' },
+              ] as const).map((item: { value: SubtitleBackgroundStyle; label: string }) => {
+                const isSel = subtitleBackgroundStyle === item.value;
+                return (
+                  <TouchableOpacity
+                    key={item.value}
+                    style={[styles.subPill, isSel && styles.subPillActive]}
+                    onPress={() => {
+                      setSubtitleBackgroundStyle(item.value);
+                      resetHideTimer();
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.subPillText, isSel && styles.subPillTextActive]}>
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.subAppearanceSection}>
             <Text style={styles.subAppearanceSectionTitle}>不透明度</Text>
             <View style={styles.subPillGroup}>
-              {([1.0, 0.85, 0.7] as const).map((op: SubtitleOpacity) => {
+              {([1.0, 0.85, 0.7, 0.55] as const).map((op: SubtitleOpacity) => {
                 const isSel = subtitleOpacity === op;
-                const label = op === 1.0 ? '100%' : op === 0.85 ? '85%' : '70%';
+                const label =
+                  op === 1.0 ? '100%' : op === 0.85 ? '85%' : op === 0.7 ? '70%' : '55%';
                 return (
                   <TouchableOpacity
                     key={op}

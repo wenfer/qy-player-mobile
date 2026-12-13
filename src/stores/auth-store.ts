@@ -9,6 +9,9 @@ import { ApiError } from '../services/api/errors';
 import { normalizeServerUrl } from '../services/api/url-helper';
 import { mediaSourceManager } from '../services/media-source/media-source-manager';
 import { networkService } from '../services/network/network-service';
+import { useSyncSettingsStore } from '../services/storage/sync-settings';
+import { useMusicSourceStore } from '../services/music-source/music-source-store';
+import { pan115Client } from '../services/pan115/pan115-client';
 
 let networkReconnectSubscribed = false;
 
@@ -94,6 +97,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
       try {
         await AuthStorageService.ensureReady();
         await CustomSourceStorageService.ensureReady();
+        useSyncSettingsStore.getState().rehydrate();
+        useMusicSourceStore.getState().rehydrate();
+        pan115Client.reloadFromStorage();
         mediaSourceManager.initCustomSources();
         const servers = AuthStorageService.getServers();
         const activeServer = AuthStorageService.getActiveServer();

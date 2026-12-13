@@ -25,6 +25,26 @@ export interface DownloadItem {
 
 const DOWNLOADS_KEY = 'offline_downloads';
 const DOWNLOAD_DIR = `${FileSystem.documentDirectory || ''}offline_media/`;
+const PROGRESS_PERSIST_INTERVAL_MS = 1000;
+const lastProgressPersistAt = new Map<string, number>();
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function buildSafeDownloadFilename(itemId: string): string {
+  const clean = itemId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (clean === itemId && clean.length > 0 && clean.length <= 80) {
+    return `${clean}.mp4`;
+  }
+  const hash = fnv1aHex(itemId);
+  return `${clean.slice(0, 32) || 'media'}_${hash}.mp4`;
+}
 
 export const formatBytes = formatByteSize;
 
@@ -163,9 +183,8 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         ? `S${item.ParentIndexNumber ?? 1} E${item.IndexNumber ?? 1} · ${item.Name}`
         : undefined;
 
-      // Generate sanitized local file path
-      const safeId = item.Id.replace(/[^a-zA-Z0-9_-]/g, '');
-      const fileUri = `${DOWNLOAD_DIR}${safeId}.mp4`;
+      // Generate collision-free local file path
+      const fileUri = `${DOWNLOAD_DIR}${buildSafeDownloadFilename(item.Id)}`;
 
       const newDownload: DownloadItem = {
         id: item.Id,
@@ -208,7 +227,11 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         });
 
         set({ items: nextItems });
-        DownloadStorageService.saveDownloads(nextItems);
+        const now = Date.now();
+        if (now - (lastProgressPersistAt.get(item.Id) ?? 0) >= PROGRESS_PERSIST_INTERVAL_MS) {
+          lastProgressPersistAt.set(item.Id, now);
+          DownloadStorageService.saveDownloads(nextItems);
+        }
       };
 
       try {
@@ -223,6 +246,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
 
         const result = await downloadTask.downloadAsync();
         activeDownloadTasks.delete(item.Id);
+        lastProgressPersistAt.delete(item.Id);
 
         if (result && result.uri) {
           const finalItems = get().items.map((it) => {
@@ -241,6 +265,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         }
       } catch (err: any) {
         activeDownloadTasks.delete(item.Id);
+        lastProgressPersistAt.delete(item.Id);
         const failedItems = get().items.map((it) => {
           if (it.id === item.Id) {
             return {
@@ -265,6 +290,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         }
         activeDownloadTasks.delete(id);
       }
+      lastProgressPersistAt.delete(id);
 
       const updated = get().items.map((it) => {
         if (it.id === id) {
@@ -308,13 +334,17 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
           return it;
         });
         set({ items: nextItems });
-        DownloadStorageService.saveDownloads(nextItems);
+        const now = Date.now();
+        if (now - (lastProgressPersistAt.get(id) ?? 0) >= PROGRESS_PERSIST_INTERVAL_MS) {
+          lastProgressPersistAt.set(id, now);
+          DownloadStorageService.saveDownloads(nextItems);
+        }
       };
 
       try {
         const downloadTask = FileSystem.createDownloadResumable(
           item.videoUrl,
-          item.localUri || `${DOWNLOAD_DIR}${id}.mp4`,
+          item.localUri || `${DOWNLOAD_DIR}${buildSafeDownloadFilename(id)}`,
           {},
           callback
         );
@@ -322,6 +352,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         activeDownloadTasks.set(id, downloadTask);
         const result = await downloadTask.resumeAsync();
         activeDownloadTasks.delete(id);
+        lastProgressPersistAt.delete(id);
 
         if (result && result.uri) {
           const finalItems = get().items.map((it) => {
@@ -340,6 +371,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         }
       } catch (err: any) {
         activeDownloadTasks.delete(id);
+        lastProgressPersistAt.delete(id);
         const failedItems = get().items.map((it) => {
           if (it.id === id) {
             return {
@@ -364,6 +396,7 @@ export const useDownloadStore = create<DownloadStore>((set, get) => {
         }
         activeDownloadTasks.delete(id);
       }
+      lastProgressPersistAt.delete(id);
 
       const item = get().items.find((i) => i.id === id);
       if (item?.localUri) {

@@ -12,6 +12,7 @@ import {
   VAULT_MASTER_KEY_ALIAS,
   clearSecureVaultForTests,
   ensureSecureVaultReady,
+  tryGetCachedMasterKey,
 } from '../services/storage/secure-vault';
 import { IKeyValueStorage } from '../services/storage/types';
 
@@ -44,6 +45,39 @@ describe('CredentialSecurity', () => {
     // Tampered ciphertext is rejected
     const tampered = `${cipher1.slice(0, -4)}AAAA`;
     expect(deobfuscateCredential(tampered)).toBe('');
+  });
+
+  it('never overwrites existing SecureStore master key when getItem throws, and rejects ensureSecureVaultReady on storage error', async () => {
+    clearSecureVaultForTests();
+    await ensureSecureVaultReady();
+    const originalCipher = obfuscateCredential('persist_me_token');
+    const originalStoredKey = await SecureStore.getItemAsync(VAULT_MASTER_KEY_ALIAS);
+    expect(originalStoredKey).toBeTruthy();
+
+    clearSecureVaultForTests();
+    const getItemSpy = jest.spyOn(SecureStore, 'getItem').mockImplementation(() => {
+      throw new Error('Keychain locked');
+    });
+    const setItemSpy = jest.spyOn(SecureStore, 'setItem');
+
+    expect(tryGetCachedMasterKey()).toBeNull();
+    expect(deobfuscateCredential(originalCipher)).toBe('');
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    getItemSpy.mockRestore();
+    setItemSpy.mockRestore();
+
+    // Once Keychain is accessible again, original key still decrypts original ciphertext
+    expect(await SecureStore.getItemAsync(VAULT_MASTER_KEY_ALIAS)).toBe(originalStoredKey);
+    expect(deobfuscateCredential(originalCipher)).toBe('persist_me_token');
+
+    // ensureSecureVaultReady rejects rather than caching an ephemeral unpersisted fallback key
+    clearSecureVaultForTests();
+    const getItemAsyncSpy = jest
+      .spyOn(SecureStore, 'getItemAsync')
+      .mockRejectedValueOnce(new Error('Keystore unavailable'));
+    await expect(ensureSecureVaultReady()).rejects.toThrow('Keystore unavailable');
+    getItemAsyncSpy.mockRestore();
   });
 
   it('sanitizes log data and error payloads to prevent credential leakage', () => {
