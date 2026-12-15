@@ -10,7 +10,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -116,10 +116,19 @@ jobs:
             echo "- **SHA-256**: \`${SHA256}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: qy-player-android-v${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.version_code }}
-          path: dist/*.apk
-          retention-days: 30
-          if-no-files-found: error
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.meta.outputs.version }}"
+          OUT_APK="dist/qy-player-v${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.version_code }}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT_APK" --clobber
+          else
+            gh release create "$TAG" "$OUT_APK" \
+              --title "QY-PLAYER ${TAG} (Build ${{ steps.meta.outputs.version_code }})" \
+              --notes "Automated Android APK build for ${TAG} (Build ${{ steps.meta.outputs.version_code }})." \
+              --prerelease \
+              --target "${{ github.sha }}"
+          fi
+          echo "- **Release**: https://github.com/${{ github.repository }}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
