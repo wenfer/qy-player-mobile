@@ -182,6 +182,7 @@ export const GestureOverlay: React.FC<GestureOverlayProps> = ({
   const longPressGesture = Gesture.LongPress()
     .enabled(!isLocked)
     .minDuration(400)
+    .maxDistance(30)
     .runOnJS(true)
     .onStart(() => {
       longPressActive.value = true;

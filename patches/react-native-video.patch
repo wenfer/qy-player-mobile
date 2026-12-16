@@ -27,3 +27,1038 @@ diff --git a/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt b/a
              subtitleView.setUserDefaultTextSize()
  
              // Apply custom styling
+diff --git a/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
+--- a/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
++++ b/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
+@@ -1,10 +1,17 @@
+ package com.brentvatne.exoplayer
+ 
++import android.net.Uri
++import androidx.media3.common.C
++import androidx.media3.common.PlaybackException
++import androidx.media3.common.util.UnstableApi
+ import androidx.media3.common.util.Util
+ import androidx.media3.datasource.AssetDataSource
+ import androidx.media3.datasource.DataSource
++import androidx.media3.datasource.DataSourceException
++import androidx.media3.datasource.DataSpec
+ import androidx.media3.datasource.DefaultDataSource
+ import androidx.media3.datasource.HttpDataSource
++import androidx.media3.datasource.TransferListener
+ import androidx.media3.datasource.okhttp.OkHttpDataSource
+ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+ import com.facebook.react.bridge.ReactContext
+@@ -12,13 +19,38 @@
+ import com.facebook.react.modules.network.ForwardingCookieHandler
+ import com.facebook.react.modules.network.OkHttpClientProvider
+ import okhttp3.Call
++import okhttp3.ConnectionPool
++import okhttp3.Dispatcher
++import okhttp3.HttpUrl
+ import okhttp3.JavaNetCookieJar
++import okhttp3.OkHttpClient
++import okhttp3.Request
++import okhttp3.Response
++import java.io.ByteArrayOutputStream
++import java.io.IOException
++import java.io.InputStream
++import java.io.InterruptedIOException
++import java.util.Collections
++import java.util.Locale
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.LinkedBlockingQueue
++import java.util.concurrent.ThreadFactory
++import java.util.concurrent.ThreadPoolExecutor
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicInteger
++import java.util.concurrent.atomic.AtomicReference
++import java.util.regex.Pattern
+ 
++@UnstableApi
+ object DataSourceUtil {
+-    private var defaultDataSourceFactory: DataSource.Factory? = null
+-    private var defaultHttpDataSourceFactory: HttpDataSource.Factory? = null
+     private var userAgent: String? = null
+ 
++    @Volatile
++    private var playbackOkHttpClient: OkHttpClient? = null
++    private val clientLock = Any()
++
++    private data class OriginTag(val scheme: String, val host: String, val port: Int)
++
+     private fun getUserAgent(context: ReactContext): String {
+         if (userAgent == null) {
+             userAgent = Util.getUserAgent(context, context.packageName)
+@@ -26,60 +58,768 @@
+         return userAgent as String
+     }
+ 
+-    @JvmStatic
+-    fun getDefaultDataSourceFactory(context: ReactContext, bandwidthMeter: DefaultBandwidthMeter?, requestHeaders: Map<String, String>?): DataSource.Factory {
+-        if (!requestHeaders.isNullOrEmpty()) {
+-            return buildDataSourceFactory(context, bandwidthMeter, requestHeaders)
+-        }
+-        return defaultDataSourceFactory ?: buildDataSourceFactory(context, bandwidthMeter, requestHeaders).also {
+-            defaultDataSourceFactory = it
++    private fun getPlaybackOkHttpClient(context: ReactContext): OkHttpClient {
++        playbackOkHttpClient?.let { return it }
++        synchronized(clientLock) {
++            playbackOkHttpClient?.let { return it }
++            val baseClient = OkHttpClientProvider.getOkHttpClient()
++            val container = baseClient.cookieJar as? CookieJarContainer
++            if (container != null) {
++                val handler = ForwardingCookieHandler(context)
++                container.setCookieJar(JavaNetCookieJar(handler))
++            }
++            val dispatcher = Dispatcher().apply {
++                maxRequests = 32
++                maxRequestsPerHost = 8
++            }
++            val built = baseClient.newBuilder()
++                .dispatcher(dispatcher)
++                .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
++                .connectTimeout(15, TimeUnit.SECONDS)
++                .readTimeout(20, TimeUnit.SECONDS)
++                .followRedirects(true)
++                .followSslRedirects(true)
++                .addInterceptor { chain ->
++                    val req = chain.request()
++                    val tagged = if (req.tag(OriginTag::class.java) == null) {
++                        val u = req.url
++                        req.newBuilder()
++                            .tag(OriginTag::class.java, OriginTag(u.scheme, u.host, u.port))
++                            .build()
++                    } else {
++                        req
++                    }
++                    chain.proceed(tagged)
++                }
++                .addNetworkInterceptor { chain ->
++                    val req = chain.request()
++                    val origin = req.tag(OriginTag::class.java)
++                    val cur = req.url
++                    if (origin != null &&
++                        (origin.scheme != cur.scheme ||
++                            !origin.host.equals(cur.host, ignoreCase = true) ||
++                            origin.port != cur.port)
++                    ) {
++                        val builder = req.newBuilder()
++                        for (name in req.headers.names()) {
++                            if (name.equals("X-Emby-Token", ignoreCase = true) ||
++                                name.equals("X-MediaBrowser-Token", ignoreCase = true) ||
++                                name.equals("Authorization", ignoreCase = true) ||
++                                name.equals("Cookie", ignoreCase = true)
++                            ) {
++                                builder.removeHeader(name)
++                            }
++                        }
++                        return@addNetworkInterceptor chain.proceed(builder.build())
++                    }
++                    chain.proceed(req)
++                }
++                .build()
++            playbackOkHttpClient = built
++            return built
+         }
+     }
+ 
+     @JvmStatic
+-    fun getDefaultHttpDataSourceFactory(
++    fun getDefaultDataSourceFactory(
+         context: ReactContext,
+         bandwidthMeter: DefaultBandwidthMeter?,
+         requestHeaders: Map<String, String>?
+-    ): HttpDataSource.Factory {
+-        if (!requestHeaders.isNullOrEmpty()) {
+-            return buildHttpDataSourceFactory(context, bandwidthMeter, requestHeaders)
+-        }
+-        return defaultHttpDataSourceFactory ?: buildHttpDataSourceFactory(context, bandwidthMeter, requestHeaders).also {
+-            defaultHttpDataSourceFactory = it
+-        }
+-    }
++    ): DataSource.Factory = getLiveDataSourceFactory(context, bandwidthMeter, requestHeaders)
+ 
+-    private fun buildDataSourceFactory(
++    @JvmStatic
++    fun getDefaultHttpDataSourceFactory(
+         context: ReactContext,
+         bandwidthMeter: DefaultBandwidthMeter?,
+         requestHeaders: Map<String, String>?
+-    ): DataSource.Factory = DefaultDataSource.Factory(context, buildHttpDataSourceFactory(context, bandwidthMeter, requestHeaders))
++    ): HttpDataSource.Factory = getLiveHttpDataSourceFactory(context, bandwidthMeter, requestHeaders)
+ 
+-    private fun buildHttpDataSourceFactory(
++    @JvmStatic
++    fun getLiveDataSourceFactory(
+         context: ReactContext,
+-        bandwidthMeter: DefaultBandwidthMeter?,
++        transferListener: TransferListener?,
++        requestHeaders: Map<String, String>?
++    ): DataSource.Factory {
++        val client = getPlaybackOkHttpClient(context)
++        val ua = getUserAgent(context)
++        val baseHttpFactory = buildOkHttpDataSourceFactory(client, ua, null, requestHeaders)
++        val parallelFactory = ParallelRangeDataSource.Factory(
++            client = client,
++            fallbackFactory = baseHttpFactory,
++            defaultHeaders = requestHeaders,
++            defaultUserAgent = ua,
++            initialTransferListener = transferListener
++        )
++        return DefaultDataSource.Factory(context, parallelFactory)
++    }
++
++    @JvmStatic
++    fun getLiveHttpDataSourceFactory(
++        context: ReactContext,
++        transferListener: TransferListener?,
+         requestHeaders: Map<String, String>?
+     ): HttpDataSource.Factory {
+-        val client = OkHttpClientProvider.getOkHttpClient()
+-        val container = client.cookieJar as CookieJarContainer
+-        val handler = ForwardingCookieHandler(context)
+-        container.setCookieJar(JavaNetCookieJar(handler))
+-        val okHttpDataSourceFactory = OkHttpDataSource.Factory(client as Call.Factory)
+-            .setTransferListener(bandwidthMeter)
++        val client = getPlaybackOkHttpClient(context)
++        return buildOkHttpDataSourceFactory(client, getUserAgent(context), transferListener, requestHeaders)
++    }
+ 
++    private fun buildOkHttpDataSourceFactory(
++        client: OkHttpClient,
++        userAgent: String,
++        transferListener: TransferListener?,
++        requestHeaders: Map<String, String>?
++    ): HttpDataSource.Factory {
++        val factory = OkHttpDataSource.Factory(client as Call.Factory)
++            .setTransferListener(transferListener)
+         if (requestHeaders != null) {
+-            okHttpDataSourceFactory.setDefaultRequestProperties(requestHeaders)
+-            if (!requestHeaders.containsKey("User-Agent")) {
+-                okHttpDataSourceFactory.setUserAgent(getUserAgent(context))
++            factory.setDefaultRequestProperties(requestHeaders)
++            val hasUa = requestHeaders.keys.any { it.equals("User-Agent", ignoreCase = true) }
++            if (!hasUa) {
++                factory.setUserAgent(userAgent)
+             }
+         } else {
+-            okHttpDataSourceFactory.setUserAgent(getUserAgent(context))
++            factory.setUserAgent(userAgent)
+         }
+-
+-        return okHttpDataSourceFactory
++        return factory
+     }
+ 
+     @JvmStatic
+-    fun buildAssetDataSourceFactory(context: ReactContext): DataSource.Factory = DataSource.Factory { AssetDataSource(context) }
++    fun buildAssetDataSourceFactory(context: ReactContext): DataSource.Factory =
++        DataSource.Factory { AssetDataSource(context) }
++}
++
++@UnstableApi
++private class ParallelRangeDataSource(
++    private val client: OkHttpClient,
++    private val fallbackFactory: HttpDataSource.Factory,
++    private val defaultHeaders: Map<String, String>?,
++    private val defaultUserAgent: String
++) : DataSource {
++
++    class Factory(
++        private val client: OkHttpClient,
++        private val fallbackFactory: HttpDataSource.Factory,
++        private val defaultHeaders: Map<String, String>?,
++        private val defaultUserAgent: String,
++        private val initialTransferListener: TransferListener?
++    ) : DataSource.Factory {
++        override fun createDataSource(): DataSource {
++            val ds = ParallelRangeDataSource(client, fallbackFactory, defaultHeaders, defaultUserAgent)
++            initialTransferListener?.let { ds.addTransferListener(it) }
++            return ds
++        }
++    }
++
++    private class PrefetchChunk(
++        val startOffset: Long,
++        val requestedEndOffset: Long
++    ) {
++        val callRef = AtomicReference<Call?>(null)
++        val latch = CountDownLatch(1)
++
++        @Volatile
++        var data: ByteArray? = null
++
++        @Volatile
++        var error: IOException? = null
++
++        @Volatile
++        var cancelled: Boolean = false
++    }
++
++    companion object {
++        private const val FIRST_CHUNK_SIZE = 512L * 1024L
++        private const val PREFETCH_CHUNK_SIZE = 1024L * 1024L
++        private const val MIN_PARALLEL_TOTAL_SIZE = 2L * 1024L * 1024L
++        private const val MAX_CONCURRENT_WORKERS = 4
++        private const val MAX_WINDOW_CHUNKS = 6
++        private val CONTENT_RANGE_PATTERN = Pattern.compile("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)")
++
++        private val threadCounter = AtomicInteger(1)
++        private val prefetchExecutor = ThreadPoolExecutor(
++            0,
++            8,
++            30L,
++            TimeUnit.SECONDS,
++            LinkedBlockingQueue(),
++            ThreadFactory { r ->
++                Thread(r, "RNV-Prefetch-${threadCounter.getAndIncrement()}").apply {
++                    isDaemon = true
++                }
++            }
++        ).apply {
++            allowCoreThreadTimeOut(true)
++        }
++    }
++
++    private val transferListeners = mutableListOf<TransferListener>()
++    private val transferLock = Any()
++    private val windowLock = Any()
++
++    private var activeDataSpec: DataSpec? = null
++    private var delegate: HttpDataSource? = null
++
++    @Volatile
++    private var opened = false
++
++    @Volatile
++    private var closed = false
++
++    private var originalUrl: String = ""
++    private var resolvedHttpUrl: HttpUrl? = null
++    private var resolvedUri: Uri? = null
++    private var responseHeaders: Map<String, List<String>> = emptyMap()
++
++    private var chunk0Call: Call? = null
++    private var chunk0Response: Response? = null
++    private var chunk0Stream: InputStream? = null
++    private var passthroughMode = false
++    private var chunk0Remaining = 0L
++
++    private var bytesRemaining = 0L
++    private var effectiveEnd = 0L
++    private var nextReadOffset = 0L
++    private var nextScheduleOffset = 0L
++    private var currentChunkBytes: ByteArray? = null
++    private var currentChunkPos = 0
++
++    private val chunks = LinkedHashMap<Long, PrefetchChunk>()
++    private var activeWorkers = 0
++    private var maxConcurrency = MAX_CONCURRENT_WORKERS
++
++    override fun addTransferListener(transferListener: TransferListener) {
++        synchronized(transferLock) {
++            if (!transferListeners.contains(transferListener)) {
++                transferListeners.add(transferListener)
++            }
++        }
++        delegate?.addTransferListener(transferListener)
++    }
++
++    private fun isEligibleForParallel(dataSpec: DataSpec): Boolean {
++        val uri = dataSpec.uri
++        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
++        if (scheme != "http" && scheme != "https") return false
++        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
++        if (host == "localhost" || host == "127.0.0.1" || host == "::1") return false
++        if (dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET || dataSpec.httpBody != null) return false
++        if (dataSpec.length != C.LENGTH_UNSET.toLong() && dataSpec.length < MIN_PARALLEL_TOTAL_SIZE) return false
++        if (dataSpec.httpRequestHeaders.keys.any { it.equals("Range", ignoreCase = true) }) return false
++
++        val path = (uri.path ?: uri.toString()).lowercase(Locale.ROOT)
++        if (path.contains("/hls/") || path.contains("/live/") ||
++            path.contains("master.m3u8") || path.contains("main.m3u8")
++        ) {
++            return false
++        }
++        val excludedExts = arrayOf(
++            ".m3u8", ".mpd", ".ts", ".m4s", ".cmfv", ".cmfa", ".ism", ".ismc",
++            ".srt", ".vtt", ".ass", ".ssa", ".sub", ".ttml", ".xml", ".json",
++            ".txt", ".jpg", ".jpeg", ".png", ".webp", ".key"
++        )
++        for (ext in excludedExts) {
++            if (path.endsWith(ext)) return false
++        }
++        return true
++    }
++
++    private fun buildRequest(url: String, dataSpec: DataSpec, rangeStart: Long, rangeEnd: Long): Request {
++        val builder = Request.Builder().url(url)
++        var hasUserAgent = false
++        var hasAcceptEncoding = false
++
++        defaultHeaders?.forEach { (k, v) ->
++            if (k.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
++            if (k.equals("Accept-Encoding", ignoreCase = true)) hasAcceptEncoding = true
++            builder.header(k, v)
++        }
++        dataSpec.httpRequestHeaders.forEach { (k, v) ->
++            if (k.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
++            if (k.equals("Accept-Encoding", ignoreCase = true)) hasAcceptEncoding = true
++            builder.header(k, v)
++        }
++        if (!hasUserAgent) {
++            builder.header("User-Agent", defaultUserAgent)
++        }
++        val allowGzip = (dataSpec.flags and DataSpec.FLAG_ALLOW_GZIP) != 0
++        if (!hasAcceptEncoding && !allowGzip) {
++            builder.header("Accept-Encoding", "identity")
++        }
++        builder.header("Range", "bytes=$rangeStart-$rangeEnd")
++        return builder.build()
++    }
++
++    private fun notifyTransferInitializing(spec: DataSpec) {
++        synchronized(transferLock) {
++            for (listener in transferListeners) {
++                listener.onTransferInitializing(this, spec, true)
++            }
++        }
++    }
++
++    private fun notifyTransferStart(spec: DataSpec) {
++        synchronized(transferLock) {
++            opened = true
++            for (listener in transferListeners) {
++                listener.onTransferStart(this, spec, true)
++            }
++        }
++    }
++
++    private fun reportNetworkBytes(count: Int) {
++        if (count <= 0) return
++        synchronized(transferLock) {
++            val spec = activeDataSpec
++            if (opened && !closed && spec != null) {
++                for (listener in transferListeners) {
++                    listener.onBytesTransferred(this, spec, true, count)
++                }
++            }
++        }
++    }
++
++    @Throws(IOException::class)
++    override fun open(dataSpec: DataSpec): Long {
++        closed = false
++        opened = false
++        activeDataSpec = dataSpec
++
++        if (!isEligibleForParallel(dataSpec)) {
++            val fallback = fallbackFactory.createDataSource()
++            synchronized(transferLock) {
++                for (listener in transferListeners) {
++                    fallback.addTransferListener(listener)
++                }
++            }
++            delegate = fallback
++            return fallback.open(dataSpec)
++        }
++
++        val startPos = maxOf(0L, dataSpec.position)
++        val firstEnd = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
++            minOf(startPos + FIRST_CHUNK_SIZE - 1L, startPos + dataSpec.length - 1L)
++        } else {
++            startPos + FIRST_CHUNK_SIZE - 1L
++        }
++
++        originalUrl = dataSpec.uri.toString()
++        notifyTransferInitializing(dataSpec)
++
++        val req = buildRequest(originalUrl, dataSpec, startPos, firstEnd)
++        val call = client.newCall(req)
++        chunk0Call = call
++        val response = call.execute()
++        val code = response.code
++
++        if (code == 416) {
++            response.close()
++            throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
++        }
++        if (!response.isSuccessful) {
++            val msg = response.message
++            val hdrs = response.headers.toMultimap()
++            response.close()
++            throw HttpDataSource.InvalidResponseCodeException(
++                code,
++                msg,
++                null,
++                hdrs,
++                dataSpec,
++                Util.EMPTY_BYTE_ARRAY
++            )
++        }
++
++        resolvedHttpUrl = response.request.url
++        resolvedUri = Uri.parse(resolvedHttpUrl.toString())
++        responseHeaders = response.headers.toMultimap()
++
++        val body = response.body
++        if (body == null) {
++            response.close()
++            throw IOException("Empty HTTP response body")
++        }
++
++        if (code == 200) {
++            if (startPos > 0L) {
++                response.close()
++                val fallback = fallbackFactory.createDataSource()
++                synchronized(transferLock) {
++                    for (listener in transferListeners) {
++                        fallback.addTransferListener(listener)
++                    }
++                }
++                delegate = fallback
++                return fallback.open(dataSpec)
++            }
++            chunk0Response = response
++            chunk0Stream = body.byteStream()
++            passthroughMode = true
++            val contentLength = body.contentLength()
++            bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
++                dataSpec.length
++            } else if (contentLength >= 0L) {
++                contentLength
++            } else {
++                C.LENGTH_UNSET.toLong()
++            }
++            notifyTransferStart(dataSpec)
++            return bytesRemaining
++        }
++
++        val contentRange = response.header("Content-Range")
++        val matcher = if (contentRange != null) CONTENT_RANGE_PATTERN.matcher(contentRange) else null
++        if (matcher == null || !matcher.find()) {
++            chunk0Response = response
++            chunk0Stream = body.byteStream()
++            passthroughMode = true
++            val contentLength = body.contentLength()
++            bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
++                dataSpec.length
++            } else if (contentLength >= 0L) {
++                contentLength
++            } else {
++                C.LENGTH_UNSET.toLong()
++            }
++            notifyTransferStart(dataSpec)
++            return bytesRemaining
++        }
++
++        val rangeStart = matcher.group(1)?.toLongOrNull() ?: startPos
++        val rangeEnd = matcher.group(2)?.toLongOrNull() ?: firstEnd
++        val totalStr = matcher.group(3)
++        val totalLength = if (totalStr == null || totalStr == "*") null else totalStr.toLongOrNull()
++
++        if (totalLength == null || rangeStart != startPos) {
++            chunk0Response = response
++            chunk0Stream = body.byteStream()
++            passthroughMode = true
++            val contentLength = body.contentLength()
++            bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
++                dataSpec.length
++            } else if (contentLength >= 0L) {
++                contentLength
++            } else {
++                C.LENGTH_UNSET.toLong()
++            }
++            notifyTransferStart(dataSpec)
++            return bytesRemaining
++        }
++
++        effectiveEnd = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
++            minOf(totalLength, startPos + dataSpec.length)
++        } else {
++            totalLength
++        }
++        val totalToRead = maxOf(0L, effectiveEnd - startPos)
++        val chunk0ActualLen = maxOf(0L, minOf((rangeEnd - startPos) + 1L, totalToRead))
++
++        chunk0Response = response
++        chunk0Stream = body.byteStream()
++        passthroughMode = false
++        chunk0Remaining = chunk0ActualLen
++        bytesRemaining = totalToRead
++        nextReadOffset = startPos + chunk0ActualLen
++        nextScheduleOffset = nextReadOffset
++
++        notifyTransferStart(dataSpec)
++
++        if (nextScheduleOffset < effectiveEnd && totalToRead >= MIN_PARALLEL_TOTAL_SIZE) {
++            synchronized(windowLock) {
++                schedulePrefetchChunksLocked()
++            }
++        }
++        return totalToRead
++    }
++
++    private fun schedulePrefetchChunksLocked() {
++        if (closed) return
++        val spec = activeDataSpec ?: return
++        while (!closed &&
++            nextScheduleOffset < effectiveEnd &&
++            chunks.size < MAX_WINDOW_CHUNKS &&
++            activeWorkers < maxConcurrency
++        ) {
++            val start = nextScheduleOffset
++            val end = minOf(start + PREFETCH_CHUNK_SIZE - 1L, effectiveEnd - 1L)
++            nextScheduleOffset = end + 1L
++            val chunk = PrefetchChunk(start, end)
++            chunks[start] = chunk
++            activeWorkers++
++            prefetchExecutor.execute {
++                fetchPrefetchChunk(spec, chunk)
++            }
++        }
++    }
++
++    private fun fetchPrefetchChunk(spec: DataSpec, chunk: PrefetchChunk) {
++        try {
++            var attempt = 0
++            var useOriginalUrl = false
++            while (!closed && !chunk.cancelled) {
++                val targetUrl = if (useOriginalUrl) originalUrl else (resolvedHttpUrl?.toString() ?: originalUrl)
++                val req = buildRequest(targetUrl, spec, chunk.startOffset, chunk.requestedEndOffset)
++                val call = client.newCall(req)
++                chunk.callRef.set(call)
++                try {
++                    val response = call.execute()
++                    response.use { resp ->
++                        val code = resp.code
++                        if (!useOriginalUrl &&
++                            resolvedHttpUrl != null &&
++                            targetUrl != originalUrl &&
++                            (code == 401 || code == 403 || code == 404 || code == 410)
++                        ) {
++                            useOriginalUrl = true
++                            return@use
++                        }
++                        if (code == 429 || code == 503) {
++                            synchronized(windowLock) {
++                                maxConcurrency = 1
++                            }
++                        }
++                        if (!resp.isSuccessful) {
++                            throw HttpDataSource.InvalidResponseCodeException(
++                                code,
++                                resp.message,
++                                null,
++                                resp.headers.toMultimap(),
++                                spec,
++                                Util.EMPTY_BYTE_ARRAY
++                            )
++                        }
++                        val body = resp.body ?: throw IOException("Empty prefetch response body")
++                        val expectedSize = (chunk.requestedEndOffset - chunk.startOffset + 1L).toInt().coerceAtLeast(16384)
++                        val baos = ByteArrayOutputStream(expectedSize)
++                        val buf = ByteArray(16384)
++                        val stream = body.byteStream()
++                        while (!closed && !chunk.cancelled) {
++                            val n = stream.read(buf)
++                            if (n == -1) break
++                            if (n > 0) {
++                                baos.write(buf, 0, n)
++                                reportNetworkBytes(n)
++                            }
++                        }
++                        if (!closed && !chunk.cancelled) {
++                            chunk.data = baos.toByteArray()
++                        }
++                        return
++                    }
++                } catch (e: IOException) {
++                    if (closed || chunk.cancelled) return
++                    attempt++
++                    if (attempt > 2 || e is HttpDataSource.InvalidResponseCodeException && e.responseCode in 400..499 && e.responseCode != 429) {
++                        chunk.error = e
++                        return
++                    }
++                    try {
++                        Thread.sleep(200L)
++                    } catch (_: InterruptedException) {
++                        return
++                    }
++                }
++            }
++        } finally {
++            synchronized(windowLock) {
++                activeWorkers = maxOf(0, activeWorkers - 1)
++                chunk.latch.countDown()
++                if (!closed) {
++                    schedulePrefetchChunksLocked()
++                }
++            }
++        }
++    }
++
++    @Throws(IOException::class)
++    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
++        delegate?.let { return it.read(buffer, offset, length) }
++        if (length == 0) return 0
++        if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
++
++        val stream = chunk0Stream
++        if (stream != null && (passthroughMode || chunk0Remaining > 0L)) {
++            val maxToRead = if (passthroughMode) {
++                if (bytesRemaining == C.LENGTH_UNSET.toLong()) length
++                else minOf(length.toLong(), bytesRemaining).toInt()
++            } else {
++                minOf(length.toLong(), chunk0Remaining).toInt()
++            }
++            if (maxToRead > 0) {
++                val n = stream.read(buffer, offset, maxToRead)
++                if (n == -1) {
++                    closeChunk0()
++                    if (passthroughMode || bytesRemaining == C.LENGTH_UNSET.toLong()) {
++                        bytesRemaining = 0L
++                        return C.RESULT_END_OF_INPUT
++                    }
++                } else {
++                    reportNetworkBytes(n)
++                    if (!passthroughMode) {
++                        chunk0Remaining -= n.toLong()
++                    }
++                    if (bytesRemaining != C.LENGTH_UNSET.toLong()) {
++                        bytesRemaining -= n.toLong()
++                    }
++                    if (!passthroughMode && chunk0Remaining == 0L) {
++                        closeChunk0()
++                    }
++                    return n
++                }
++            } else {
++                closeChunk0()
++            }
++        }
++
++        if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
++
++        while (true) {
++            if (closed) throw InterruptedIOException("DataSource closed")
++            val curBytes = currentChunkBytes
++            if (curBytes != null && currentChunkPos < curBytes.size) {
++                val available = curBytes.size - currentChunkPos
++                val toCopy = minOf(length.toLong(), minOf(available.toLong(), bytesRemaining)).toInt()
++                System.arraycopy(curBytes, currentChunkPos, buffer, offset, toCopy)
++                currentChunkPos += toCopy
++                bytesRemaining -= toCopy.toLong()
++                if (currentChunkPos >= curBytes.size) {
++                    currentChunkBytes = null
++                    currentChunkPos = 0
++                }
++                return toCopy
++            }
++
++            if (nextReadOffset >= effectiveEnd) {
++                bytesRemaining = 0L
++                return C.RESULT_END_OF_INPUT
++            }
++
++            val chunk: PrefetchChunk
++            synchronized(windowLock) {
++                var existing = chunks[nextReadOffset]
++                if (existing == null) {
++                    val end = minOf(nextReadOffset + PREFETCH_CHUNK_SIZE - 1L, effectiveEnd - 1L)
++                    existing = PrefetchChunk(nextReadOffset, end)
++                    chunks[nextReadOffset] = existing
++                    nextScheduleOffset = maxOf(nextScheduleOffset, end + 1L)
++                    val spec = activeDataSpec ?: throw IOException("No active DataSpec")
++                    activeWorkers++
++                    val created = existing
++                    prefetchExecutor.execute {
++                        fetchPrefetchChunk(spec, created)
++                    }
++                }
++                chunk = existing
++            }
++
++            try {
++                chunk.latch.await()
++            } catch (e: InterruptedException) {
++                Thread.currentThread().interrupt()
++                throw InterruptedIOException("Interrupted while waiting for prefetch chunk")
++            }
++
++            if (closed) throw InterruptedIOException("DataSource closed")
++            chunk.error?.let { throw it }
++
++            val data = chunk.data ?: throw IOException("Prefetch chunk completed without data")
++            val expectedLen = (chunk.requestedEndOffset - chunk.startOffset + 1L).toInt()
++            val nextExpectedOffset = chunk.startOffset + data.size.toLong()
++
++            synchronized(windowLock) {
++                chunks.remove(chunk.startOffset)
++                if (data.size < expectedLen && nextExpectedOffset < effectiveEnd) {
++                    maxConcurrency = 1
++                    val iterator = chunks.entries.iterator()
++                    while (iterator.hasNext()) {
++                        val entry = iterator.next()
++                        entry.value.cancelled = true
++                        entry.value.callRef.get()?.cancel()
++                        entry.value.latch.countDown()
++                        iterator.remove()
++                    }
++                    nextScheduleOffset = nextExpectedOffset
++                }
++                nextReadOffset = nextExpectedOffset
++                schedulePrefetchChunksLocked()
++            }
++
++            if (data.isEmpty()) {
++                if (nextReadOffset >= effectiveEnd) {
++                    bytesRemaining = 0L
++                    return C.RESULT_END_OF_INPUT
++                }
++                throw IOException("Server returned empty range chunk at offset ${chunk.startOffset}")
++            }
++
++            currentChunkBytes = data
++            currentChunkPos = 0
++        }
++    }
++
++    private fun closeChunk0() {
++        try {
++            chunk0Stream?.close()
++        } catch (_: Exception) {
++        }
++        chunk0Stream = null
++        try {
++            chunk0Response?.close()
++        } catch (_: Exception) {
++        }
++        chunk0Response = null
++        chunk0Call = null
++    }
++
++    override fun getUri(): Uri? {
++        delegate?.let { return it.uri }
++        return resolvedUri ?: activeDataSpec?.uri
++    }
++
++    override fun getResponseHeaders(): Map<String, List<String>> {
++        delegate?.let { return it.responseHeaders }
++        return if (responseHeaders.isNotEmpty()) responseHeaders else Collections.emptyMap()
++    }
++
++    override fun close() {
++        delegate?.let {
++            it.close()
++            delegate = null
++            activeDataSpec = null
++            return
++        }
++
++        val shouldNotifyEnd: Boolean
++        synchronized(transferLock) {
++            closed = true
++            shouldNotifyEnd = opened
++            opened = false
++        }
++
++        try {
++            chunk0Call?.cancel()
++        } catch (_: Exception) {
++        }
++        closeChunk0()
++
++        synchronized(windowLock) {
++            for (chunk in chunks.values) {
++                chunk.cancelled = true
++                chunk.callRef.get()?.cancel()
++                chunk.latch.countDown()
++            }
++            chunks.clear()
++        }
++
++        currentChunkBytes = null
++        currentChunkPos = 0
++
++        if (shouldNotifyEnd) {
++            synchronized(transferLock) {
++                for (listener in transferListeners) {
++                    listener.onTransferEnd(this, activeDataSpec!!, true)
++                }
++            }
++        }
++        activeDataSpec = null
++    }
+ }
+diff --git a/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+--- a/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
++++ b/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+@@ -24,6 +24,7 @@
+ import android.os.IBinder;
+ import android.os.Looper;
+ import android.os.Message;
++import android.os.SystemClock;
+ import android.text.TextUtils;
+ import android.view.View;
+ import android.view.ViewGroup;
+@@ -58,6 +59,7 @@
+ import androidx.media3.datasource.DataSpec;
+ import androidx.media3.datasource.DefaultDataSource;
+ import androidx.media3.datasource.HttpDataSource;
++import androidx.media3.datasource.TransferListener;
+ import androidx.media3.exoplayer.DefaultLoadControl;
+ import androidx.media3.exoplayer.DefaultRenderersFactory;
+ import androidx.media3.exoplayer.ExoPlayer;
+@@ -156,6 +158,7 @@
+ import java.util.Locale;
+ import java.util.Map;
+ import java.util.Objects;
++import java.util.concurrent.atomic.AtomicLong;
+ import java.util.UUID;
+ import java.util.concurrent.Callable;
+ import java.util.concurrent.ExecutorService;
+@@ -266,6 +269,39 @@
+     private float mProgressUpdateInterval = 250.0f;
+     protected boolean playInBackground = false;
+     private boolean mReportBandwidth = false;
++    private static final long LIVE_SPEED_INTERVAL_MS = 500L;
++    private static final long LIVE_SPEED_STALL_RESET_MS = 2000L;
++    private final AtomicLong liveTransferBytes = new AtomicLong(0L);
++    private long lastLiveSpeedSampleMs = 0L;
++    private long lastNonZeroLiveSpeedMs = 0L;
++    private boolean reportedZeroSpeedForStall = false;
++    private final Handler liveSpeedHandler = new Handler(Looper.getMainLooper());
++    private final Runnable liveSpeedRunnable = new Runnable() {
++        @Override
++        public void run() {
++            if (player == null) {
++                return;
++            }
++            long now = SystemClock.elapsedRealtime();
++            long elapsedMs = Math.max(1L, now - lastLiveSpeedSampleMs);
++            long bytes = liveTransferBytes.getAndSet(0L);
++            lastLiveSpeedSampleMs = now;
++            if (mReportBandwidth) {
++                if (bytes > 0L) {
++                    lastNonZeroLiveSpeedMs = now;
++                    reportedZeroSpeedForStall = false;
++                    long bitsPerSec = (bytes * 8000L) / elapsedMs;
++                    onBandwidthSample((int) elapsedMs, bytes, bitsPerSec);
++                } else if (player.getPlaybackState() == Player.STATE_BUFFERING
++                        && !reportedZeroSpeedForStall
++                        && (lastNonZeroLiveSpeedMs == 0L || (now - lastNonZeroLiveSpeedMs) >= LIVE_SPEED_STALL_RESET_MS)) {
++                    reportedZeroSpeedForStall = true;
++                    onBandwidthSample((int) elapsedMs, 0L, 0L);
++                }
++            }
++            liveSpeedHandler.postDelayed(this, LIVE_SPEED_INTERVAL_MS);
++        }
++    };
+     private boolean controls = false;
+ 
+     private boolean showNotificationControls = false;
+@@ -864,6 +900,12 @@
+         audioBecomingNoisyReceiver.setListener(self);
+         pictureInPictureReceiver.setListener();
+         bandwidthMeter.addEventListener(new Handler(), self);
++        liveTransferBytes.set(0L);
++        lastLiveSpeedSampleMs = SystemClock.elapsedRealtime();
++        lastNonZeroLiveSpeedMs = 0L;
++        reportedZeroSpeedForStall = false;
++        liveSpeedHandler.removeCallbacks(liveSpeedRunnable);
++        liveSpeedHandler.postDelayed(liveSpeedRunnable, LIVE_SPEED_INTERVAL_MS);
+         setPlayWhenReady(!isPaused);
+         playerNeedsSource = true;
+ 
+@@ -1351,6 +1393,8 @@
+         audioBecomingNoisyReceiver.removeListener();
+         pictureInPictureReceiver.removeListener();
+         bandwidthMeter.removeEventListener(this);
++        liveSpeedHandler.removeCallbacks(liveSpeedRunnable);
++        liveTransferBytes.set(0L);
+ 
+         if (mainHandler != null && mainRunnable != null) {
+             mainHandler.removeCallbacks(mainRunnable);
+@@ -1477,6 +1521,42 @@
+         resumePosition = C.TIME_UNSET;
+     }
+ 
++    private TransferListener buildLiveTransferListener(boolean useBandwidthMeter) {
++        final TransferListener delegate = useBandwidthMeter ? bandwidthMeter : null;
++        return new TransferListener() {
++            @Override
++            public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) {
++                if (delegate != null) {
++                    delegate.onTransferInitializing(source, dataSpec, isNetwork);
++                }
++            }
++
++            @Override
++            public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) {
++                if (delegate != null) {
++                    delegate.onTransferStart(source, dataSpec, isNetwork);
++                }
++            }
++
++            @Override
++            public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork, int bytesTransferred) {
++                if (isNetwork && bytesTransferred > 0) {
++                    liveTransferBytes.addAndGet(bytesTransferred);
++                }
++                if (delegate != null) {
++                    delegate.onBytesTransferred(source, dataSpec, isNetwork, bytesTransferred);
++                }
++            }
++
++            @Override
++            public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) {
++                if (delegate != null) {
++                    delegate.onTransferEnd(source, dataSpec, isNetwork);
++                }
++            }
++        };
++    }
++
+     /**
+      * Returns a new DataSource factory.
+      *
+@@ -1485,8 +1565,8 @@
+      * @return A new DataSource factory.
+      */
+     private DataSource.Factory buildDataSourceFactory(boolean useBandwidthMeter) {
+-        return DataSourceUtil.getDefaultDataSourceFactory(this.themedReactContext,
+-                useBandwidthMeter ? bandwidthMeter : null, source.getHeaders());
++        return DataSourceUtil.getLiveDataSourceFactory(this.themedReactContext,
++                buildLiveTransferListener(useBandwidthMeter), source.getHeaders());
+     }
+ 
+     /**
+@@ -1497,7 +1577,8 @@
+      * @return A new HttpDataSource factory.
+      */
+     private HttpDataSource.Factory buildHttpDataSourceFactory(boolean useBandwidthMeter) {
+-        return DataSourceUtil.getDefaultHttpDataSourceFactory(this.themedReactContext, useBandwidthMeter ? bandwidthMeter : null, source.getHeaders());
++        return DataSourceUtil.getLiveHttpDataSourceFactory(this.themedReactContext,
++                buildLiveTransferListener(useBandwidthMeter), source.getHeaders());
+     }
+ 
+     // AudioBecomingNoisyListener implementation
+@@ -2171,7 +2252,7 @@
+             hasDrmFailed = false;
+             this.source = source;
+             final DataSource.Factory tmpMediaDataSourceFactory =
+-                    DataSourceUtil.getDefaultDataSourceFactory(this.themedReactContext, bandwidthMeter,
++                    DataSourceUtil.getLiveDataSourceFactory(this.themedReactContext, buildLiveTransferListener(true),
+                             source.getHeaders());
+ 
+             @Nullable
+@@ -2206,6 +2287,8 @@
+ 
+         this.source = new Source();
+         this.mediaDataSourceFactory = null;
++        liveSpeedHandler.removeCallbacks(liveSpeedRunnable);
++        liveTransferBytes.set(0L);
+         clearResumePosition();
+     }
+ 

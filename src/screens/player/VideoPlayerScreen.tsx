@@ -5,6 +5,7 @@ import {
   StyleSheet,
   StatusBar,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -703,7 +704,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     stripEmbyAuthHeader: boolean;
   } | null>(null);
 
-  const needsPreResolve = Boolean(streamUrl && shouldPreResolveStreamUrl(streamUrl));
+  const needsPreResolve = Boolean(
+    Platform.OS !== 'android' && streamUrl && shouldPreResolveStreamUrl(streamUrl)
+  );
 
   useEffect(() => {
     if (!streamUrl || !needsPreResolve) {
@@ -1040,9 +1043,11 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleBuffer = ({ isBuffering: buffering }: { isBuffering: boolean }) => {
     setIsBuffering(buffering);
     if (buffering) {
-      smoothedBytesPerSecRef.current = 0;
       lastPlayableSampleRef.current = null;
-      setSpeedState({ itemId, text: undefined });
+      if (Date.now() - bandwidthUpdatedAtRef.current > 1500) {
+        smoothedBytesPerSecRef.current = 0;
+        setSpeedState({ itemId, text: undefined });
+      }
       playbackMetrics.recordBufferStart(playSessionId);
     } else {
       setSlowBufferState((prev) =>
@@ -1053,11 +1058,16 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   };
 
   const handleBandwidthUpdate = useCallback((data: { bitrate?: number }) => {
-    const bps = data?.bitrate || 0;
-    if (bps <= 0) return;
+    const bps = data?.bitrate ?? -1;
+    if (bps < 0) return;
     bandwidthUpdatedAtRef.current = Date.now();
-    applySpeedSample(bps / 8, 0.5);
-  }, [applySpeedSample]);
+    if (bps === 0) {
+      smoothedBytesPerSecRef.current = 0;
+      setSpeedState({ itemId, text: '0 KB/s' });
+      return;
+    }
+    applySpeedSample(bps / 8, 0.55);
+  }, [applySpeedSample, itemId]);
 
   // Natural End of Playback (AC-VIDEO-04)
   const handleEnd = () => {

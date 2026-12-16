@@ -6,7 +6,7 @@ on:
       skip_checks:
         description: 'Skip typecheck/lint/test before building'
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:

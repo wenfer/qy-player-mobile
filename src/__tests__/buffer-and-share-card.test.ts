@@ -16,8 +16,8 @@ describe('Playback Buffer Strategy and Metadata Refresh', () => {
       const cfg = getBufferConfig();
       expect(cfg.minBufferMs).toBe(15000);
       expect(cfg.maxBufferMs).toBe(50000);
-      expect(cfg.bufferForPlaybackMs).toBe(2500);
-      expect(cfg.bufferForPlaybackAfterRebufferMs).toBe(5000);
+      expect(cfg.bufferForPlaybackMs).toBe(1200);
+      expect(cfg.bufferForPlaybackAfterRebufferMs).toBe(2500);
     });
 
     it('switches to aggressive 4K REMUX mode', () => {

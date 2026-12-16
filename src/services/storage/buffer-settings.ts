@@ -23,8 +23,8 @@ export const BUFFER_PRESET_OPTIONS: BufferPresetOption[] = [
     config: {
       minBufferMs: 15000,
       maxBufferMs: 50000,
-      bufferForPlaybackMs: 2500,
-      bufferForPlaybackAfterRebufferMs: 5000,
+      bufferForPlaybackMs: 1200,
+      bufferForPlaybackAfterRebufferMs: 2500,
       backBufferDurationMs: 30000,
     },
   },
