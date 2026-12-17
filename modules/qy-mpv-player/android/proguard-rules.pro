@@ -1,0 +1,2 @@
+-keep class dev.jdtech.mpv.** { *; }
+-keep class com.qyplayer.mpv.** { *; }

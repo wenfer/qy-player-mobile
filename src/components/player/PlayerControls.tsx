@@ -48,6 +48,7 @@ export interface PlayerControlsProps {
   subtitle?: string;
   isPlaying: boolean;
   isBuffering: boolean;
+  bufferingPercent?: number; // 0..100 pre-buffer completion percentage
   bufferedSeconds?: number; // ahead buffer in seconds
   loadingSpeedText?: string; // formatted loading/buffering speed
   currentTime: number; // in seconds
@@ -149,6 +150,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
   subtitle,
   isPlaying,
   isBuffering,
+  bufferingPercent,
   bufferedSeconds = 0,
   loadingSpeedText,
   currentTime,
@@ -627,7 +629,11 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         <View style={styles.independentBufferingContainer} pointerEvents="none">
           <View style={styles.bufferingCircle}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.bufferingText}>缓冲中...</Text>
+            <Text style={styles.bufferingText}>
+              {typeof bufferingPercent === 'number'
+                ? `缓冲中 ${Math.max(0, Math.min(100, Math.round(bufferingPercent)))}%`
+                : '缓冲中...'}
+            </Text>
             {loadingSpeedText ? (
               <Text style={styles.bufferingSpeedText}>{loadingSpeedText}</Text>
             ) : null}

@@ -7,6 +7,7 @@
 import { JellyfinClient, JellyfinItem } from '../api/jellyfin-client';
 import { UnifiedMediaItem } from '../media-source/types';
 import { QualityPreset, getQualityPresetById } from './quality-preset-helper';
+import { isNonRetryableHttpStatus } from './playback-error-helper';
 import { PlaybackStreamMode } from './video-playback-service';
 import { WatchHistoryRecord } from '../storage/watch-history-store';
 
@@ -134,7 +135,11 @@ export function resolveFallbackDecision(params: {
   hasAttemptedFallback: boolean;
   currentTimeSeconds: number;
   fallbackPresetId?: string;
+  httpStatusCode?: number;
 }): PlaybackFallbackDecision {
+  if (isNonRetryableHttpStatus(params.httpStatusCode)) {
+    return { action: 'terminal_error' };
+  }
   if (
     params.streamMode === 'direct' &&
     params.hasClient &&

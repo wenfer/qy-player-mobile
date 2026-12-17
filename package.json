@@ -1,6 +1,6 @@
 {
   "name": "qy-player-mobile",
-  "version": "26.51.01",
+  "version": "26.51.02",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -68,8 +68,7 @@
       "unrs-resolver"
     ],
     "patchedDependencies": {
-      "react-native-track-player": "patches/react-native-track-player.patch",
-      "react-native-video": "patches/react-native-video.patch"
+      "react-native-track-player": "patches/react-native-track-player.patch"
     }
   },
   "private": true,

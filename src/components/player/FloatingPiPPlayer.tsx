@@ -6,7 +6,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Video, { OnLoadData, OnProgressData, VideoRef } from 'react-native-video';
+import type { OnLoadData, OnProgressData } from 'react-native-video';
+import { PlatformVideoView } from './PlatformVideoView';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -65,7 +66,6 @@ const FloatingPiPInner: React.FC<FloatingPiPInnerProps> = ({
 
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const videoRef = useRef<VideoRef | null>(null);
   const [showOverlay, setShowOverlay] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -164,13 +164,13 @@ const FloatingPiPInner: React.FC<FloatingPiPInnerProps> = ({
           activeOpacity={1}
           onPress={() => setShowOverlay((prev) => !prev)}
         >
-          <Video
-            ref={videoRef}
+          <PlatformVideoView
             source={videoSource}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
             paused={!isPlaying}
             rate={playbackRate || 1}
+            useTextureView={true}
             playInBackground={autoEnterSystemPiP}
             playWhenInactive={autoEnterSystemPiP}
             enterPictureInPictureOnLeave={autoEnterSystemPiP}
@@ -187,6 +187,14 @@ const FloatingPiPInner: React.FC<FloatingPiPInnerProps> = ({
             }}
             onEnd={() => {
               setIsPlaying(false);
+            }}
+            onAudioBecomingNoisy={() => {
+              setIsPlaying(false);
+            }}
+            onAudioFocusChanged={(e) => {
+              if (!e.hasAudioFocus) {
+                setIsPlaying(false);
+              }
             }}
           />
 

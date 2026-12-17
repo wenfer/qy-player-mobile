@@ -10,15 +10,18 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Video, {
-  VideoRef,
+import type {
   OnProgressData,
   OnLoadData,
   OnSeekData,
   OnVideoErrorData,
   OnPictureInPictureStatusChangedData,
-  SelectedTrackType,
 } from 'react-native-video';
+import {
+  PlatformVideoView,
+  PlatformVideoRef,
+  SelectedTrackType,
+} from '../../components/player/PlatformVideoView';
 import {
   VideoPlaybackService,
   PlaybackStreamMode,
@@ -29,6 +32,7 @@ import {
   resolveMediaDisplayMeta,
   resolvePlaybackStreamConfig,
 } from '../../services/playback/playback-session-controller';
+import { formatPlaybackErrorMessage } from '../../services/playback/playback-error-helper';
 import { usePlaybackLifecycle } from './usePlaybackLifecycle';
 import { usePlaybackTracks } from './usePlaybackTracks';
 import { usePlayerGestures } from './usePlayerGestures';
@@ -131,7 +135,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const insets = useSafeAreaInsets();
   const client = clientManager.getActiveClient();
 
-  const videoRef = useRef<VideoRef | null>(null);
+  const videoRef = useRef<PlatformVideoRef | null>(null);
   const playbackServiceRef = useRef<VideoPlaybackService | null>(null);
   const currentTimeRef = useRef(0);
   const lastHistoryRecordedRef = useRef(0);
@@ -204,6 +208,13 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const [speedState, setSpeedState] = useState<{ itemId: string; text?: string }>({
     itemId,
     text: undefined,
+  });
+  const [bufferingPercentState, setBufferingPercentState] = useState<{
+    itemId: string;
+    percent?: number;
+  }>({
+    itemId,
+    percent: undefined,
   });
   const bandwidthUpdatedAtRef = useRef<number>(0);
   const speedUpdatedAtRef = useRef<number>(0);
@@ -800,6 +811,8 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   const bufferedSeconds = bufferedState.itemId === itemId ? bufferedState.seconds : 0;
   const loadingSpeedText = speedState.itemId === itemId ? speedState.text : undefined;
+  const bufferingPercent =
+    bufferingPercentState.itemId === itemId ? bufferingPercentState.percent : undefined;
   const isSlowBufferDismissed =
     slowBufferState.itemId === itemId && slowBufferState.dismissed;
   const isRemoteJellyfinDirect =
@@ -845,6 +858,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     setDuration(data.duration);
     durationRef.current = data.duration;
     setIsBuffering(false);
+    setBufferingPercentState({ itemId, percent: undefined });
     playbackMetrics.recordFirstFrame(playSessionId);
 
     // Auto-discover embedded text & audio tracks from playback engine if available
@@ -1040,9 +1054,21 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     }
   };
 
-  const handleBuffer = ({ isBuffering: buffering }: { isBuffering: boolean }) => {
+  const handleBuffer = ({
+    isBuffering: buffering,
+    bufferingPercent: percent,
+  }: {
+    isBuffering: boolean;
+    bufferingPercent?: number;
+  }) => {
     setIsBuffering(buffering);
     if (buffering) {
+      if (typeof percent === 'number' && Number.isFinite(percent)) {
+        setBufferingPercentState({
+          itemId,
+          percent: Math.max(0, Math.min(100, Math.round(percent))),
+        });
+      }
       lastPlayableSampleRef.current = null;
       if (Date.now() - bandwidthUpdatedAtRef.current > 1500) {
         smoothedBytesPerSecRef.current = 0;
@@ -1050,6 +1076,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       }
       playbackMetrics.recordBufferStart(playSessionId);
     } else {
+      setBufferingPercentState({ itemId, percent: undefined });
       setSlowBufferState((prev) =>
         prev.itemId === itemId ? { ...prev, triggered: false } : prev
       );
@@ -1116,11 +1143,19 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   // Error handling: Auto fallback state machine (T-12)
   const handleError = (error: OnVideoErrorData) => {
-    const errorMsg = error.error?.errorString || '';
-    playbackMetrics.recordError(playSessionId, errorMsg, false);
+    const rawErrorMsg = error.error?.errorString || '';
+    const formatted = formatPlaybackErrorMessage(error);
+    playbackMetrics.recordError(
+      playSessionId,
+      formatted.httpStatusCode
+        ? `HTTP ${formatted.httpStatusCode}: ${rawErrorMsg || formatted.message}`
+        : rawErrorMsg || formatted.message,
+      false
+    );
     debugLogger.error('player', 'Video playback error', {
       itemId,
       streamMode,
+      httpStatusCode: formatted.httpStatusCode,
       error: error.error,
     });
 
@@ -1135,6 +1170,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       hasCustomStreamUrl: Boolean(resolvedCustomUrl),
       hasAttemptedFallback: hasAttemptedTranscodeFallbackRef.current,
       currentTimeSeconds: currentTimeRef.current,
+      httpStatusCode: formatted.httpStatusCode,
     });
 
     if (decision.action === 'fallback_transcode') {
@@ -1156,8 +1192,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
         playbackServiceRef.current.setQuality(fallbackPreset.mode, fallbackPreset.maxBitrate);
       }
     } else {
-      showError(errorMsg || '视频暂时无法播放，请稍后重试');
+      setIsBuffering(false);
+      setBufferingPercentState({ itemId, percent: undefined });
       setIsPlaying(false);
+      showToast(formatted.message, { type: 'error', duration: 4200 });
     }
   };
 
@@ -1295,9 +1333,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const autoEnterSystemPiP = usePiPStore((s) => s.autoEnterSystemPiP);
 
   const handleEnterPiP = useCallback(() => {
-    if (videoRef.current && 'enterPictureInPicture' in videoRef.current) {
+    if (videoRef.current) {
       try {
-        (videoRef.current as { enterPictureInPicture?: () => void }).enterPictureInPicture?.();
+        videoRef.current.enterPictureInPicture();
       } catch {
         showError('当前设备暂不支持系统画中画');
       }
@@ -1410,14 +1448,12 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
       {/* Video Surface */}
       {videoSource ? (
-        <Video
+        <PlatformVideoView
           ref={videoRef}
           source={videoSource}
-          style={[
-            StyleSheet.absoluteFill,
-            isMirrored && { transform: [{ scaleX: -1 }] },
-          ]}
+          style={StyleSheet.absoluteFill}
           resizeMode={resizeMode}
+          mirrored={isMirrored}
           repeat={repeatMode === 'one'}
           paused={!isPlaying}
           rate={playbackRate}
@@ -1442,7 +1478,9 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
               ? { type: SelectedTrackType.INDEX, value: selectedSubtitleTrack.nativeIndex }
               : { type: SelectedTrackType.DISABLED }
           }
+          subtitleDelay={subtitleDelay}
           subtitleStyle={subtitleStyle}
+          useTextureView={false}
           enterPictureInPictureOnLeave={autoEnterSystemPiP}
           allowsExternalPlayback={true}
           playInBackground={true}
@@ -1450,6 +1488,14 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
           ignoreSilentSwitch="ignore"
           onPictureInPictureStatusChanged={(e: OnPictureInPictureStatusChangedData) => {
             setIsInPiP(e.isActive);
+          }}
+          onAudioBecomingNoisy={() => {
+            setIsPlaying(false);
+          }}
+          onAudioFocusChanged={(e) => {
+            if (!e.hasAudioFocus) {
+              setIsPlaying(false);
+            }
           }}
         />
       ) : null}
@@ -1565,6 +1611,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             subtitle={subtitleText}
             isPlaying={isPlaying}
             isBuffering={isBuffering}
+            bufferingPercent={bufferingPercent}
             bufferedSeconds={bufferedSeconds}
             loadingSpeedText={loadingSpeedText}
             currentTime={currentTime}

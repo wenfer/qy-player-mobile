@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { OnLoadData } from 'react-native-video';
+import type { OnLoadData } from 'react-native-video';
 import { JellyfinClient, JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { SubtitleTrackOption } from '../../components/player/PlayerControls';
