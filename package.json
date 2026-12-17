@@ -1,6 +1,6 @@
 {
   "name": "qy-player-mobile",
-  "version": "26.51.02",
+  "version": "26.51.03",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

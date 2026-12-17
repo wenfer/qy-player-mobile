@@ -86,7 +86,34 @@ describe('Android libmpv engine integration', () => {
       const config = { name: 'test', slug: 'test' };
       const modded = withMpvPackaging(config);
       const gradleModFn = modded.mods.android.appBuildGradle;
+      const gradlePropsModFn = modded.mods.android.gradleProperties;
       const manifestModFn = modded.mods.android.manifest;
+
+      const propsOut1 = await gradlePropsModFn({
+        ...modded,
+        modRequest: {} as never,
+        modResults: [{ type: 'property', key: 'android.minSdkVersion', value: '24' }],
+      });
+      const propsOut2 = await gradlePropsModFn({
+        ...modded,
+        modRequest: {} as never,
+        modResults: propsOut1.modResults,
+      });
+      expect(
+        propsOut2.modResults.filter(
+          (item: { type: string; key: string }) =>
+            item.type === 'property' && item.key === 'android.minSdkVersion'
+        )
+      ).toEqual([{ type: 'property', key: 'android.minSdkVersion', value: '26' }]);
+
+      const propsAdded = await gradlePropsModFn({
+        ...modded,
+        modRequest: {} as never,
+        modResults: [],
+      });
+      expect(propsAdded.modResults).toEqual([
+        { type: 'property', key: 'android.minSdkVersion', value: '26' },
+      ]);
 
       const out1 = await gradleModFn({
         ...modded,
