@@ -18,6 +18,10 @@ import { ScrubPreviewResult } from '../../services/playback/trickplay-helper';
 import { AudioTrackOption } from '../../services/playback/audio-helper';
 import { useSleepTimer } from '../../services/storage/sleep-timer-store';
 import { useGestureSettingsStore } from '../../services/storage/gesture-settings';
+import {
+  resolveSeekBarRatio,
+  calculateScrubBarTime,
+} from '../../services/playback/gesture-helper';
 import { JellyfinItem, JellyfinMediaSource } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { ChapterOption } from '../../services/playback/chapter-helper';
@@ -279,6 +283,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
 
   const hasOpenMenuRef = useRef(false);
   hasOpenMenuRef.current = activeMenu !== null;
+  const isScrubbingRef = useRef<boolean>(false);
 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -315,7 +320,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
       clearTimeout(hideTimerRef.current);
     }
     hideTimerRef.current = setTimeout(() => {
-      if (isPlaying && !hasOpenMenuRef.current) {
+      if (isPlaying && !hasOpenMenuRef.current && !isScrubbingRef.current) {
         controlsOpacity.stopAnimation();
         Animated.timing(controlsOpacity, {
           toValue: 0,
@@ -467,35 +472,49 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
         onMoveShouldSetPanResponder: () => !isLockedRef.current && durationRef.current > 0,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
+          isScrubbingRef.current = false;
           resetHideTimerRef.current();
-          const w = seekBarWidthRef.current;
+          const ratio = resolveSeekBarRatio({
+            locationX: e.nativeEvent.locationX,
+            barWidth: seekBarWidthRef.current,
+          });
           const dur = durationRef.current;
-          if (w <= 0 || dur <= 0) return;
-          const ratio = Math.max(0, Math.min(1, e.nativeEvent.locationX / w));
+          if (ratio === null || dur <= 0) return;
+          isScrubbingRef.current = true;
           scrubStartRatioRef.current = ratio;
           setScrubTime(ratio * dur);
         },
         onPanResponderMove: (_e, gestureState) => {
+          if (!isScrubbingRef.current) return;
           resetHideTimerRef.current();
-          const w = seekBarWidthRef.current;
-          const dur = durationRef.current;
-          if (w <= 0 || dur <= 0) return;
-          const deltaRatio = gestureState.dx / w;
-          const nextRatio = Math.max(0, Math.min(1, scrubStartRatioRef.current + deltaRatio));
-          setScrubTime(nextRatio * dur);
+          const nextTime = calculateScrubBarTime({
+            startRatio: scrubStartRatioRef.current,
+            dx: gestureState.dx,
+            barWidth: seekBarWidthRef.current,
+            duration: durationRef.current,
+          });
+          if (nextTime !== null) {
+            setScrubTime(nextTime);
+          }
         },
         onPanResponderRelease: (_e, gestureState) => {
           resetHideTimerRef.current();
-          const w = seekBarWidthRef.current;
-          const dur = durationRef.current;
-          if (w > 0 && dur > 0) {
-            const deltaRatio = gestureState.dx / w;
-            const finalRatio = Math.max(0, Math.min(1, scrubStartRatioRef.current + deltaRatio));
-            onSeekRef.current(finalRatio * dur);
+          if (isScrubbingRef.current) {
+            isScrubbingRef.current = false;
+            const finalTime = calculateScrubBarTime({
+              startRatio: scrubStartRatioRef.current,
+              dx: gestureState.dx,
+              barWidth: seekBarWidthRef.current,
+              duration: durationRef.current,
+            });
+            if (finalTime !== null) {
+              onSeekRef.current(finalTime);
+            }
           }
           setScrubTime(null);
         },
         onPanResponderTerminate: () => {
+          isScrubbingRef.current = false;
           setScrubTime(null);
         },
       }),
@@ -972,10 +991,14 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
             {/* Unified Progress Bar (Shared by controls, scrubbing, and swipe-seek HUD) */}
             <View
               style={styles.seekBarTouch}
+              pointerEvents={isSwipeSeekHudOnly ? 'none' : 'box-only'}
               onLayout={handleBarLayout}
               {...(isSwipeSeekHudOnly ? {} : seekPanResponder.panHandlers)}
             >
-              <View style={[styles.seekBarTrack, isDraggingProgress && styles.seekBarTrackActive]}>
+              <View
+                style={[styles.seekBarTrack, isDraggingProgress && styles.seekBarTrackActive]}
+                pointerEvents="none"
+              >
                 {/* Timeline Bookmarks Markers */}
                 {bookmarks.length > 0 && duration > 0 && bookmarks.map((bm) => {
                   const leftPct = Math.max(0, Math.min(100, (bm.timeSeconds / duration) * 100));
@@ -1001,6 +1024,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
 
                 <View
                   style={[styles.seekBarFill, { width: `${progressPercent}%` }]}
+                  pointerEvents="none"
                 />
                 <View
                   style={[
@@ -1008,6 +1032,7 @@ export const PlayerControls = React.forwardRef<PlayerControlsRef, PlayerControls
                     isDraggingProgress && styles.seekBarThumbActive,
                     { left: `${progressPercent}%` },
                   ]}
+                  pointerEvents="none"
                 />
               </View>
             </View>

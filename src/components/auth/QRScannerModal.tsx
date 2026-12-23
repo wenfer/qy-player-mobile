@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   Alert,
+  KeyboardAvoidingView,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
@@ -134,31 +136,37 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             </TouchableOpacity>
           </View>
         ) : showManualFallback ? (
-          <View style={styles.fallbackContainer}>
-            <Text style={styles.fallbackTitle}>粘贴或输入二维码内容</Text>
-            <TextInput
-              style={styles.fallbackInput}
-              placeholder="例如: http://192.168.1.100:8096"
-              placeholderTextColor="#6B7280"
-              value={manualInput}
-              onChangeText={setManualInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={handleManualSubmit}
-              activeOpacity={0.8}
+          <KeyboardAvoidingView style={styles.fallbackKeyboardView} behavior="padding">
+            <ScrollView
+              contentContainerStyle={styles.fallbackContainer}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.primaryButtonText}>使用该地址</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={() => setShowManualFallback(false)}
-            >
-              <Text style={styles.secondaryButtonText}>返回相机扫描</Text>
-            </TouchableOpacity>
-          </View>
+              <Text style={styles.fallbackTitle}>粘贴或输入二维码内容</Text>
+              <TextInput
+                style={styles.fallbackInput}
+                placeholder="例如: http://192.168.1.100:8096"
+                placeholderTextColor="#6B7280"
+                value={manualInput}
+                onChangeText={setManualInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={handleManualSubmit}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.primaryButtonText}>使用该地址</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => setShowManualFallback(false)}
+              >
+                <Text style={styles.secondaryButtonText}>返回相机扫描</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </KeyboardAvoidingView>
         ) : (
           <View style={styles.cameraWrapper}>
             <CameraView
@@ -358,8 +366,11 @@ const styles = StyleSheet.create({
     color: '#8a90a0',
     fontSize: 13,
   },
-  fallbackContainer: {
+  fallbackKeyboardView: {
     flex: 1,
+  },
+  fallbackContainer: {
+    flexGrow: 1,
     padding: 24,
     justifyContent: 'center',
   },

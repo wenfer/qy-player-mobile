@@ -8,6 +8,8 @@ import {
   ScrollView,
   ActivityIndicator,
   TextInput,
+  Keyboard,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { clientManager } from '../../services/api/client-manager';
@@ -163,6 +165,7 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
@@ -170,10 +173,17 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
         />
-
-        <View style={styles.modalContent}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
+        >
+          <View style={styles.modalContent}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
@@ -277,6 +287,7 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
             <ScrollView
               style={styles.list}
               contentContainerStyle={{ paddingVertical: 8 }}
+              keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
               {filteredSubtitles.map((sub) => (
@@ -314,7 +325,8 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
               ))}
             </ScrollView>
           )}
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -324,6 +336,10 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
+  },
+  keyboardAvoiding: {
+    flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,

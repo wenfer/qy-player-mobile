@@ -115,3 +115,41 @@ export function resolveDoubleTapAction(
   if (tapX > rightZone) return 'forward';
   return 'togglePlay';
 }
+
+/**
+ * 根据触摸点相对于进度条容器的 X 坐标计算起始进度比例 [0, 1]
+ */
+export function resolveSeekBarRatio(params: {
+  locationX: number;
+  barWidth: number;
+}): number | null {
+  const { locationX, barWidth } = params;
+  if (!Number.isFinite(locationX) || !Number.isFinite(barWidth) || barWidth <= 0) {
+    return null;
+  }
+  return Math.max(0, Math.min(1, locationX / barWidth));
+}
+
+/**
+ * 根据起始比例与横向拖动位移计算目标播放时间（秒）
+ */
+export function calculateScrubBarTime(params: {
+  startRatio: number;
+  dx: number;
+  barWidth: number;
+  duration: number;
+}): number | null {
+  const { startRatio, dx, barWidth, duration } = params;
+  if (
+    !Number.isFinite(startRatio) ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(barWidth) ||
+    barWidth <= 0 ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  ) {
+    return null;
+  }
+  const nextRatio = Math.max(0, Math.min(1, startRatio + dx / barWidth));
+  return nextRatio * duration;
+}

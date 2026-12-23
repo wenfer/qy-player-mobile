@@ -8,7 +8,8 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
+  Keyboard,
+  KeyboardAvoidingView,
   View,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -94,13 +95,25 @@ export const LocalMusicScanFilterModal: React.FC<LocalMusicScanFilterModalProps>
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
-          <TouchableWithoutFeedback>
-            <View style={styles.card}>
+      <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        />
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
+        >
+          <View style={styles.card}>
               <View style={styles.header}>
                 <Text style={styles.title}>本地音乐扫描过滤</Text>
                 <TouchableOpacity
@@ -212,9 +225,8 @@ export const LocalMusicScanFilterModal: React.FC<LocalMusicScanFilterModalProps>
                 </TouchableOpacity>
               </View>
             </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 };
@@ -224,6 +236,9 @@ const createStyles = (colors: ThemeColors) =>
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    },
+    keyboardAvoiding: {
+      flex: 1,
       justifyContent: 'center',
       paddingHorizontal: 20,
     },

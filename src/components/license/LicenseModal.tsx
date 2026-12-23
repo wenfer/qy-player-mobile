@@ -11,14 +11,16 @@ import {
   Linking,
   Share,
   Platform,
+  Keyboard,
   KeyboardAvoidingView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { PRO_FEATURES, getFeatureMeta, licenseService } from '../../services/license';
 import { useLicenseStore } from '../../stores/license-store';
 import { useToast } from '../common/Toast';
+import { useKeyboardVisible } from '../common/useKeyboardVisible';
 import { ThemeColors, useAppTheme } from '../../theme';
 import { BRAND_ASSETS } from '../../theme/brand-assets';
 
@@ -30,6 +32,7 @@ function formatUnixSec(sec?: number | null): string {
 
 export const LicenseModal: React.FC = () => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const { showSuccess, showError, showInfo } = useToast();
 
@@ -64,6 +67,8 @@ export const LicenseModal: React.FC = () => {
       setServerUrl(status.serverUrl || '');
     }
   }
+
+  const isKeyboardVisible = useKeyboardVisible(modalOpen);
 
   if (!modalOpen) return null;
 
@@ -165,13 +170,38 @@ export const LicenseModal: React.FC = () => {
   };
 
   return (
-    <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={closeModal}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={closeModal} />
-        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
+    <Modal
+      visible={modalOpen}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      onRequestClose={closeModal}
+    >
+      <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            closeModal();
+          }}
+        />
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
+        >
+          <View
+            style={[styles.sheetWrapper, { paddingTop: insets.top + 12 }]}
+            pointerEvents="box-none"
+          >
+            <View
+              style={[
+                styles.sheetContainer,
+                { paddingBottom: isKeyboardVisible ? 0 : insets.bottom },
+                isKeyboardVisible && styles.sheetContainerKeyboardOpen,
+              ]}
+            >
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
           </View>
@@ -189,7 +219,10 @@ export const LicenseModal: React.FC = () => {
           </View>
 
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              isKeyboardVisible && styles.scrollContentKeyboardOpen,
+            ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -550,8 +583,10 @@ export const LicenseModal: React.FC = () => {
               ) : null}
             </View>
           </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 };
@@ -561,6 +596,12 @@ const createStyles = (colors: ThemeColors) =>
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    },
+    keyboardAvoiding: {
+      flex: 1,
+    },
+    sheetWrapper: {
+      flex: 1,
       justifyContent: 'flex-end',
     },
     sheetContainer: {
@@ -570,6 +611,9 @@ const createStyles = (colors: ThemeColors) =>
       maxHeight: '88%',
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
+    },
+    sheetContainerKeyboardOpen: {
+      maxHeight: '100%',
     },
     grabberContainer: {
       alignItems: 'center',
@@ -613,6 +657,9 @@ const createStyles = (colors: ThemeColors) =>
     scrollContent: {
       padding: 16,
       gap: 12,
+    },
+    scrollContentKeyboardOpen: {
+      paddingBottom: 16,
     },
     heroIllustrationPanel: {
       backgroundColor: '#0B0E14',

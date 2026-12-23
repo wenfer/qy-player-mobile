@@ -9,10 +9,10 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Platform,
+  Keyboard,
   KeyboardAvoidingView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
 import { FREE_MAX_SERVERS } from '../../services/license';
@@ -30,6 +30,7 @@ import { usePan115Store } from '../../stores/pan115-store';
 import { Pan115LoginModal } from '../pan115/Pan115LoginModal';
 import { maskIpAddress, normalizeServerUrl } from '../../services/api/url-helper';
 import { useToast } from '../common/Toast';
+import { useKeyboardVisible } from '../common/useKeyboardVisible';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 interface UnifiedSourceManagerModalProps {
@@ -48,6 +49,7 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   initialEditCustomSourceId = null,
 }) => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { showSuccess } = useToast();
   const { servers, activeServerId, switchServer, removeServer, login, updateServer } = useAuthStore();
@@ -143,6 +145,8 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       pan115Client.checkLoginStatus().then(setIs115LoggedIn).catch(() => {});
     }
   }, [visible]);
+
+  const isKeyboardVisible = useKeyboardVisible(visible && !showPan115LoginModal);
 
   // Switch Emby Server
   const handleSwitchServer = async (server: ServerConfig) => {
@@ -466,18 +470,34 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
         visible={visible && !showPan115LoginModal}
         animationType="slide"
         transparent
+        statusBarTranslucent
         onRequestClose={onClose}
       >
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
+      <View style={styles.backdrop}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
         />
-        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
+        >
+          <View
+            style={[styles.sheetWrapper, { paddingTop: insets.top + 12 }]}
+            pointerEvents="box-none"
+          >
+            <View
+              style={[
+                styles.sheetContainer,
+                { paddingBottom: isKeyboardVisible ? 0 : insets.bottom },
+                isKeyboardVisible && styles.sheetContainerKeyboardOpen,
+              ]}
+            >
           {/* Apple Sheet Grabber */}
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
@@ -739,7 +759,10 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
           {/* Tab 2: ADD / EDIT SOURCE */}
           {activeTab === 'add' && (
             <ScrollView
-              contentContainerStyle={styles.tabContent}
+              contentContainerStyle={[
+                styles.tabContent,
+                isKeyboardVisible && styles.tabContentKeyboardOpen,
+              ]}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
@@ -1184,8 +1207,10 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
               )}
             </ScrollView>
           )}
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
 
     <Pan115LoginModal
@@ -1206,6 +1231,12 @@ const createStyles = (colors: ThemeColors) =>
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  keyboardAvoiding: {
+    flex: 1,
+  },
+  sheetWrapper: {
+    flex: 1,
     justifyContent: 'flex-end',
   },
   sheetContainer: {
@@ -1219,6 +1250,10 @@ const createStyles = (colors: ThemeColors) =>
     shadowOpacity: 0.12,
     shadowRadius: 16,
     elevation: 20,
+  },
+  sheetContainerKeyboardOpen: {
+    minHeight: 0,
+    maxHeight: '100%',
   },
   grabberContainer: {
     alignItems: 'center',
@@ -1295,6 +1330,9 @@ const createStyles = (colors: ThemeColors) =>
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 40,
+  },
+  tabContentKeyboardOpen: {
+    paddingBottom: 16,
   },
   sourceSection: {
     marginBottom: 20,

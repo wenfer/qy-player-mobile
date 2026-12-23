@@ -106,4 +106,135 @@ describe('UX Regression Fixes', () => {
     expect(ok).toBe(false);
     expect(usePan115Store.getState().errorMessage).toBe('连接 115 网盘超时，请检查网络连接');
   });
+
+  it('keeps all input modal forms attached to the keyboard without double avoidance or swallowed taps', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as {
+      readFileSync: (p: string, enc: string) => string;
+      readdirSync: (p: string, opts: { withFileTypes: true }) => {
+        name: string;
+        isDirectory: () => boolean;
+      }[];
+    };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as { join: (...parts: string[]) => string };
+
+    const collectTsxFiles = (dir: string): string[] => {
+      const results: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          results.push(...collectTsxFiles(fullPath));
+        } else if (entry.name.endsWith('.tsx')) {
+          results.push(fullPath);
+        }
+      }
+      return results;
+    };
+
+    const allTsxFiles = [
+      ...collectTsxFiles('src/components'),
+      ...collectTsxFiles('src/screens'),
+    ];
+    const inputModals = allTsxFiles
+      .map((filePath) => ({ filePath, content: fs.readFileSync(filePath, 'utf8') }))
+      .filter(({ content }) => content.includes('<Modal') && content.includes('<TextInput'));
+
+    expect(inputModals.length).toBeGreaterThanOrEqual(12);
+
+    const bottomSheetModals = new Set([
+      'UnifiedSourceManagerModal.tsx',
+      'ImportMusicSourceModal.tsx',
+      'LicenseModal.tsx',
+      'AddToPlaylistModal.tsx',
+    ]);
+
+    for (const { filePath, content } of inputModals) {
+      expect(content).not.toContain("behavior={Platform.OS === 'ios' ? 'padding' : 'height'}");
+      expect(content).not.toContain("behavior={Platform.OS === 'ios' ? 'padding' : undefined}");
+
+      const modalMatch = content.match(/<Modal[\s\S]*?>/);
+      const modalTag = modalMatch?.[0] ?? '';
+      const isTransparent =
+        /\btransparent\b/.test(modalTag) && !/transparent=\{false\}/.test(modalTag);
+
+      if (isTransparent) {
+        expect(modalTag).toContain('statusBarTranslucent');
+        expect(content).toContain('behavior="padding"');
+
+        const backdropIdx = Math.max(
+          content.indexOf('style={styles.backdrop}'),
+          content.indexOf('style={styles.overlay}')
+        );
+        const kavIdx = content.indexOf('<KeyboardAvoidingView');
+        expect(backdropIdx).toBeGreaterThan(-1);
+        expect(kavIdx).toBeGreaterThan(backdropIdx);
+      }
+
+      const fileName = filePath.split('/').pop() ?? '';
+      if (bottomSheetModals.has(fileName)) {
+        expect(content).toContain('styles.sheetWrapper');
+        expect(content).toContain('isKeyboardVisible ? 0 : insets.bottom');
+      }
+
+      if (fileName === 'QRScannerModal.tsx' || fileName === 'PlaylistCenterModal.tsx') {
+        expect(content).toContain('behavior="padding"');
+      }
+
+      // Every input modal with vertical ScrollView or FlatList must keep taps handled while keyboard is open
+      const listTags = content.match(/<(ScrollView|FlatList)\b[\s\S]*?>/g) ?? [];
+      const hasVerticalList = listTags.some((tag) => !/\bhorizontal\b/.test(tag));
+      if (hasVerticalList) {
+        expect(content).toContain('keyboardShouldPersistTaps="handled"');
+      }
+    }
+  });
+
+  it('audits all locationX and PanResponder usages so progress bars shield child views', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as {
+      readFileSync: (p: string, enc: string) => string;
+      readdirSync: (p: string, opts: { withFileTypes: true }) => {
+        name: string;
+        isDirectory: () => boolean;
+      }[];
+    };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as { join: (...parts: string[]) => string };
+
+    const collectTsxFiles = (dir: string): string[] => {
+      const results: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          results.push(...collectTsxFiles(fullPath));
+        } else if (entry.name.endsWith('.tsx')) {
+          results.push(fullPath);
+        }
+      }
+      return results;
+    };
+
+    const allTsxFiles = [
+      ...collectTsxFiles('src/components'),
+      ...collectTsxFiles('src/screens'),
+    ];
+    const matched = allTsxFiles
+      .filter((filePath) => {
+        const content = fs.readFileSync(filePath, 'utf8');
+        return content.includes('locationX') || content.includes('PanResponder');
+      })
+      .map((filePath) => filePath.replace(/\\/g, '/'))
+      .sort();
+
+    expect(matched).toEqual([
+      'src/components/player/PlayerControls.tsx',
+      'src/screens/music/MusicPlayerScreen.tsx',
+    ]);
+
+    for (const filePath of matched) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      expect(content).toContain('pointerEvents="none"');
+    }
+  });
 });

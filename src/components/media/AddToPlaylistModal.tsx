@@ -5,19 +5,20 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   FlatList,
   TextInput,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { usePlaylistStore, PlaylistItem } from '../../services/storage/playlist-store';
 import { JellyfinItem } from '../../services/api/jellyfin-client';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import { useToast } from '../common/Toast';
+import { useKeyboardVisible } from '../common/useKeyboardVisible';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 export interface AddToPlaylistModalProps {
@@ -36,6 +37,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
   onClose,
 }) => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { playlists, createPlaylist, addItemToPlaylist, removeItemFromPlaylist } =
     usePlaylistStore();
@@ -49,6 +51,8 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
     if (item) return [item];
     return [];
   }, [items, item]);
+
+  const isKeyboardVisible = useKeyboardVisible(visible && effectiveItems.length > 0);
 
   if (!visible || effectiveItems.length === 0) {
     return null;
@@ -129,16 +133,35 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
-      <TouchableWithoutFeedback onPress={onClose}>
+      <View style={styles.overlay}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        />
         <KeyboardAvoidingView
-          style={styles.overlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
         >
-          <TouchableWithoutFeedback>
-            <View style={styles.sheetContainer}>
+          <View
+            style={[styles.sheetWrapper, { paddingTop: insets.top + 12 }]}
+            pointerEvents="box-none"
+          >
+            <View
+              style={[
+                styles.sheetContainer,
+                { paddingBottom: isKeyboardVisible ? 0 : insets.bottom },
+                isKeyboardVisible && styles.sheetContainerKeyboardOpen,
+              ]}
+            >
               <View style={styles.dragHandle} />
 
               {/* Header Info */}
@@ -230,6 +253,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                 keyExtractor={(p) => p.id}
                 style={styles.list}
                 contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="handled"
                 renderItem={({ item: playlist }) => {
                   const alreadyIn = isBatch
                     ? effectiveItems.every((m) =>
@@ -277,9 +301,9 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                 }}
               />
             </View>
-          </TouchableWithoutFeedback>
+          </View>
         </KeyboardAvoidingView>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
@@ -289,6 +313,12 @@ const createStyles = (colors: ThemeColors) =>
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  keyboardAvoiding: {
+    flex: 1,
+  },
+  sheetWrapper: {
+    flex: 1,
     justifyContent: 'flex-end',
   },
   sheetContainer: {
@@ -296,8 +326,10 @@ const createStyles = (colors: ThemeColors) =>
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 10,
-    paddingBottom: 28,
     maxHeight: '75%',
+  },
+  sheetContainerKeyboardOpen: {
+    maxHeight: '100%',
   },
   dragHandle: {
     width: 36,
@@ -414,7 +446,8 @@ const createStyles = (colors: ThemeColors) =>
     flexGrow: 0,
   },
   listContent: {
-    paddingVertical: 4,
+    paddingTop: 4,
+    paddingBottom: 16,
   },
   playlistRow: {
     flexDirection: 'row',

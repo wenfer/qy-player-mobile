@@ -9,7 +9,6 @@ import {
   Alert,
   TextInput,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -197,11 +196,12 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         {/* Navigation Bar */}
@@ -416,6 +416,7 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
                 data={currentPlaylist.items}
                 keyExtractor={(it) => it.id}
                 contentContainerStyle={styles.itemsListContent}
+                keyboardShouldPersistTaps="handled"
                 renderItem={({ item, index }) => (
                   <View style={styles.itemRow}>
                     <Text style={styles.itemIndexText}>{index + 1}</Text>
@@ -500,6 +501,7 @@ export const PlaylistCenterModal: React.FC<PlaylistCenterModalProps> = ({
             data={playlists}
             keyExtractor={(p) => p.id}
             contentContainerStyle={styles.playlistsListContent}
+            keyboardShouldPersistTaps="handled"
             renderItem={({ item: playlist }) => (
               <TouchableOpacity
                 style={styles.playlistCard}

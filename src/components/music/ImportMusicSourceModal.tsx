@@ -8,10 +8,10 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
@@ -26,6 +26,7 @@ import { LxMusicSourceConfig } from '../../services/music-source/types';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
 import { guardProFeature } from '../../stores/license-store';
 import { useToast } from '../common/Toast';
+import { useKeyboardVisible } from '../common/useKeyboardVisible';
 import { ThemeColors, useAppTheme } from '../../theme';
 
 interface ImportMusicSourceModalProps {
@@ -40,6 +41,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   onClose,
 }) => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { showSuccess, showError, showInfo } = useToast();
   const addSubsonicSource = useMusicSourceStore((s) => s.addSubsonicSource);
@@ -47,6 +49,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
 
   const [tab, setTab] = useState<ImportTab>('subsonic');
   const [formError, setFormError] = useState<string | null>(null);
+  const isKeyboardVisible = useKeyboardVisible(visible);
 
   // Subsonic form state
   const [subName, setSubName] = useState('');
@@ -332,13 +335,38 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={handleClose} />
-        <SafeAreaView style={styles.sheetContainer} edges={['bottom']}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      onRequestClose={handleClose}
+    >
+      <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            handleClose();
+          }}
+        />
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior="padding"
+          pointerEvents="box-none"
+        >
+          <View
+            style={[styles.sheetWrapper, { paddingTop: insets.top + 12 }]}
+            pointerEvents="box-none"
+          >
+            <View
+              style={[
+                styles.sheetContainer,
+                { paddingBottom: isKeyboardVisible ? 0 : insets.bottom },
+                isKeyboardVisible && styles.sheetContainerKeyboardOpen,
+              ]}
+            >
           <View style={styles.grabberContainer}>
             <View style={styles.grabber} />
           </View>
@@ -392,7 +420,13 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              isKeyboardVisible && styles.bodyKeyboardOpen,
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
             {formError ? (
               <View style={styles.inlineErrorBanner}>
                 <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
@@ -550,8 +584,10 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
               </View>
             )}
           </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 };
@@ -561,6 +597,12 @@ const createStyles = (colors: ThemeColors) =>
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    },
+    keyboardAvoiding: {
+      flex: 1,
+    },
+    sheetWrapper: {
+      flex: 1,
       justifyContent: 'flex-end',
     },
     sheetContainer: {
@@ -570,6 +612,9 @@ const createStyles = (colors: ThemeColors) =>
       maxHeight: '85%',
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
+    },
+    sheetContainerKeyboardOpen: {
+      maxHeight: '100%',
     },
     grabberContainer: {
       alignItems: 'center',
@@ -636,6 +681,9 @@ const createStyles = (colors: ThemeColors) =>
     },
     body: {
       padding: 18,
+    },
+    bodyKeyboardOpen: {
+      paddingBottom: 16,
     },
     formSection: {
       gap: 10,

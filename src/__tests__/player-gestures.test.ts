@@ -5,6 +5,8 @@ import {
   calculateGestureValue,
   calculateSeekTarget,
   resolveDoubleTapAction,
+  resolveSeekBarRatio,
+  calculateScrubBarTime,
 } from '../services/playback/gesture-helper';
 
 describe('Player Gesture Control & Seek HUD Engine', () => {
@@ -324,6 +326,97 @@ describe('Player Gesture Control & Seek HUD Engine', () => {
           translationY: -16,
         })
       ).toBe('volume');
+    });
+  });
+
+  describe('Progress Bar Scrubbing Coordinate Calculation & Pointer Event Guards', () => {
+    describe('resolveSeekBarRatio', () => {
+      it('computes accurate ratios for valid locationX and barWidth', () => {
+        expect(resolveSeekBarRatio({ locationX: 0, barWidth: 600 })).toBe(0);
+        expect(resolveSeekBarRatio({ locationX: 300, barWidth: 600 })).toBe(0.5);
+        expect(resolveSeekBarRatio({ locationX: 600, barWidth: 600 })).toBe(1);
+      });
+
+      it('clamps out-of-bounds locationX values to [0, 1]', () => {
+        expect(resolveSeekBarRatio({ locationX: -40, barWidth: 600 })).toBe(0);
+        expect(resolveSeekBarRatio({ locationX: 750, barWidth: 600 })).toBe(1);
+      });
+
+      it('returns null for zero/negative barWidth or non-finite values', () => {
+        expect(resolveSeekBarRatio({ locationX: 100, barWidth: 0 })).toBeNull();
+        expect(resolveSeekBarRatio({ locationX: 100, barWidth: -200 })).toBeNull();
+        expect(resolveSeekBarRatio({ locationX: Number.NaN, barWidth: 600 })).toBeNull();
+        expect(resolveSeekBarRatio({ locationX: 100, barWidth: Number.POSITIVE_INFINITY })).toBeNull();
+      });
+    });
+
+    describe('calculateScrubBarTime', () => {
+      it('computes forward and backward scrub times from mid-playback ratio', () => {
+        expect(
+          calculateScrubBarTime({ startRatio: 0.5, dx: 75, barWidth: 600, duration: 3600 })
+        ).toBe(2250);
+        expect(
+          calculateScrubBarTime({ startRatio: 0.5, dx: -75, barWidth: 600, duration: 3600 })
+        ).toBe(1350);
+      });
+
+      it('clamps target times to [0, duration]', () => {
+        expect(
+          calculateScrubBarTime({ startRatio: 0.2, dx: -500, barWidth: 600, duration: 3600 })
+        ).toBe(0);
+        expect(
+          calculateScrubBarTime({ startRatio: 0.8, dx: 500, barWidth: 600, duration: 3600 })
+        ).toBe(3600);
+      });
+
+      it('returns null when barWidth <= 0, duration <= 0, or inputs are non-finite', () => {
+        expect(
+          calculateScrubBarTime({ startRatio: 0.5, dx: 10, barWidth: 0, duration: 3600 })
+        ).toBeNull();
+        expect(
+          calculateScrubBarTime({ startRatio: 0.5, dx: 10, barWidth: 600, duration: 0 })
+        ).toBeNull();
+        expect(
+          calculateScrubBarTime({
+            startRatio: Number.NaN,
+            dx: 10,
+            barWidth: 600,
+            duration: 3600,
+          })
+        ).toBeNull();
+        expect(
+          calculateScrubBarTime({
+            startRatio: 0.5,
+            dx: Number.POSITIVE_INFINITY,
+            barWidth: 600,
+            duration: 3600,
+          })
+        ).toBeNull();
+      });
+    });
+
+    describe('Component pointerEvents & scrub guard regressions', () => {
+      it('shields PlayerControls seek bar children from intercepting locationX and guards release', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
+        const source = fs.readFileSync('src/components/player/PlayerControls.tsx', 'utf8');
+
+        expect(source).toContain("pointerEvents={isSwipeSeekHudOnly ? 'none' : 'box-only'}");
+        expect(source).toMatch(/styles\.seekBarTrack[\s\S]{0,120}pointerEvents="none"/);
+        expect(source).toMatch(/styles\.seekBarFill[\s\S]{0,120}pointerEvents="none"/);
+        expect(source).toMatch(/styles\.seekBarThumb[\s\S]{0,160}pointerEvents="none"/);
+        expect(source).toMatch(/onPanResponderRelease:[\s\S]{0,200}if \(isScrubbingRef\.current\)/);
+      });
+
+      it('shields MusicPlayerScreen progress bar children from intercepting locationX', () => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const fs = require('fs') as { readFileSync: (p: string, enc: string) => string };
+        const source = fs.readFileSync('src/screens/music/MusicPlayerScreen.tsx', 'utf8');
+
+        expect(source).toMatch(/styles\.progressTrackBackground[\s\S]{0,120}pointerEvents="none"/);
+        expect(source).toMatch(/styles\.progressTrackFill[\s\S]{0,120}pointerEvents="none"/);
+        expect(source).toMatch(/styles\.scrubberThumb[\s\S]{0,160}pointerEvents="none"/);
+      });
     });
   });
 });

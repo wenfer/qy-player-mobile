@@ -25,6 +25,7 @@ import { useMusicStore } from '../../stores/music-player-store';
 import { clientManager } from '../../services/api/client-manager';
 import { LrcLine } from '../../core/lrc/lrc-parser';
 import { darkColors, useAppTheme } from '../../theme';
+import { resolveSeekBarRatio } from '../../services/playback/gesture-helper';
 
 const MusicPlayerModalContent: React.FC = () => {
   const { width: windowWidth } = useWindowDimensions();
@@ -57,6 +58,7 @@ const MusicPlayerModalContent: React.FC = () => {
 
   // FlatList ref for lyric auto-scroll
   const lyricsListRef = useRef<FlatList<LrcLine> | null>(null);
+  const progressBarWidthRef = useRef<number>(0);
 
   // Vinyl Rotation Animation (UI Thread driven via Reanimated)
   const rotation = useSharedValue(0);
@@ -123,10 +125,16 @@ const MusicPlayerModalContent: React.FC = () => {
   // Handle scrubber tap / seek
   const handleSeekPress = (e: { nativeEvent: { locationX: number } }) => {
     if (duration <= 0) return;
-    const barWidth = Math.max(1, windowWidth - 48);
-    const clickRatio = Math.max(0, Math.min(1, e.nativeEvent.locationX / barWidth));
-    const targetSeconds = clickRatio * duration;
-    seekTo(targetSeconds);
+    const barWidth =
+      progressBarWidthRef.current > 0
+        ? progressBarWidthRef.current
+        : Math.max(1, windowWidth - 48);
+    const clickRatio = resolveSeekBarRatio({
+      locationX: e.nativeEvent.locationX,
+      barWidth,
+    });
+    if (clickRatio === null) return;
+    seekTo(clickRatio * duration);
   };
 
   return (
@@ -303,23 +311,28 @@ const MusicPlayerModalContent: React.FC = () => {
         <View style={styles.progressSection}>
           <TouchableOpacity
             style={styles.progressBarWrapper}
+            onLayout={(e) => {
+              progressBarWidthRef.current = e.nativeEvent.layout.width;
+            }}
             onPress={handleSeekPress}
             activeOpacity={1}
             accessibilityRole="adjustable"
             accessibilityLabel="播放进度条"
           >
-            <View style={styles.progressTrackBackground}>
+            <View style={styles.progressTrackBackground} pointerEvents="none">
               <View
                 style={[
                   styles.progressTrackFill,
                   { width: `${progressPercent}%` },
                 ]}
+                pointerEvents="none"
               />
               <View
                 style={[
                   styles.scrubberThumb,
                   { left: `${Math.max(0, Math.min(97, progressPercent))}%` },
                 ]}
+                pointerEvents="none"
               />
             </View>
           </TouchableOpacity>

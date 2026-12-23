@@ -365,6 +365,7 @@ export const WatchHistoryModal: React.FC<WatchHistoryModalProps> = ({
             keyExtractor={(item) => item.itemId}
             renderItem={renderItem}
             contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           />
         )}
