@@ -3,7 +3,7 @@
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020.svg?style=flat&logo=expo)](https://expo.dev)
 [![React Native 0.88](https://img.shields.io/badge/React%20Native-0.88.1-61DAFB.svg?style=flat&logo=react)](https://reactnative.dev)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?style=flat&logo=typescript)](https://www.typescriptlang.org)
-[![Tests](https://img.shields.io/badge/Tests-74%2B%20Suites-success.svg?style=flat&logo=jest)](https://jestjs.io)
+[![Tests](https://img.shields.io/badge/Tests-82%20Suites-success.svg?style=flat&logo=jest)](https://jestjs.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 一款基于 Expo SDK 58 与 React Native 架构打造的高性能私人媒体跨平台移动端客户端（自建影视 + 私有音乐），原生支持 **Jellyfin、Emby、115 网盘、WebDAV、OpenList 与 Subsonic/Navidrome** 媒体源。集成全手势影视播放器、外挂/内嵌/双语字幕、QoS 起播指标采集、黑胶唱机动态音乐与毫秒级 LRC 歌词同步、应用内与系统画中画（PiP）、移动蜂窝流量保护与双主题设计。架构演进与需求准入严格遵循 [`PRODUCT_CONSTITUTION.md`](./PRODUCT_CONSTITUTION.md)。
@@ -64,7 +64,7 @@
 | **音频服务** | react-native-track-player 4.1.2 (pnpm patch) | Android Foreground Service / iOS RemoteCommand |
 | **动效框架** | react-native-reanimated 4.7.1 | UI 线程 60fps 硬件加速动效 |
 | **图片渲染** | expo-image 58.0 | 高性能图片渲染，集成智能内存与磁盘二级缓存 |
-| **自动化测试**| Jest 30 + ts-jest | 74+ 测试套件 / 580+ 单元测试 |
+| **自动化测试**| Jest 30 + ts-jest | 82 测试套件 / 628 单元测试 |
 
 ---
 
@@ -147,7 +147,7 @@ qy-player-mobile/
 │   ├── CODING_STANDARDS.md
 │   └── DEVELOPMENT_PLAN.md
 ├── src/
-│   ├── __tests__/           # 自动化测试套件 (74+ suites)
+│   ├── __tests__/           # 自动化测试套件 (82 suites)
 │   ├── components/          # 基础与业务组件
 │   │   ├── auth/            # 二维码扫描、多服务器切换模态框
 │   │   ├── common/          # Toast 浮层、蜂窝警告对话框

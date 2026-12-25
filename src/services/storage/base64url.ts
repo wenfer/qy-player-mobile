@@ -13,7 +13,7 @@ const BASE64_LOOKUP = (() => {
 })();
 
 /** Decodes standard Base64 (with optional `=` padding) into bytes. */
-export function decodeBase64(b64: string): Uint8Array {
+function decodeBase64(b64: string): Uint8Array {
   const clean = b64.replace(/\s+/g, '');
   if (!clean || clean.length % 4 === 1) {
     throw new Error('Invalid base64 length');

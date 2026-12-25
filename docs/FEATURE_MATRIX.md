@@ -1,6 +1,6 @@
 # QY-PLAYER 功能矩阵文档 (Feature Matrix)
 
-> **应用版本**：`26.50.02`（遵循 `YY.WW.NN` 版本规范）  
+> **应用版本**：`26.52.03`（遵循 `YY.WW.NN` 版本规范）  
 > **技术栈**：Expo SDK 58 (`~58.1.1`) · React Native `0.88.1` · TypeScript `6.0` · Zustand `5.0` · `expo-secure-store` + AEAD · MMKV · React Native Video `6.19.3` · React Native Track Player `4.1.2`
 
 本文档基于 `src/` 源码实现整理，列举 **QY-PLAYER** 当前实际保留并持续演进的核心功能模块。
@@ -41,8 +41,8 @@
 | **分季分集与分栏** | 选集与宽屏布局 | 支持多季切换、正倒序与网格/列表切换；宽屏设备（≥580px）左右分栏显示 | `src/screens/media/components/EpisodesSection.tsx` |
 | **多版本智能优选** | 偏好排序 + 手动切换 | 依据画质优先 / 低延迟优先 / 均衡策略排序推荐并支持手动切换片源版本 | `src/services/playback/smart-version-selector.ts`<br>`src/services/playback/media-spec-helper.ts` |
 | **演职员与合集推荐** | 作品集与 BoxSet | 点击演职员浏览同库作品；支持 BoxSet 合集与相似影片推荐 | `src/components/media/ActorFilmographyModal.tsx`<br>`src/screens/media/components/BoxSetCollectionSection.tsx` |
-| **Trakt 进度同步** | Scrobble 自动上报 | 支持 Trakt 账号校验，在起播、暂停、停播及完播时自动同步观影进度（Pro） | `src/services/sync/trakt-service.ts`<br>`src/services/storage/sync-settings.ts` |
-| **离线缓存与书签** | 整季/单集下载 & 书签 | 支持电影与剧集整季/单集离线队列下载（Pro），详情页直接从已保存书签时间点起播 | `src/services/playback/season-download-helper.ts`<br>`src/services/storage/bookmark-store.ts` |
+| **Trakt 进度同步** | Scrobble 自动上报 | 支持 Trakt 账号校验，在起播、暂停、停播及完播时自动同步观影进度 | `src/services/sync/trakt-service.ts`<br>`src/services/storage/sync-settings.ts` |
+| **离线缓存与书签** | 整季/单集下载 & 书签 | 支持电影与剧集整季/单集离线队列下载，详情页直接从已保存书签时间点起播 | `src/services/playback/season-download-helper.ts`<br>`src/services/storage/bookmark-store.ts` |
 
 ---
 
@@ -52,7 +52,7 @@
 | :--- | :--- | :--- | :--- |
 | **统一播放管线** | 5 类源单一入口收敛 | 服务端、离线缓存、本地视频、115 与统一挂载源经 `PlayMediaRequest` 统一进入 `VideoPlayerScreen` | `src/services/playback/playable-media.ts`<br>`src/navigation/RootNavigator.tsx` |
 | **无头播放控制器** | 元数据、流控与容错分离 | 剥离 UI 的播放流配置、历史记录构建与直连失败自动切兼容转码决策；生命周期独立封装于 `usePlaybackLifecycle` | `src/services/playback/playback-session-controller.ts`<br>`src/screens/player/usePlaybackLifecycle.ts` |
-| **清晰度与缓冲档位** | 6 档码率 + 4 档预载 | 支持原始画质直连及 1080P/720P/480P 转码切换（Pro），配套 4 档缓冲预载策略与纯听剧省电模式（Pro） | `src/services/playback/quality-preset-helper.ts`<br>`src/services/storage/buffer-settings.ts` |
+| **清晰度与缓冲档位** | 6 档码率 + 4 档预载 | 支持原始画质直连及 1080P/720P/480P 转码切换，配套 4 档缓冲预载策略与纯听剧省电模式 | `src/services/playback/quality-preset-helper.ts`<br>`src/services/storage/buffer-settings.ts` |
 | **音轨与声道偏好** | 低音增强与语言匹配 | 支持首选音轨语言匹配、低音增强（关闭/+3dB/+6dB）与按剧集记住手动选择 | `src/services/playback/track-matcher.ts`<br>`src/services/storage/audio-settings.ts` |
 | **断点续播与连播** | 智能续播 & 跳过片头尾 | 30s~90% 区间精准续播，支持片头/片尾跳过、剧集结尾倒计时连播、睡眠定时与倍速记忆 | `src/core/resume/resume-resolver.ts`<br>`src/services/playback/resume-seek-helper.ts`<br>`src/services/storage/skip-settings.ts` |
 
@@ -63,8 +63,8 @@
 | 功能模块 | 功能特性 | 能力说明 | 核心源码 |
 | :--- | :--- | :--- | :--- |
 | **轨道管理与记忆** | 智能匹配 & 按剧集记忆 | `usePlaybackTracks` 统一处理音轨/字幕合并、语言偏好匹配与按剧集记录手动选择 | `src/screens/player/usePlaybackTracks.ts`<br>`src/services/storage/track-memory-store.ts` |
-| **双语字幕系统** | 主/副字幕叠层渲染 | 支持同时加载主/副字幕轨（Pro）及本地字幕导入，支持字幕时间轴延迟调节（±秒）与外观定制 | `src/components/player/DualSubtitleOverlay.tsx`<br>`src/services/playback/srt-parser.ts`<br>`src/services/storage/subtitle-settings.ts` |
-| **在线与本地字幕** | 搜索下载 & 本地导入 | 支持在播放器内检索服务端远程字幕（Pro），并能导入本地 `.srt`/`.ass`/`.vtt` 字幕文件 | `src/components/player/OnlineSubtitleModal.tsx`<br>`src/services/playback/local-subtitle-helper.ts` |
+| **双语字幕系统** | 主/副字幕叠层渲染 | 支持同时加载主/副字幕轨及本地字幕导入，支持字幕时间轴延迟调节（±秒）与外观定制 | `src/components/player/DualSubtitleOverlay.tsx`<br>`src/services/playback/srt-parser.ts`<br>`src/services/storage/subtitle-settings.ts` |
+| **在线与本地字幕** | 搜索下载 & 本地导入 | 支持在播放器内检索服务端远程字幕，并能导入本地 `.srt`/`.ass`/`.vtt` 字幕文件 | `src/components/player/OnlineSubtitleModal.tsx`<br>`src/services/playback/local-subtitle-helper.ts` |
 | **章节、书签与预览** | 章节列表 & Trickplay | 支持内嵌章节跳转、播放书签打点以及进度条拖动 Trickplay 缩略图预览 | `src/components/player/controls/PlayerSelectionPanels.tsx`<br>`src/components/player/BookmarkDrawer.tsx`<br>`src/services/playback/chapter-helper.ts`<br>`src/services/playback/trickplay-helper.ts` |
 
 ---
