@@ -45,9 +45,12 @@ export const CellularWarningModal: React.FC<CellularWarningModalProps> = ({
     >
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          <View style={styles.iconCircle}>
-            <MaterialCommunityIcons name="signal-cellular-3" size={24} color="#f59e0b" />
-          </View>
+          <MaterialCommunityIcons
+            name="signal-cellular-3"
+            size={28}
+            color={colors.warning}
+            style={styles.warningIcon}
+          />
 
           <Text style={styles.title}>移动网络流量提醒</Text>
           <Text style={styles.message}>
@@ -103,19 +106,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 24,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 5,
   },
-  iconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(255, 149, 0, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
+  warningIcon: {
+    marginBottom: 12,
   },
   title: {
     color: colors.textPrimary,

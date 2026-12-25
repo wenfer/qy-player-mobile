@@ -268,7 +268,7 @@ export const SubtitleMenuPanel: React.FC<SubtitleMenuPanelProps> = ({
                   }}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="cloud-search-outline" size={15} color="#93C5FD" />
+                  <MaterialCommunityIcons name="cloud-search-outline" size={15} color="#E5E7EB" />
                   <Text style={styles.onlineSubtitleSearchText}>在线搜索</Text>
                 </TouchableOpacity>
               )}
@@ -282,7 +282,7 @@ export const SubtitleMenuPanel: React.FC<SubtitleMenuPanelProps> = ({
                   }}
                   activeOpacity={0.8}
                 >
-                  <MaterialCommunityIcons name="file-upload-outline" size={15} color="#34D399" />
+                  <MaterialCommunityIcons name="file-upload-outline" size={15} color="#E5E7EB" />
                   <Text style={styles.localSubtitleBtnText}>本地导入</Text>
                 </TouchableOpacity>
               )}
@@ -329,7 +329,7 @@ export const SubtitleMenuPanel: React.FC<SubtitleMenuPanelProps> = ({
                     }}
                     activeOpacity={0.75}
                   >
-                    <MaterialCommunityIcons name="file-plus-outline" size={12} color="#FDE68A" />
+                    <MaterialCommunityIcons name="file-plus-outline" size={12} color="#E5E7EB" />
                     <Text style={styles.dualSubImportPillText}>导入副字幕</Text>
                   </TouchableOpacity>
                 )}

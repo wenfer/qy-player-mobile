@@ -72,7 +72,7 @@ export const PRO_FEATURES: Record<FeatureId, FeatureMeta> = {
   'online-subtitles': {
     id: 'online-subtitles',
     name: '在线字幕搜索与挂载',
-    description: '在播放器中一键检索并挂载远程在线字幕。',
+    description: '在播放器中搜索并挂载在线字幕。',
     category: 'video',
   },
   'audio-only': {
@@ -84,7 +84,7 @@ export const PRO_FEATURES: Record<FeatureId, FeatureMeta> = {
   'quality-switch': {
     id: 'quality-switch',
     name: '动态清晰度切换',
-    description: '播放过程中无缝切换直连原画与多档转码清晰度。',
+    description: '播放时切换原画直连与转码清晰度。',
     category: 'video',
   },
   'trakt-sync': {

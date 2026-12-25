@@ -101,9 +101,6 @@ export const DownloadCenterModal: React.FC<DownloadCenterModalProps> = ({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
-            <View style={styles.headerIconTile}>
-              <MaterialCommunityIcons name="download-circle" size={22} color={colors.primary} />
-            </View>
             <View>
               <Text style={styles.headerTitle}>离线缓存中心</Text>
               <Text style={styles.headerSubtitle}>
@@ -449,15 +446,6 @@ const createStyles = (colors: ThemeColors) =>
   headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  headerIconTile: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   headerTitle: {
     color: colors.textPrimary,

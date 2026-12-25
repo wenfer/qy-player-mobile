@@ -429,7 +429,7 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
           >
             {formError ? (
               <View style={styles.inlineErrorBanner}>
-                <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                <MaterialCommunityIcons name="alert-circle" size={16} color={colors.error} />
                 <Text style={styles.inlineErrorText}>{formError}</Text>
               </View>
             ) : null}
@@ -777,9 +777,9 @@ const createStyles = (colors: ThemeColors) =>
     inlineErrorBanner: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(239, 68, 68, 0.1)',
+      backgroundColor: colors.surfaceSub,
       borderWidth: 1,
-      borderColor: 'rgba(239, 68, 68, 0.3)',
+      borderColor: colors.border,
       borderRadius: 9,
       paddingHorizontal: 10,
       paddingVertical: 8,
@@ -787,7 +787,7 @@ const createStyles = (colors: ThemeColors) =>
       gap: 8,
     },
     inlineErrorText: {
-      color: '#EF4444',
+      color: colors.textPrimary,
       fontSize: 12,
       flex: 1,
     },

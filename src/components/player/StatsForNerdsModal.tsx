@@ -162,7 +162,7 @@ export const StatsForNerdsModal: React.FC<StatsForNerdsModalProps> = ({
                   <Text style={styles.label}>缓存健康度:</Text>
                   <Text style={[styles.value, styles.valueGreen]}>
                     {data.bufferedDurationSeconds.toFixed(1)} 秒 (
-                    {data.bufferedDurationSeconds > 10 ? '优良' : '充能中'})
+                    {data.bufferedDurationSeconds > 10 ? '优良' : '缓冲中'})
                   </Text>
                 </View>
                 <View style={styles.row}>
@@ -240,10 +240,10 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     paddingHorizontal: 18,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 20,
-    elevation: 20,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   hudCardOpaque: {
     backgroundColor: '#12161F',
@@ -286,8 +286,6 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontSize: 11,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
     marginBottom: 6,
   },
   grid: {
@@ -305,13 +303,12 @@ const styles = StyleSheet.create({
   label: {
     color: '#94A3B8',
     fontSize: 12,
-    fontFamily: 'monospace',
   },
   value: {
     color: '#F1F5F9',
     fontSize: 12,
     fontWeight: '600',
-    fontFamily: 'monospace',
+    fontVariant: ['tabular-nums'],
     textAlign: 'right',
   },
   valueHighlight: {
@@ -326,5 +323,6 @@ const styles = StyleSheet.create({
   valueMono: {
     maxWidth: 180,
     fontSize: 11,
+    fontFamily: 'monospace',
   },
 });

@@ -154,7 +154,7 @@ export const ExternalPlayerModal: React.FC<ExternalPlayerModalProps> = ({
             {/* Stream URL Export / Share Utility */}
             <View style={styles.exportCard}>
               <View style={styles.exportInfoRow}>
-                <MaterialCommunityIcons name="link-variant" size={16} color="#93C5FD" />
+                <MaterialCommunityIcons name="link-variant" size={16} color="#9CA3AF" />
                 <Text style={styles.exportUrlPreview} numberOfLines={1}>
                   {streamUrl || '暂无有效流地址'}
                 </Text>
@@ -266,11 +266,11 @@ const styles = StyleSheet.create({
   },
   exportCard: {
     marginTop: 6,
-    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     gap: 10,
   },
   exportInfoRow: {
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   },
   exportUrlPreview: {
     flex: 1,
-    color: '#93C5FD',
+    color: '#D1D5DB',
     fontSize: 11,
   },
   exportBtn: {

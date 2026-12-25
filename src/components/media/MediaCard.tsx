@@ -261,10 +261,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 style={[
                   styles.sourceBadge,
                   isCompact && styles.sourceBadgeCompact,
-                  item._sourceType === 'webdav' && styles.sourceBadgeWebDav,
-                  item._sourceType === 'openlist' && styles.sourceBadgeOpenList,
-                  item._sourceType === 'pan115' && styles.sourceBadgePan115,
-                  item._sourceType === 'emby' && styles.sourceBadgeEmby,
                 ]}
               >
                 <Text style={[styles.sourceBadgeText, isCompact && styles.badgeTextCompact]}>
@@ -582,24 +578,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
-    backgroundColor: 'rgba(0, 164, 228, 0.88)',
+    backgroundColor: 'rgba(11, 14, 20, 0.78)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   sourceBadgeCompact: {
     paddingHorizontal: 3.5,
     paddingVertical: 1,
     borderRadius: 3,
-  },
-  sourceBadgeWebDav: {
-    backgroundColor: 'rgba(245, 158, 11, 0.9)',
-  },
-  sourceBadgeOpenList: {
-    backgroundColor: 'rgba(16, 185, 129, 0.9)',
-  },
-  sourceBadgePan115: {
-    backgroundColor: 'rgba(139, 92, 246, 0.9)',
-  },
-  sourceBadgeEmby: {
-    backgroundColor: 'rgba(82, 181, 75, 0.9)',
   },
   sourceBadgeText: {
     color: '#FFFFFF',

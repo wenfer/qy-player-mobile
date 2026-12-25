@@ -134,7 +134,7 @@ export const LocalMusicScanFilterModal: React.FC<LocalMusicScanFilterModalProps>
               >
                 <View style={styles.switchRow}>
                   <View style={styles.switchTextCol}>
-                    <Text style={styles.sectionTitle}>智能特征过滤</Text>
+                    <Text style={styles.sectionTitle}>排除非音乐音频</Text>
                     <Text style={styles.sectionDesc}>
                       自动排除通话录音、手机录音机、语音备忘录、微信/QQ 语音及系统铃声提示音
                     </Text>
@@ -144,7 +144,7 @@ export const LocalMusicScanFilterModal: React.FC<LocalMusicScanFilterModalProps>
                     onValueChange={setDraftExclude}
                     trackColor={{ false: 'rgba(120, 120, 128, 0.2)', true: colors.primary }}
                     thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
-                    accessibilityLabel="智能特征过滤开关"
+                    accessibilityLabel="排除非音乐音频开关"
                   />
                 </View>
 

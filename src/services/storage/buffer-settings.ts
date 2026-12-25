@@ -30,7 +30,7 @@ export const BUFFER_PRESET_OPTIONS: BufferPresetOption[] = [
   },
   {
     id: 'aggressive',
-    title: '4K 原盘极速预载',
+    title: '高码率预载',
     subtitle: '缓冲 60s~180s · 适合高码率 REMUX 与 HDR',
     minBufferSeconds: 60,
     maxBufferSeconds: 180,
@@ -44,7 +44,7 @@ export const BUFFER_PRESET_OPTIONS: BufferPresetOption[] = [
   },
   {
     id: 'low_latency',
-    title: '弱网秒开模式',
+    title: '低延迟模式',
     subtitle: '缓冲 5s~20s · 快速切片/省流量/低延迟',
     minBufferSeconds: 5,
     maxBufferSeconds: 20,
@@ -58,8 +58,8 @@ export const BUFFER_PRESET_OPTIONS: BufferPresetOption[] = [
   },
   {
     id: 'extreme',
-    title: '极客大容量缓存',
-    subtitle: '秒开起播 · 缓冲 120s~300s · 适合公网 Emby 与跨国 VPS',
+    title: '大容量缓冲',
+    subtitle: '缓冲 120s~300s · 适合高延迟公网环境',
     minBufferSeconds: 120,
     maxBufferSeconds: 300,
     config: {

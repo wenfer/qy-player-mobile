@@ -35,7 +35,7 @@ export const LibraryBatchActionBar: React.FC<LibraryBatchActionBarProps> = ({
         <MaterialCommunityIcons
           name="check-circle-outline"
           size={22}
-          color={hasSelection ? '#10B981' : colors.textMuted}
+          color={hasSelection ? '#F8FAFC' : colors.textMuted}
         />
         <Text
           style={[
@@ -56,7 +56,7 @@ export const LibraryBatchActionBar: React.FC<LibraryBatchActionBarProps> = ({
         <MaterialCommunityIcons
           name="play-circle-outline"
           size={22}
-          color={hasSelection ? colors.primary : colors.textMuted}
+          color={hasSelection ? '#F8FAFC' : colors.textMuted}
         />
         <Text
           style={[
@@ -77,7 +77,7 @@ export const LibraryBatchActionBar: React.FC<LibraryBatchActionBarProps> = ({
         <MaterialCommunityIcons
           name="playlist-plus"
           size={22}
-          color={hasSelection ? '#8B5CF6' : colors.textMuted}
+          color={hasSelection ? '#F8FAFC' : colors.textMuted}
         />
         <Text
           style={[
@@ -98,7 +98,7 @@ export const LibraryBatchActionBar: React.FC<LibraryBatchActionBarProps> = ({
         <MaterialCommunityIcons
           name="download-outline"
           size={22}
-          color={hasSelection ? '#3B82F6' : colors.textMuted}
+          color={hasSelection ? '#F8FAFC' : colors.textMuted}
         />
         <Text
           style={[

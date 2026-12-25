@@ -111,9 +111,6 @@ export const LocalMediaModal: React.FC<LocalMediaModalProps> = ({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
-            <View style={styles.headerIconTile}>
-              <MaterialCommunityIcons name="folder-play" size={22} color={colors.primary} />
-            </View>
             <View>
               <Text style={styles.headerTitle}>本地视频库</Text>
               <Text style={styles.headerSubtitle}>
@@ -160,9 +157,12 @@ export const LocalMediaModal: React.FC<LocalMediaModalProps> = ({
         {/* Media List */}
         {items.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconCircle}>
-              <MaterialCommunityIcons name="video-plus-outline" size={48} color={colors.primary} />
-            </View>
+            <MaterialCommunityIcons
+              name="video-plus-outline"
+              size={44}
+              color={colors.textMuted}
+              style={styles.emptyIcon}
+            />
             <Text style={styles.emptyTitle}>暂无本地视频</Text>
             <Text style={styles.emptyDesc}>
               支持导入 MKV、MP4、MOV 等本地视频文件
@@ -292,15 +292,6 @@ const createStyles = (colors: ThemeColors) =>
   headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  headerIconTile: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
@@ -335,11 +326,6 @@ const createStyles = (colors: ThemeColors) =>
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 10,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
   },
   importBtnText: {
     fontSize: 13,
@@ -461,11 +447,6 @@ const createStyles = (colors: ThemeColors) =>
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 2,
   },
   emptyContainer: {
     flex: 1,
@@ -473,14 +454,8 @@ const createStyles = (colors: ThemeColors) =>
     justifyContent: 'center',
     paddingHorizontal: 40,
   },
-  emptyIconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+  emptyIcon: {
+    marginBottom: 12,
   },
   emptyTitle: {
     fontSize: 18,
@@ -503,11 +478,6 @@ const createStyles = (colors: ThemeColors) =>
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
   },
   emptyImportBtnText: {
     fontSize: 14,

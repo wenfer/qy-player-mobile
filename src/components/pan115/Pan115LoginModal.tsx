@@ -271,7 +271,7 @@ export const Pan115LoginModal: React.FC<Pan115LoginModalProps> = ({
             <View style={styles.cookieContainer}>
               {cookieError ? (
                 <View style={styles.inlineErrorBanner}>
-                  <MaterialCommunityIcons name="alert-circle" size={16} color="#EF4444" />
+                  <MaterialCommunityIcons name="alert-circle" size={16} color={colors.error} />
                   <Text style={styles.inlineErrorText}>{cookieError}</Text>
                 </View>
               ) : null}
@@ -488,9 +488,9 @@ const createStyles = (colors: ThemeColors) =>
   inlineErrorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: colors.surfaceSub,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
@@ -498,7 +498,7 @@ const createStyles = (colors: ThemeColors) =>
     gap: 8,
   },
   inlineErrorText: {
-    color: '#EF4444',
+    color: colors.textPrimary,
     fontSize: 12,
     flex: 1,
   },

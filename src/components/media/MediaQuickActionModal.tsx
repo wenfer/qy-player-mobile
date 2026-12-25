@@ -145,8 +145,8 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                   }}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.actionIconBox, styles.actionIconPlay]}>
-                    <MaterialCommunityIcons name="play" size={20} color="#FFFFFF" />
+                  <View style={styles.actionIconSlot}>
+                    <MaterialCommunityIcons name="play" size={20} color={colors.primary} />
                   </View>
                   <View style={styles.actionTextBox}>
                     <Text style={styles.actionTitle}>
@@ -168,8 +168,8 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.actionIconBox, styles.actionIconDetail]}>
-                      <MaterialCommunityIcons name="information-variant" size={18} color={colors.primary} />
+                    <View style={styles.actionIconSlot}>
+                      <MaterialCommunityIcons name="information-variant" size={20} color={colors.textSecondary} />
                     </View>
                     <View style={styles.actionTextBox}>
                       <Text style={styles.actionTitle}>查看详情</Text>
@@ -188,16 +188,11 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View
-                      style={[
-                        styles.actionIconBox,
-                        isPlayed ? styles.actionIconWatched : styles.actionIconUnwatched,
-                      ]}
-                    >
+                    <View style={styles.actionIconSlot}>
                       <MaterialCommunityIcons
                         name={isPlayed ? 'check-circle' : 'check-circle-outline'}
-                        size={18}
-                        color={isPlayed ? '#10B981' : colors.textSecondary}
+                        size={20}
+                        color={isPlayed ? colors.success : colors.textSecondary}
                       />
                     </View>
                     <View style={styles.actionTextBox}>
@@ -205,11 +200,6 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                         {isPlayed ? '标记为未看' : '标记为已看'}
                       </Text>
                     </View>
-                    {isPlayed ? (
-                      <View style={styles.statusPillWatched}>
-                        <Text style={styles.statusPillWatchedText}>已看完</Text>
-                      </View>
-                    ) : null}
                   </TouchableOpacity>
                 ) : null}
 
@@ -223,16 +213,11 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View
-                      style={[
-                        styles.actionIconBox,
-                        isFavorite ? styles.actionIconFavorite : styles.actionIconNotFavorite,
-                      ]}
-                    >
+                    <View style={styles.actionIconSlot}>
                       <MaterialCommunityIcons
                         name={isFavorite ? 'heart' : 'heart-outline'}
-                        size={18}
-                        color={isFavorite ? '#EF4444' : colors.textSecondary}
+                        size={20}
+                        color={isFavorite ? colors.error : colors.textSecondary}
                       />
                     </View>
                     <View style={styles.actionTextBox}>
@@ -240,11 +225,6 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                         {isFavorite ? '取消收藏' : '加入收藏'}
                       </Text>
                     </View>
-                    {isFavorite ? (
-                      <View style={styles.statusPillFav}>
-                        <Text style={styles.statusPillFavText}>已收藏</Text>
-                      </View>
-                    ) : null}
                   </TouchableOpacity>
                 ) : null}
 
@@ -258,8 +238,8 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.actionIconBox, styles.actionIconDownload]}>
-                      <MaterialCommunityIcons name="cloud-download-outline" size={18} color={colors.primary} />
+                    <View style={styles.actionIconSlot}>
+                      <MaterialCommunityIcons name="cloud-download-outline" size={20} color={colors.textSecondary} />
                     </View>
                     <View style={styles.actionTextBox}>
                       <Text style={styles.actionTitle}>离线下载</Text>
@@ -278,8 +258,8 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.actionIconBox, styles.actionIconPlaylist]}>
-                      <MaterialCommunityIcons name="playlist-plus" size={18} color="#8B5CF6" />
+                    <View style={styles.actionIconSlot}>
+                      <MaterialCommunityIcons name="playlist-plus" size={20} color={colors.textSecondary} />
                     </View>
                     <View style={styles.actionTextBox}>
                       <Text style={styles.actionTitle}>加入片单</Text>
@@ -300,8 +280,8 @@ export const MediaQuickActionModal: React.FC<MediaQuickActionModalProps> = ({
                     }}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.actionIconBox, styles.actionIconFavorite]}>
-                      <MaterialCommunityIcons name="playlist-remove" size={18} color={colors.error} />
+                    <View style={styles.actionIconSlot}>
+                      <MaterialCommunityIcons name="playlist-remove" size={20} color={colors.error} />
                     </View>
                     <View style={styles.actionTextBox}>
                       <Text style={[styles.actionTitle, { color: colors.error }]}>
@@ -438,37 +418,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
   },
-  actionIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  actionIconSlot: {
+    width: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
-  },
-  actionIconPlay: {
-    backgroundColor: colors.primary,
-  },
-  actionIconDetail: {
-    backgroundColor: 'rgba(0, 113, 227, 0.1)',
-  },
-  actionIconWatched: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-  },
-  actionIconUnwatched: {
-    backgroundColor: colors.surfaceSub,
-  },
-  actionIconFavorite: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-  },
-  actionIconNotFavorite: {
-    backgroundColor: colors.surfaceSub,
-  },
-  actionIconDownload: {
-    backgroundColor: 'rgba(0, 113, 227, 0.1)',
-  },
-  actionIconPlaylist: {
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    marginRight: 12,
   },
   actionTextBox: {
     flex: 1,
@@ -476,30 +430,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   actionTitle: {
     color: colors.textPrimary,
     fontSize: 15,
-    fontWeight: '600',
-  },
-  statusPillWatched: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginRight: 6,
-  },
-  statusPillWatchedText: {
-    color: '#10B981',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusPillFav: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginRight: 6,
-  },
-  statusPillFavText: {
-    color: '#EF4444',
-    fontSize: 11,
     fontWeight: '600',
   },
   cancelButton: {

@@ -399,7 +399,7 @@ const createStyles = (colors: ThemeColors) =>
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    backgroundColor: colors.surfaceSub,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,

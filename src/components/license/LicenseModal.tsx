@@ -311,6 +311,7 @@ export const LicenseModal: React.FC = () => {
 
                 {errorMsg ? (
                   <View style={styles.errorBanner}>
+                    <MaterialCommunityIcons name="alert-circle-outline" size={15} color={colors.error} />
                     <Text style={styles.errorBannerText}>{errorMsg}</Text>
                   </View>
                 ) : null}
@@ -443,6 +444,7 @@ export const LicenseModal: React.FC = () => {
 
                     {errorMsg ? (
                       <View style={styles.errorBanner}>
+                        <MaterialCommunityIcons name="alert-circle-outline" size={15} color={colors.error} />
                         <View style={{ flex: 1, gap: 6 }}>
                           <Text style={styles.errorBannerText}>{errorMsg}</Text>
                           {showPortalHint && portalUrl ? (
@@ -509,6 +511,7 @@ export const LicenseModal: React.FC = () => {
 
                     {errorMsg ? (
                       <View style={styles.errorBanner}>
+                        <MaterialCommunityIcons name="alert-circle-outline" size={15} color={colors.error} />
                         <Text style={styles.errorBannerText}>{errorMsg}</Text>
                       </View>
                     ) : null}
@@ -674,8 +677,8 @@ const createStyles = (colors: ThemeColors) =>
     pendingBanner: {
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: 'rgba(255, 149, 0, 0.35)',
-      backgroundColor: colors.warningLight,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceSub,
       padding: 12,
       gap: 4,
     },
@@ -695,8 +698,8 @@ const createStyles = (colors: ThemeColors) =>
       gap: 7,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: 'rgba(255, 59, 48, 0.3)',
-      backgroundColor: colors.errorLight,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceSub,
       paddingHorizontal: 11,
       paddingVertical: 9,
     },
@@ -704,7 +707,7 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
       fontSize: 12,
       lineHeight: 17,
-      color: colors.error,
+      color: colors.textPrimary,
     },
     machineBox: {
       flexDirection: 'row',
@@ -755,8 +758,8 @@ const createStyles = (colors: ThemeColors) =>
     proCard: {
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: 'rgba(52, 199, 89, 0.35)',
-      backgroundColor: colors.successLight,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceSub,
       padding: 13,
       gap: 10,
     },
@@ -768,7 +771,7 @@ const createStyles = (colors: ThemeColors) =>
     proCardTitle: {
       fontSize: 13.5,
       fontWeight: '700',
-      color: colors.success,
+      color: colors.textPrimary,
     },
     proMetaGrid: {
       gap: 6,

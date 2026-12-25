@@ -41,7 +41,7 @@ export const LicenseSection: React.FC = () => {
             <Text style={styles.subtitle} numberOfLines={1}>
               {status.isPro
                 ? `${status.source === 'online' ? '在线激活' : '离线凭证'} · 最多 ${status.maxDevices} 台设备`
-                : '免费基础版 · 支持 1 个媒体服务器'}
+                : '支持 1 个媒体服务器'}
             </Text>
           </View>
         </View>

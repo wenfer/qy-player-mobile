@@ -316,10 +316,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {nextUpItems.length > 0 && (
               <View style={styles.sectionContainer}>
                 <View style={styles.sectionHeader}>
-                  <View style={styles.franchiseTitleRow}>
-                    <MaterialCommunityIcons name="television-play" size={17} color="#10B981" />
-                    <Text style={styles.sectionTitle}>接下来看</Text>
-                  </View>
+                  <Text style={styles.sectionTitle}>接下来看</Text>
                 </View>
 
                 <FlatList
@@ -399,10 +396,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {collections.length > 0 && (
               <View style={styles.sectionContainer}>
                 <View style={styles.sectionHeader}>
-                  <View style={styles.franchiseTitleRow}>
-                    <MaterialCommunityIcons name="folder-multiple" size={17} color="#60A5FA" />
-                    <Text style={styles.sectionTitle}>影视合集</Text>
-                  </View>
+                  <Text style={styles.sectionTitle}>影视合集</Text>
                 </View>
 
                 <FlatList
@@ -635,11 +629,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: 18,
     marginBottom: 8,
   },
-  franchiseTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   sectionTitle: {
     color: colors.textPrimary,
     fontSize: 17,
@@ -795,59 +784,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
-  },
-  welcomeSecondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryLight,
-    paddingVertical: 11,
-    borderRadius: 12,
-    gap: 6,
-    marginTop: 10,
-  },
-  welcomeSecondaryBtnText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  guideSectionTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    marginBottom: 12,
-  },
-  guideCardsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  guideCard: {
-    width: '48%',
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  guideIcon: {
-    marginBottom: 8,
-  },
-  guideCardTitle: {
-    color: colors.textPrimary,
-    fontSize: 13.5,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  guideCardDesc: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    lineHeight: 15,
   },
 });

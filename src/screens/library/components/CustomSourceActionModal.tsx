@@ -63,9 +63,7 @@ export const CustomSourceActionModal: React.FC<CustomSourceActionModalProps> = (
                   }}
                   activeOpacity={0.75}
                 >
-                  <View style={[styles.customSheetIconBox, { backgroundColor: colors.primary }]}>
-                    <MaterialCommunityIcons name="play" size={18} color="#FFFFFF" />
-                  </View>
+                  <MaterialCommunityIcons name="play" size={20} color={colors.primary} />
                   <Text style={styles.customSheetBtnText}>立即播放</Text>
                 </TouchableOpacity>
 
@@ -78,9 +76,7 @@ export const CustomSourceActionModal: React.FC<CustomSourceActionModalProps> = (
                   }}
                   activeOpacity={0.75}
                 >
-                  <View style={[styles.customSheetIconBox, { backgroundColor: colors.warningLight }]}>
-                    <MaterialCommunityIcons name="open-in-app" size={18} color={colors.warning} />
-                  </View>
+                  <MaterialCommunityIcons name="open-in-app" size={20} color={colors.textSecondary} />
                   <Text style={styles.customSheetBtnText}>外部播放器</Text>
                 </TouchableOpacity>
 
@@ -93,9 +89,7 @@ export const CustomSourceActionModal: React.FC<CustomSourceActionModalProps> = (
                   }}
                   activeOpacity={0.75}
                 >
-                  <View style={[styles.customSheetIconBox, { backgroundColor: colors.primaryLight }]}>
-                    <MaterialCommunityIcons name="cloud-download-outline" size={18} color={colors.primary} />
-                  </View>
+                  <MaterialCommunityIcons name="cloud-download-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.customSheetBtnText}>加入离线下载队列</Text>
                 </TouchableOpacity>
               </View>
@@ -155,13 +149,6 @@ const createStyles = (colors: ThemeColors) =>
       padding: 12,
       borderRadius: 12,
       gap: 12,
-    },
-    customSheetIconBox: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     customSheetBtnText: {
       color: colors.textPrimary,

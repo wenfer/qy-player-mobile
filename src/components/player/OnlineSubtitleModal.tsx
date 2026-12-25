@@ -224,11 +224,11 @@ export const OnlineSubtitleModal: React.FC<OnlineSubtitleModalProps> = ({
             }}
             activeOpacity={0.8}
           >
-            <MaterialCommunityIcons name="file-document-outline" size={17} color="#34D399" />
+            <MaterialCommunityIcons name="file-document-outline" size={17} color="#E5E7EB" />
             <Text style={styles.localImportBannerText} numberOfLines={1}>
               导入本地字幕 (.srt / .vtt / .ass)
             </Text>
-            <MaterialCommunityIcons name="chevron-right" size={16} color="#34D399" />
+            <MaterialCommunityIcons name="chevron-right" size={16} color="#9CA3AF" />
           </TouchableOpacity>
 
           {/* Language Selector */}
@@ -354,10 +354,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.1)',
     padding: 18,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
   },
   header: {
     flexDirection: 'row',
@@ -511,9 +511,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
   },
   localImportBannerText: {
     flex: 1,
-    color: '#34D399',
+    color: '#F3F4F6',
     fontSize: 12,
     fontWeight: '600',
   },

@@ -406,33 +406,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 24,
     marginTop: 8,
   },
-  logoBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 113, 227, 0.2)',
-  },
   brandLogo: {
     width: 140,
     height: 112,
     marginBottom: 4,
-  },
-  brandTitle: {
-    color: colors.textPrimary,
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  brandSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    marginTop: 4,
-    fontWeight: '500',
   },
   savedServersBar: {
     flexDirection: 'row',

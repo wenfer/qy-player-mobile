@@ -1521,10 +1521,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
                   <MaterialCommunityIcons name="headphones" size={54} color="#34D399" />
                 </View>
               )}
-              <View style={styles.audioOnlyPulseBadge}>
-                <MaterialCommunityIcons name="waveform" size={13} color="#34D399" />
-                <Text style={styles.audioOnlyPulseText}>听剧节能模式</Text>
-              </View>
             </View>
 
             <Text style={styles.audioOnlyTitle} numberOfLines={1}>
@@ -1938,13 +1934,15 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#34D399',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
     marginBottom: 20,
     position: 'relative',
   },
@@ -1958,24 +1956,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(52, 211, 153, 0.1)',
-  },
-  audioOnlyPulseBadge: {
-    position: 'absolute',
-    bottom: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(5, 7, 11, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
-  },
-  audioOnlyPulseText: {
-    color: '#34D399',
-    fontSize: 11,
-    fontWeight: '700',
   },
   audioOnlyTitle: {
     color: '#F9FAFB',
