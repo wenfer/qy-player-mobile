@@ -5,7 +5,7 @@
  */
 
 import nacl from 'tweetnacl';
-import { decodeBase64Url, encodeBase64Url } from '../license/crypto-utils';
+import { decodeBase64Url, encodeBase64Url } from './base64url';
 import { generateRandomNonce, getCachedMasterKey, tryGetCachedMasterKey } from './secure-vault';
 import { IKeyValueStorage } from './types';
 

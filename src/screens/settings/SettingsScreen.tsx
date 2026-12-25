@@ -14,7 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useLicenseStore } from '../../stores/license-store';
 import { AuthStorageService } from '../../services/storage/storage-service';
 import { useNfoSettingsStore } from '../../services/storage/nfo-settings';
 import { useSubtitleSettingsStore } from '../../services/storage/subtitle-settings';
@@ -91,7 +90,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const licenseStatus = useLicenseStore((s) => s.status);
   const {
     enableNfoScraping,
     preferNfoPoster,
@@ -648,13 +646,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             />
           </View>
           <Text style={styles.cardTitle}>关于</Text>
-
-          <View style={styles.aboutRow}>
-            <Text style={styles.aboutLabel}>授权状态</Text>
-            <Text style={styles.aboutVal}>
-              {licenseStatus.isPro ? 'Pro 已解锁' : '免费基础版'}
-            </Text>
-          </View>
 
           <View style={styles.aboutRow}>
             <Text style={styles.aboutLabel}>当前版本</Text>

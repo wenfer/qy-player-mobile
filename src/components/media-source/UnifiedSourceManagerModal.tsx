@@ -15,8 +15,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../stores/auth-store';
-import { FREE_MAX_SERVERS } from '../../services/license';
-import { useLicenseStore } from '../../stores/license-store';
 import { CustomSourceStorageService } from '../../services/storage/storage-service';
 import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { CustomSourceConfig, ServerConfig, ServerType, CustomSourceType } from '../../services/storage/types';
@@ -250,19 +248,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
       return;
     }
 
-    if (!editingServerId) {
-      const alreadySaved = servers.some((s) => s.url === normalizedCandidate);
-      if (
-        !alreadySaved &&
-        servers.length >= FREE_MAX_SERVERS &&
-        !useLicenseStore.getState().hasFeature('unlimited-servers')
-      ) {
-        onClose();
-        setTimeout(() => useLicenseStore.getState().openModal('unlimited-servers'), 150);
-        return;
-      }
-    }
-
     setIsEmbySubmitting(true);
 
     try {
@@ -311,11 +296,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   // Save 115 Cookie
   const handleSave115 = async () => {
     setFormError(null);
-    if (!useLicenseStore.getState().hasFeature('remote-mounts')) {
-      onClose();
-      setTimeout(() => useLicenseStore.getState().openModal('remote-mounts'), 150);
-      return;
-    }
     if (!cookie115.trim()) {
       setFormError('请输入 115 网盘 Cookie');
       return;
@@ -345,11 +325,6 @@ export const UnifiedSourceManagerModal: React.FC<UnifiedSourceManagerModalProps>
   // Add or Update WebDAV or OpenList Mount
   const handleAddMount = async () => {
     setFormError(null);
-    if (!editingCustomSourceId && !useLicenseStore.getState().hasFeature('remote-mounts')) {
-      onClose();
-      setTimeout(() => useLicenseStore.getState().openModal('remote-mounts'), 150);
-      return;
-    }
     if (!mountName.trim()) {
       setFormError('请输入挂载源名称');
       return;

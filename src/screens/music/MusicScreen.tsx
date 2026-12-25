@@ -16,7 +16,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { guardProFeature } from '../../stores/license-store';
 import { formatMinFileSizeLabel } from '../../services/storage/local-music-scan-settings';
 import { formatBytes } from '../../services/storage/download-store';
 import { ImportMusicSourceModal } from '../../components/music/ImportMusicSourceModal';
@@ -203,7 +202,6 @@ export const MusicScreen: React.FC<MusicScreenProps> = ({ onBack }) => {
                 key={src.id}
                 style={[styles.sourceChip, isActive && styles.sourceChipActive]}
                 onPress={() => {
-                  if (src.type === 'lx' && !guardProFeature('lx-music-source')) return;
                   setActiveSourceId(src.id);
                 }}
                 onLongPress={() => {

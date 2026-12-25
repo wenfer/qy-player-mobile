@@ -9,7 +9,6 @@ import { getCurrentThemeColors, useAppTheme } from './src/theme';
 import { debugLogger, installDebugLogger } from './src/services/diagnostics/debug-logger';
 import { APP_SDK_INFO, APP_VERSION } from './src/core/constants/version';
 import { useAuthStore } from './src/stores/auth-store';
-import { useLicenseStore } from './src/stores/license-store';
 import { usePlaybackSettingsStore } from './src/services/storage/playback-settings';
 import { CustomSourceStorageService } from './src/services/storage/storage-service';
 import { useMusicSourceStore } from './src/services/music-source/music-source-store';
@@ -103,7 +102,6 @@ export default function App() {
   useEffect(() => {
     debugLogger.setRuntimeSnapshotProvider(() => {
       const { activeServer, servers } = useAuthStore.getState();
-      const licenseStatus = useLicenseStore.getState().status;
       const playback = usePlaybackSettingsStore.getState();
       const customSources = CustomSourceStorageService.getCustomSources();
       const musicSources = useMusicSourceStore.getState().sources;
@@ -115,7 +113,6 @@ export default function App() {
         platform: Platform.OS,
         osVersion: String(Platform.Version),
         viewport: `${Math.round(width)}x${Math.round(height)}`,
-        licenseTier: licenseStatus.isPro ? 'pro' : 'free',
         activeServer: activeServer
           ? `${activeServer.serverType || 'unknown'} (${extractSafeHost(activeServer.url)}), saved=${servers.length}`
           : `none, saved=${servers.length}`,

@@ -15,7 +15,6 @@ import { useCustomSources } from '../../services/storage/use-custom-sources';
 import { mediaSourceManager } from '../../services/media-source/media-source-manager';
 import { buildCustomMountDownloadItem } from '../../services/playback/season-download-helper';
 import { useDownloadStore } from '../../services/storage/download-store';
-import { guardProFeature } from '../../stores/license-store';
 import { useDeletedMediaStore } from '../../stores/deleted-media-store';
 import { useLibraryLayoutStore } from '../../services/storage/library-layout-store';
 import {
@@ -763,7 +762,6 @@ export function useLibrariesData({
 
   const handleCustomOfflineDownload = useCallback(
     async (mediaItem: UnifiedMediaItem) => {
-      if (!guardProFeature('offline-downloads')) return;
       if (!selectedSourceId) return;
       const provider = mediaSourceManager.getProvider(selectedSourceId);
       if (!provider) return;

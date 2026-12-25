@@ -61,7 +61,6 @@ export interface RuntimeDiagnosticsSnapshot {
   platform: string;
   osVersion: string;
   viewport: string;
-  licenseTier?: string;
   activeServer?: string;
   customSourcesSummary?: string;
   musicSourcesSummary?: string;
@@ -424,9 +423,6 @@ class DebugLoggerService {
       lines.push(
         `Device: ${nativeDiag.manufacturer || ''} ${nativeDiag.model} (SDK ${nativeDiag.sdkInt ?? '?'}, ABIs: ${nativeDiag.abis || '?'})`
       );
-    }
-    if (runtimeExtra.licenseTier) {
-      lines.push(`LicenseTier: ${runtimeExtra.licenseTier}`);
     }
     if (runtimeExtra.activeServer) {
       lines.push(`ActiveServer: ${sanitizeLogString(runtimeExtra.activeServer)}`);

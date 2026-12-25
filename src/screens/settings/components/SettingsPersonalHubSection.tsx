@@ -27,7 +27,6 @@ import { WatchHistoryModal } from '../../../components/media/WatchHistoryModal';
 import { PlaylistCenterModal } from '../../../components/media/PlaylistCenterModal';
 import { DownloadCenterModal } from '../../../components/media/DownloadCenterModal';
 import { LocalMediaModal } from '../../../components/media/LocalMediaModal';
-import { LicenseSection } from '../../../components/license/LicenseSection';
 import { ThemeColors, useAppTheme } from '../../../theme';
 
 export interface SettingsPersonalHubSectionProps {
@@ -132,8 +131,6 @@ export const SettingsPersonalHubSection: React.FC<SettingsPersonalHubSectionProp
           )}
         </View>
       </View>
-
-      <LicenseSection />
 
       {/* 2x2 Personal Media Hub */}
       <View style={styles.hubGrid}>

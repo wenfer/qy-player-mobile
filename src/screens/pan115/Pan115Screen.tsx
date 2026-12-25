@@ -18,7 +18,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { usePan115Store } from '../../stores/pan115-store';
-import { guardProFeature } from '../../stores/license-store';
 import { Pan115MediaItem, Pan115File, pan115Client } from '../../services/pan115/pan115-client';
 import { Pan115LoginModal } from '../../components/pan115/Pan115LoginModal';
 import { useToast } from '../../components/common/Toast';
@@ -138,7 +137,6 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
   }, [directoryStack.length, navigateBack]);
 
   const handlePlayMedia = async (item: Pan115MediaItem) => {
-    if (!guardProFeature('remote-mounts')) return;
     const pickcode = item.videoFile.pickcode;
     if (!pickcode) {
       showError('无法获取该视频的提取码 (pickcode)');
@@ -229,7 +227,6 @@ export const Pan115Screen: React.FC<Pan115ScreenProps> = ({
             <TouchableOpacity
               style={[styles.bigLoginBtn, { marginTop: 12 }]}
               onPress={() => {
-                if (!guardProFeature('remote-mounts')) return;
                 setShowLoginModal(true);
               }}
               activeOpacity={0.8}

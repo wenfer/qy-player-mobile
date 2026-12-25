@@ -24,7 +24,6 @@ import {
 } from '../../services/music-source/lx-music-source';
 import { LxMusicSourceConfig } from '../../services/music-source/types';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
-import { guardProFeature } from '../../stores/license-store';
 import { useToast } from '../common/Toast';
 import { useKeyboardVisible } from '../common/useKeyboardVisible';
 import { ThemeColors, useAppTheme } from '../../theme';
@@ -175,7 +174,6 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   };
 
   const handleImportLxFromUrlOrPaste = async () => {
-    if (!guardProFeature('lx-music-source')) return;
     if (isLxSubmitting) return;
     setFormError(null);
 
@@ -270,7 +268,6 @@ export const ImportMusicSourceModal: React.FC<ImportMusicSourceModalProps> = ({
   };
 
   const handlePickLxFile = async () => {
-    if (!guardProFeature('lx-music-source')) return;
     if (isLxSubmitting) return;
     setFormError(null);
     const reqSeq = ++importSeqRef.current;

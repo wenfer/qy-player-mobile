@@ -10,8 +10,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { Image } from 'expo-image';
 import { useAuthStore } from '../stores/auth-store';
-import { useLicenseStore } from '../stores/license-store';
-import { LicenseModal } from '../components/license/LicenseModal';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { MainTabNavigator } from './MainTabNavigator';
 import { MediaDetailScreen } from '../screens/media/MediaDetailScreen';
@@ -67,7 +65,6 @@ export const RootNavigator: React.FC = () => {
 
   useEffect(() => {
     initAuth();
-    void useLicenseStore.getState().init();
   }, [initAuth]);
 
   useEffect(() => {
@@ -313,9 +310,6 @@ export const RootNavigator: React.FC = () => {
 
       {/* Global In-App Floating PiP Player */}
       <FloatingPiPPlayer onExpand={handleExpandPiP} />
-
-      {/* Global Pro License Modal */}
-      <LicenseModal />
 
       {/* Cellular Data Traffic Warning Modal */}
       <CellularWarningModal

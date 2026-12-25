@@ -23,7 +23,6 @@ import {
   pickLocalSubtitleFile,
   readLocalSubtitleContent,
 } from '../../services/playback/local-subtitle-helper';
-import { guardProFeature } from '../../stores/license-store';
 
 function isSameOrigin(targetUrl: string, baseUrl?: string): boolean {
   if (!baseUrl) return false;
@@ -459,7 +458,6 @@ export function usePlaybackTracks({
         showInfo('已关闭双语副字幕');
         return;
       }
-      if (!guardProFeature('dual-subtitles')) return;
 
       const targetTrack = subtitles.find((t) => t.index === index);
       if (!targetTrack || targetTrack.streamIndex === undefined || !client) {
@@ -503,7 +501,6 @@ export function usePlaybackTracks({
   );
 
   const handleImportLocalSecondarySubtitle = useCallback(async () => {
-    if (!guardProFeature('dual-subtitles')) return;
     try {
       const file = await pickLocalSubtitleFile();
       if (!file) return;

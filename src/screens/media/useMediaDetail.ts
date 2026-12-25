@@ -26,7 +26,6 @@ import {
 } from '../../services/playback/resume-seek-helper';
 import { traktService } from '../../services/sync/trakt-service';
 import { useSyncSettingsStore } from '../../services/storage/sync-settings';
-import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import { sortBoxSetItems, sortEpisodes } from '../../core/utils/media-navigation-helpers';
 import { UnifiedMediaItem } from '../../services/media-source/types';
 import {
@@ -237,7 +236,7 @@ export function useMediaDetail({
       if (next) {
         await client.markPlayed(item.Id);
         showSuccess('已标记为已看');
-        if (traktConfig.enabled && useLicenseStore.getState().hasFeature('trakt-sync')) {
+        if (traktConfig.enabled) {
           traktService.syncWatchedToTrakt(item);
         }
       } else {
@@ -653,7 +652,6 @@ export function useMediaDetail({
   const isDownloading = downloadInfo?.status === 'downloading';
 
   const handleDownloadPress = useCallback(async () => {
-    if (!guardProFeature('offline-downloads')) return;
     if (isDownloaded) {
       showInfo('已完成离线缓存');
       return;
@@ -716,7 +714,6 @@ export function useMediaDetail({
   const handleDownloadSingleEpisode = useCallback(
     async (ep: JellyfinItem, e: any) => {
       e?.stopPropagation?.();
-      if (!guardProFeature('offline-downloads')) return;
       if (!client) return;
       const existing = getItemDownload(ep.Id);
       if (existing?.status === 'completed') {
@@ -780,7 +777,6 @@ export function useMediaDetail({
   );
 
   const handleBatchSeasonDownload = useCallback(() => {
-    if (!guardProFeature('offline-downloads')) return;
     if (episodes.length === 0) return;
     const unwatchedCount = episodes.filter((ep) => !ep.UserData?.Played).length;
     Alert.alert('整季缓存', '选择要下载的剧集范围：', [

@@ -3,7 +3,6 @@ import { Alert, BackHandler } from 'react-native';
 import { clientManager } from '../../services/api/client-manager';
 import { useAuthStore } from '../../stores/auth-store';
 import { useMusicStore } from '../../stores/music-player-store';
-import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
 import {
   isManagedCacheFile,
@@ -193,7 +192,7 @@ export function useMusicLibrary({
     if (activeImportedSource?.type === 'lx') {
       setAlbums([]);
       setArtists([]);
-      if (searchQuery.trim() && useLicenseStore.getState().hasFeature('lx-music-source')) {
+      if (searchQuery.trim()) {
         try {
           const found = await searchLxSourceTracks(
             activeImportedSource,
@@ -287,7 +286,6 @@ export function useMusicLibrary({
         setRefreshing(false);
       }
     } else if (activeImportedSource.type === 'lx') {
-      if (!guardProFeature('lx-music-source')) return;
       if (!searchQuery.trim()) return;
       setRefreshing(true);
       try {
@@ -310,9 +308,6 @@ export function useMusicLibrary({
 
   const handleSelectLxPlatform = useCallback(
     async (plat: string) => {
-      if (activeImportedSource?.type === 'lx' && !guardProFeature('lx-music-source')) {
-        return;
-      }
       setLxPlatformFilter(plat);
       if (activeImportedSource?.type !== 'lx' || !searchQuery.trim()) {
         return;
@@ -335,9 +330,6 @@ export function useMusicLibrary({
   );
 
   const handleRefreshLxSourceLink = useCallback(async () => {
-    if (!guardProFeature('lx-music-source')) {
-      return;
-    }
     if (
       activeImportedSource?.type !== 'lx' ||
       !activeImportedSource.scriptUrl ||

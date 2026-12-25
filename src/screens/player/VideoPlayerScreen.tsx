@@ -84,7 +84,6 @@ import {
 import { useToast } from '../../components/common/Toast';
 import { debugLogger } from '../../services/diagnostics/debug-logger';
 import { traktService } from '../../services/sync/trakt-service';
-import { guardProFeature, useLicenseStore } from '../../stores/license-store';
 import {
   useBufferSettingsStore,
   BUFFER_PRESET_OPTIONS,
@@ -463,9 +462,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       if ('Id' in item && 'Name' in item) {
         const dur = effectiveDur > 0 ? effectiveDur : 1;
         const progressPct = markFinished ? 100 : (exitPos / dur) * 100;
-        if (useLicenseStore.getState().hasFeature('trakt-sync')) {
-          traktService.scrobbleStop(item as JellyfinItem, progressPct);
-        }
+        traktService.scrobbleStop(item as JellyfinItem, progressPct);
       }
       if (playbackServiceRef.current) {
         playbackServiceRef.current.destroy();
@@ -924,9 +921,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
     if ('Id' in item && 'Name' in item) {
       const dur = data.duration > 0 ? data.duration : 1;
       const initialProgressPct = (effectiveStartPositionSec / dur) * 100;
-      if (useLicenseStore.getState().hasFeature('trakt-sync')) {
-        traktService.scrobbleStart(item as JellyfinItem, initialProgressPct);
-      }
+      traktService.scrobbleStart(item as JellyfinItem, initialProgressPct);
     }
   };
 
@@ -1100,9 +1095,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
   const handleEnd = () => {
     playbackMetrics.endSession(playSessionId, currentTimeRef.current, true);
     if ('Id' in item && 'Name' in item) {
-      if (useLicenseStore.getState().hasFeature('trakt-sync')) {
-        traktService.scrobbleStop(item as JellyfinItem, 100);
-      }
+      traktService.scrobbleStop(item as JellyfinItem, 100);
     }
     useWatchHistoryStore.getState().addOrUpdateRecord(
       buildWatchHistoryEntry({
@@ -1239,12 +1232,10 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       if ('Id' in item && 'Name' in item) {
         const dur = duration > 0 ? duration : 1;
         const progressPct = (currentTimeRef.current / dur) * 100;
-        if (useLicenseStore.getState().hasFeature('trakt-sync')) {
-          if (next) {
-            traktService.scrobbleStart(item as JellyfinItem, progressPct);
-          } else {
-            traktService.scrobblePause(item as JellyfinItem, progressPct);
-          }
+        if (next) {
+          traktService.scrobbleStart(item as JellyfinItem, progressPct);
+        } else {
+          traktService.scrobblePause(item as JellyfinItem, progressPct);
         }
       }
       return next;
@@ -1269,9 +1260,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
 
   const handleSelectQualityPreset = useCallback(
     (preset: QualityPreset) => {
-      if (preset.id !== currentQualityPreset.id && !guardProFeature('quality-switch')) {
-        return;
-      }
       const resumeAt = Math.max(0, currentTimeRef.current);
       pendingQualitySeekRef.current = resumeAt;
       pendingInitialSeekTargetRef.current = resumeAt > 0 ? resumeAt : null;
@@ -1286,7 +1274,7 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
       }
       showInfo(`画质已切换至「${preset.label}」`);
     },
-    [currentQualityPreset.id, showInfo]
+    [showInfo]
   );
 
   const handleToggleStreamMode = () => {
@@ -1628,7 +1616,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onAdjustSubtitleDelay={handleAdjustSubtitleDelay}
             onSetSubtitleDelay={(sec) => setSubtitleDelay(sec)}
             onOpenOnlineSubtitles={() => {
-              if (!guardProFeature('online-subtitles')) return;
               setShowOnlineSubtitleModal(true);
             }}
             audioTracks={audioTracks}
@@ -1693,7 +1680,6 @@ export const VideoPlayerScreen: React.FC<VideoPlayerScreenProps> = ({
             onOpenBookmarks={() => setShowBookmarkDrawer(true)}
             isAudioOnly={isAudioOnly}
             onToggleAudioOnly={() => {
-              if (!isAudioOnly && !guardProFeature('audio-only')) return;
               setIsAudioOnly((prev) => !prev);
             }}
             onBack={handleExit}

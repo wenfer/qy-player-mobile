@@ -6,7 +6,7 @@
 import * as ExpoCrypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import nacl from 'tweetnacl';
-import { decodeBase64Url, encodeBase64Url } from '../license/crypto-utils';
+import { decodeBase64Url, encodeBase64Url } from './base64url';
 
 export const VAULT_MASTER_KEY_ALIAS = 'qy_vault_master_key_v1';
 

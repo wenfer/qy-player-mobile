@@ -17,7 +17,6 @@ import { useMusicSourceStore } from '../services/music-source/music-source-store
 import { MusicTrackItem } from '../services/music-source/types';
 import { storageService } from '../services/storage/storage-service';
 import { useMusicStore } from '../stores/music-player-store';
-import { useLicenseStore } from '../stores/license-store';
 
 const GRASS_SOURCE_URL =
   'https://raw.githubusercontent.com/pdone/lx-music-source/main/grass/latest.js';
@@ -204,11 +203,6 @@ describe('LX WebView HTML/JS sandbox & playback E2E', () => {
       currentLyricIndex: -1,
       isPlayerModalVisible: false,
     });
-    useLicenseStore.setState((s) => ({
-      status: { ...s.status, plan: 'pro', isPro: true },
-      modalOpen: false,
-      pendingFeature: null,
-    }));
     jest
       .spyOn(useLocalMusicStore.getState(), 'getUsableLocalUri')
       .mockResolvedValue(null);
@@ -333,16 +327,6 @@ request('https://registry.npmmirror.com/grass-source-info/latest', { method: 'GE
     expect(useMusicStore.getState().currentTrack?.ExternalAudioStreamUrl).toBe(
       'https://cdn.example.com/grass-228908-128k.mp3'
     );
-
-    // Without Pro license, LX lazy-stream resolution should be gated
-    useLicenseStore.setState((s) => ({
-      status: { ...s.status, plan: 'free', isPro: false },
-      modalOpen: false,
-      pendingFeature: null,
-    }));
-    await useMusicStore.getState().playSong(track, [track]);
-    expect(useLicenseStore.getState().modalOpen).toBe(true);
-    expect(useLicenseStore.getState().pendingFeature).toBe('lx-music-source');
   });
 
   it('enriches empty Error rejections with upstream HTTP 403 status and host', async () => {

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { useMusicSourceStore } from '../../services/music-source/music-source-store';
-import { useLicenseStore } from '../../stores/license-store';
 import {
   encodePayloadToBase64Chunks,
   lxWebViewBridge,
@@ -458,11 +457,10 @@ export function buildLxSandboxHtml(): string {
 
 export const LxScriptSandboxWebView: React.FC = () => {
   const sources = useMusicSourceStore((s) => s.sources);
-  const canUseLx = useLicenseStore((s) => s.hasFeature('lx-music-source'));
   const hasLxSource = useMemo(() => sources.some((s) => s.type === 'lx'), [sources]);
   const [forceMount, setForceMount] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const shouldMount = canUseLx && (hasLxSource || forceMount);
+  const shouldMount = hasLxSource || forceMount;
 
   const webViewRef = useRef<WebView<object> | null>(null);
   const msgSeqRef = useRef(0);
@@ -486,9 +484,6 @@ export const LxScriptSandboxWebView: React.FC = () => {
   }, []);
 
   const ensureMountedAndReady = useCallback(async () => {
-    if (!useLicenseStore.getState().hasFeature('lx-music-source')) {
-      throw new Error('洛雪音乐源需要 Pro 授权');
-    }
     setForceMount(true);
     return lxWebViewBridge.waitForSandboxReady(10000);
   }, []);

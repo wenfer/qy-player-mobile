@@ -80,12 +80,12 @@
 
 ---
 
-## 7. 私有音乐系统与 LX 扩展音源（Pro）
+## 7. 私有音乐系统与 LX 扩展音源
 
 | 功能模块 | 功能特性 | 能力说明 | 核心源码 |
 | :--- | :--- | :--- | :--- |
-| **多源曲库 (`MusicTab`)** | Emby / Subsonic / 本地免费 | 支持 Emby/Jellyfin 音乐库、Subsonic/Navidrome 服务器与本地音频扫描/缓存播放（全部免费可用） | `src/screens/music/MusicScreen.tsx`<br>`src/screens/music/useMusicLibrary.ts`<br>`src/services/music-source/subsonic-client.ts`<br>`src/services/music-source/local-music-scanner.ts` |
-| **LX 扩展音源** | Pro 专属 + 懒加载沙箱 | 导入洛雪（LX）自定义音源脚本并支持链接更新与多平台搜索；`LxScriptSandboxWebView` 仅在 Pro 用户实际启用 LX 音源时懒加载 | `src/services/music-source/lx-music-source.ts`<br>`src/components/music/LxScriptSandboxWebView.tsx`<br>`src/components/music/ImportMusicSourceModal.tsx` |
+| **多源曲库 (`MusicTab`)** | Emby / Subsonic / 本地 | 支持 Emby/Jellyfin 音乐库、Subsonic/Navidrome 服务器与本地音频扫描/缓存播放 | `src/screens/music/MusicScreen.tsx`<br>`src/screens/music/useMusicLibrary.ts`<br>`src/services/music-source/subsonic-client.ts`<br>`src/services/music-source/local-music-scanner.ts` |
+| **LX 扩展音源** | 懒加载沙箱 | 导入洛雪（LX）自定义音源脚本并支持链接更新与多平台搜索；`LxScriptSandboxWebView` 仅在配置并实际启用 LX 音源时懒加载 | `src/services/music-source/lx-music-source.ts`<br>`src/components/music/LxScriptSandboxWebView.tsx`<br>`src/components/music/ImportMusicSourceModal.tsx` |
 | **后台服务与播控** | Foreground Service | 基于 `react-native-track-player` 实现后台持续播放、Android 前台保活及锁屏/通知栏控制 | `src/services/playback/track-player-service.ts`<br>`src/services/playback/audio-player-service.ts`<br>`src/stores/music-player-store.ts` |
 | **迷你栏与全屏播放器** | 黑胶 & LRC 双视图 | 底部悬浮 `MiniPlayer`；全屏播放器提供**黑胶唱片视图**与毫秒级 **LRC 歌词滚动跳转视图**及播放队列抽屉 | `src/components/player/MiniPlayer.tsx`<br>`src/screens/music/MusicPlayerScreen.tsx`<br>`src/core/lrc/lrc-parser.ts` |
 
@@ -95,33 +95,8 @@
 
 | 功能模块 | 功能特性 | 能力说明 | 核心源码 |
 | :--- | :--- | :--- | :--- |
-| **4 Tab 整合与个人中枢** | 设置内嵌个人资产 hub | 取消独立个人页，将当前服务器概览、Pro 授权、观看历史、自定义片单、离线下载与本地视频收口至设置页 `SettingsPersonalHubSection` | `src/navigation/MainTabNavigator.tsx`<br>`src/screens/settings/SettingsScreen.tsx`<br>`src/screens/settings/components/SettingsPersonalHubSection.tsx` |
+| **4 Tab 整合与个人中枢** | 设置内嵌个人资产 hub | 取消独立个人页，将当前服务器概览、观看历史、自定义片单、离线下载与本地视频收口至设置页 `SettingsPersonalHubSection` | `src/navigation/MainTabNavigator.tsx`<br>`src/screens/settings/SettingsScreen.tsx`<br>`src/screens/settings/components/SettingsPersonalHubSection.tsx` |
 | **领域状态门面** | 4 大领域聚合 | 通过 `sourceDomain`、`playbackDomain`、`libraryDomain`、`appDomain` 统一收拢底层 stores 与初始化入口 | `src/stores/domains/source-domain.ts`<br>`src/stores/domains/playback-domain.ts`<br>`src/stores/domains/library-domain.ts`<br>`src/stores/domains/app-domain.ts` |
 | **网络保护与测速** | 蜂窝拦截 & Ping 探测 | 起播前检测蜂窝网络弹窗提示；提供服务器连通性与延迟测试 | `src/services/network/network-service.ts`<br>`src/components/common/CellularWarningModal.tsx`<br>`src/services/network/server-ping.ts` |
 | **硬件密钥库与 AEAD** | Keychain/Keystore + `enc3:` | 32 字节主密钥存放在系统 `expo-secure-store`，使用 `tweetnacl.secretbox`（XSalsa20-Poly1305）加密存储密码、Token 与 115 Cookie | `src/services/storage/secure-vault.ts`<br>`src/services/storage/credential-security.ts`<br>`src/services/storage/storage-service.ts` |
 | **QoS 真实指标采集** | 全链路播放诊断 | 采集真实起播耗时（TTFF）、P95 延迟、缓冲频次与失败率用于设置页诊断展示 | `src/services/metrics/playback-metrics.ts` |
-
----
-
-## 9. 商业授权与免费 / Pro 功能分层（9 项 `FeatureId`）
-
-> 激活方式：`lic1.<payload>.<signature>`（Ed25519 离线验签，`productId = "qy-player"`，`maxDevices = 6`）。免费版完整保留基础观影与私有音乐能力，不设置水印或强弹窗干扰。
-
-| 分类 | `FeatureId` | 功能名称 | 说明与对应模块 |
-| :--- | :--- | :--- | :--- |
-| **库管理** | `unlimited-servers` | 无限媒体服务器 | 突破免费版 `FREE_MAX_SERVERS = 1` 限制（`auth-store.ts`、`ServerSwitcherModal.tsx`） |
-| **库管理** | `remote-mounts` | 远程网盘与 WebDAV 挂载 | 解锁 WebDAV / OpenList / 115 挂载与浏览（`UnifiedSourceManagerModal.tsx`、`Pan115Screen.tsx`） |
-| **库管理** | `offline-downloads` | 离线缓存下载 | 解锁单集/电影/整季离线下载与离线优先播放（`DownloadCenterModal.tsx`、`download-store.ts`） |
-| **影视增强** | `dual-subtitles` | 双语副字幕 | 主/副双字幕叠加渲染与独立延迟调整（`DualSubtitleOverlay.tsx`、`usePlaybackTracks.ts`） |
-| **影视增强** | `online-subtitles` | 在线字幕搜索与挂载 | 播放器内检索与挂载服务端远程字幕（`OnlineSubtitleModal.tsx`） |
-| **影视增强** | `quality-switch` | 动态清晰度切换 | 原始直连与多档转码分辨率切换（`quality-preset-helper.ts`） |
-| **影视增强** | `audio-only` | 纯听剧省电模式 | 视频画面遮罩关闭、仅保留音频后台播放（`VideoPlayerScreen.tsx`） |
-| **影视增强** | `trakt-sync` | Trakt 观影同步 | 自动上报观看进度与完播状态（`trakt-service.ts`、`sync-settings.ts`） |
-| **音乐增强** | `lx-music-source` | 洛雪（LX）扩展音源 | 外部自定义音源脚本导入、多平台搜索与懒加载沙箱解析（`lx-music-source.ts`、`LxScriptSandboxWebView.tsx`） |
-
-### 客户端参考实现路径
-- 授权服务核心：`src/services/license/license-service.ts`
-- Ed25519 本地验签：`src/services/license/verifier.ts`
-- 功能清单与类型契约：`src/services/license/types.ts`
-- 设备机器码生成：`src/services/license/machine-id.ts`
-- 授权弹窗界面：`src/components/license/LicenseModal.tsx`

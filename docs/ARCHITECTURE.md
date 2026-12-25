@@ -77,10 +77,10 @@ flowchart TD
 - `usePlaybackLifecycle.ts`：管理屏幕方向锁定、Android 返回键拦截、后台自动暂停、亮度与系统防休眠状态、`VideoPlaybackService` 与 `playbackMetrics` 会话生命周期。
 - `usePlaybackTracks.ts`：管理音轨/字幕抽取与与引擎轨合并、按剧集记忆首选轨（`track-memory-store.ts`）、在线/本地外挂字幕挂载与双语副字幕叠加。
 
-### 3. 私有音乐与 Pro 扩展源隔离
-- **私有音乐免费完整可用**：支持 Emby/Jellyfin 音乐库、Subsonic/Navidrome、本地扫描音频与缓存列表，由 `useMusicLibrary.ts` 与 `useMusicStore`（`react-native-track-player`）驱动，全屏播放器提供**黑胶视图**与 **LRC 歌词视图**（`src/core/lrc/lrc-parser.ts`）。
-- **LX 音源作为 Pro 特性按需隔离**：`LxScriptSandboxWebView` 仅在用户具备 `lx-music-source` Pro 授权且配置并需要执行 LX 脚本时懒加载，免费用户与未使用场景零 WebView 开销。
+### 3. 私有音乐与扩展源隔离
+- **私有音乐**：支持 Emby/Jellyfin 音乐库、Subsonic/Navidrome、本地扫描音频与缓存列表，由 `useMusicLibrary.ts` 与 `useMusicStore`（`react-native-track-player`）驱动，全屏播放器提供**黑胶视图**与 **LRC 歌词视图**（`src/core/lrc/lrc-parser.ts`）。
+- **LX 音源按需隔离**：`LxScriptSandboxWebView` 仅在用户配置并需要执行 LX 脚本时懒加载，未使用场景零 WebView 开销。
 
 ### 4. 四栏导航与个人资产收口
 - 底部 Tab 收敛为 4 个核心入口：**放映 (`HomeTab`)**、**片库 (`LibrariesTab`)**、**音乐 (`MusicTab`)**、**设置 (`SettingsTab`)**。
-- 原个人资产入口（服务器概览、Pro 授权状态、观看历史、片单、离线缓存、本地视频）通过 `SettingsPersonalHubSection` 收口在设置页中统一管理。
+- 原个人资产入口（服务器概览、观看历史、片单、离线缓存、本地视频）通过 `SettingsPersonalHubSection` 收口在设置页中统一管理。

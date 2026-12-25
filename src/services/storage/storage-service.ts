@@ -197,7 +197,6 @@ export const authStorage = new MMKVAdapter('auth_storage');
 export const preferencesStorage = new MMKVAdapter('player_preferences');
 export const nowPlayingStorage = new MMKVAdapter('now_playing');
 export const pan115Storage = new MMKVAdapter('pan115_storage');
-export const licenseStorage = new MMKVAdapter('license_storage');
 
 function getActiveVaultSalt(): string | undefined {
   return authStorage.isReady() ? getDeviceVaultSalt(authStorage) : undefined;
@@ -210,7 +209,6 @@ export async function ensureAllStorageReady(): Promise<void> {
     preferencesStorage.ensureReady(),
     nowPlayingStorage.ensureReady(),
     pan115Storage.ensureReady(),
-    licenseStorage.ensureReady(),
   ]);
   getDeviceVaultSalt(authStorage);
 }
@@ -441,5 +439,4 @@ export const storageService = {
   settings: preferencesStorage,
   nowPlaying: nowPlayingStorage,
   pan115: pan115Storage,
-  license: licenseStorage,
 };

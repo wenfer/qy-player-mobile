@@ -15,9 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useAuthStore } from '../../stores/auth-store';
-import { FREE_MAX_SERVERS } from '../../services/license';
-import { useLicenseStore } from '../../stores/license-store';
-import { isValidServerUrl, normalizeServerUrl } from '../../services/api/url-helper';
+import { isValidServerUrl } from '../../services/api/url-helper';
 import { ServerType } from '../../services/storage/types';
 import { useToast } from '../../components/common/Toast';
 import { QRScannerModal } from '../../components/auth/QRScannerModal';
@@ -60,17 +58,6 @@ export const LoginScreen: React.FC = () => {
 
     if (!username.trim()) {
       showError('请输入用户名');
-      return;
-    }
-
-    const normalizedCandidate = normalizeServerUrl(url.trim());
-    const alreadySaved = servers.some((s) => s.url === normalizedCandidate);
-    if (
-      !alreadySaved &&
-      servers.length >= FREE_MAX_SERVERS &&
-      !useLicenseStore.getState().hasFeature('unlimited-servers')
-    ) {
-      useLicenseStore.getState().openModal('unlimited-servers');
       return;
     }
 

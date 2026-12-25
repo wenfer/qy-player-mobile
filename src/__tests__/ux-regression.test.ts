@@ -4,7 +4,6 @@ import { CustomSourceConfig } from '../services/storage/types';
 import { LanDiscoveryService } from '../services/discovery/lan-discovery';
 import { SubsonicClient } from '../services/music-source/subsonic-client';
 import { RequestTimeoutError } from '../services/network/timeout-helper';
-import { createLicenseServerClient } from '../services/license/client';
 import { usePan115Store } from '../stores/pan115-store';
 import { pan115Client } from '../services/pan115/pan115-client';
 
@@ -79,24 +78,6 @@ describe('UX Regression Fixes', () => {
     ).rejects.toThrow(RequestTimeoutError);
   });
 
-  it('createLicenseServerClient.activate returns TIMEOUT when axios hangs', async () => {
-    jest.spyOn(axios, 'post').mockImplementation(() => new Promise(() => {}));
-    const client = createLicenseServerClient(30);
-    const res = await client.activate('https://license.example.com', {
-      productId: 'qy-player-mobile',
-      licenseKey: 'TEST-KEY',
-      machineId: 'm1',
-      deviceName: 'Phone',
-      platform: 'android',
-      appVersion: '26.48.27',
-    });
-
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error.code).toBe('TIMEOUT');
-    }
-  });
-
   it('usePan115Store.loginWithCookies surfaces timeout error message when checkLoginStatus times out', async () => {
     jest
       .spyOn(pan115Client, 'checkLoginStatus')
@@ -140,12 +121,11 @@ describe('UX Regression Fixes', () => {
       .map((filePath) => ({ filePath, content: fs.readFileSync(filePath, 'utf8') }))
       .filter(({ content }) => content.includes('<Modal') && content.includes('<TextInput'));
 
-    expect(inputModals.length).toBeGreaterThanOrEqual(12);
+    expect(inputModals.length).toBeGreaterThanOrEqual(11);
 
     const bottomSheetModals = new Set([
       'UnifiedSourceManagerModal.tsx',
       'ImportMusicSourceModal.tsx',
-      'LicenseModal.tsx',
       'AddToPlaylistModal.tsx',
     ]);
 
